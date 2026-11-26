@@ -230,6 +230,11 @@ systeem door. Zo wordt een lek van de JWT-sleutel niet langer meteen god-modus m
 zelfgekozen medewerker. Toegepast op dev op 2026-11-18 en getest: een vervalste beheerder
 krijgt niets, een echte medewerker houdt zijn rol.
 
+**0053 rubriek afsluitingen en status per lijn (2026-11-26).** Vijfde rubriek
+`afsluitingen` en een kolom `projectregel.status` met een check per set (acht codes
+voor artikellijnen, vijf voor opdrachtlijnen). Staat los van de LSB vinkjes.
+Toegepast op dev op 2026-11-26.
+
 ## Lokaal draaien
 
 1. **Databank.** De migraties staan al op het dev project (of speel ze af met de Supabase CLI:

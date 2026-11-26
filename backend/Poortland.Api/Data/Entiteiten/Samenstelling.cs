@@ -30,7 +30,7 @@ public class Projectregel : BasisEntiteit
     public Guid ProjectId { get; set; }
     public Guid? SubprojectId { get; set; }
     public Guid? OnderdeelId { get; set; }
-    // accessoires, automatisering, hekwerk of opdracht.
+    // accessoires, afsluitingen, automatisering, hekwerk of opdracht.
     public string Rubriek { get; set; } = "accessoires";
     public Guid? ArtikelId { get; set; }
     public string? ArtikelCode { get; set; }
@@ -43,4 +43,7 @@ public class Projectregel : BasisEntiteit
     public WerkbonType? LsbType { get; set; }
     public int? LsbPlaatsingNummer { get; set; }
     public int Volgnummer { get; set; }
+    // Status van de lijn, los van de LSB. Artikellijnen hebben een andere set
+    // dan opdrachtlijnen (migratie 0053). Leeg tot er een status gekozen is.
+    public string? Status { get; set; }
 }

@@ -20,6 +20,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
     public record RegelInvoer(string Rubriek, Guid? SubprojectId, Guid? OnderdeelId, Guid? ArtikelId,
         string? Omschrijving, decimal? Aantal, string? OpdrachtSoort, DateOnly? GeplandeDatum,
         WerkbonType? LsbType, int? LsbPlaatsingNummer);
+    public record StatusInvoer(string? Status);
 
     static string? Leeg(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
     static BadRequestObjectResult Fout(string tekst) => new(new { fout = tekst });
@@ -61,7 +62,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
             regels = regels.Select(r => new
             {
                 r.Id, r.Rubriek, r.SubprojectId, r.OnderdeelId, r.ArtikelId, r.ArtikelCode, r.Omschrijving,
-                r.Aantal, r.OpdrachtSoort, r.GeplandeDatum, r.LsbType, r.LsbPlaatsingNummer
+                r.Aantal, r.OpdrachtSoort, r.GeplandeDatum, r.LsbType, r.LsbPlaatsingNummer, r.Status
             }),
             werkbonnen = bonnen
         });
@@ -230,6 +231,20 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         return Ok(new { regel.Id });
     }
 
+    // Snelle statuswissel vanuit de statuskiezer in het overzicht.
+    [HttpPost("regels/{id:guid}/status")]
+    public async Task<IActionResult> ZetStatus(Guid id, StatusInvoer invoer)
+    {
+        var regel = await db.Projectregels.FirstOrDefaultAsync(r => r.Id == id && r.VerwijderdOp == null);
+        if (regel is null) return NotFound();
+        var status = Leeg(invoer.Status);
+        if (status is not null && !SamenstellingService.StatusGeldig(regel.Rubriek, status))
+            return Fout("Die status hoort niet bij deze rubriek.");
+        regel.Status = status;
+        await db.SaveChangesAsync();
+        return Ok(new { regel.Id, regel.Status });
+    }
+
     [HttpDelete("regels/{id:guid}")]
     public async Task<IActionResult> VerwijderRegel(Guid id)
     {
@@ -309,6 +324,10 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         regel.GeplandeDatum = opdracht ? invoer.GeplandeDatum : null;
         regel.LsbType = lsb;
         regel.LsbPlaatsingNummer = plaatsing;
+        // De status hoort bij een set per rubriek. Wisselt de rubriek van of naar
+        // opdracht, dan vervalt een status die niet meer in de juiste set past.
+        if (regel.Status is not null && !SamenstellingService.StatusGeldig(regel.Rubriek, regel.Status))
+            regel.Status = null;
         return null;
     }
 

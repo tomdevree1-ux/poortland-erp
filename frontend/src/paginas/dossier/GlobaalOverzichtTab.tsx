@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
 import { Plus } from 'lucide-react'
@@ -21,19 +21,43 @@ export type Projectregel = {
   artikelId?: string | null; artikelCode?: string | null; omschrijving: string; aantal: number
   opdrachtSoort?: string | null; geplandeDatum?: string | null
   lsbType?: LsbType | null; lsbPlaatsingNummer?: number | null
+  status?: string | null
 }
 type Samenstelling = {
   lsbPlaatsingen: number; subprojecten: Sub[]; regels: Projectregel[]
   werkbonnen: { id: string; type: LsbType; plaatsingNummer?: number | null; status: string }[]
 }
-type Rubriek = 'accessoires' | 'automatisering' | 'hekwerk' | 'opdracht'
+type Rubriek = 'accessoires' | 'afsluitingen' | 'automatisering' | 'hekwerk' | 'opdracht'
 
 export const RUBRIEKEN: { sleutel: Rubriek; titel: string }[] = [
   { sleutel: 'accessoires', titel: 'Accessoires' },
+  { sleutel: 'afsluitingen', titel: 'Afsluitingen' },
   { sleutel: 'automatisering', titel: 'Automatisering' },
   { sleutel: 'hekwerk', titel: 'Hekwerk' },
   { sleutel: 'opdracht', titel: 'Opdracht' }
 ]
+
+// Statussen per lijn (migratie 0053). Artikellijnen en opdrachtlijnen hebben elk
+// hun eigen set, elk met een eigen kleur. Lichte tinten, nooit een zwarte achtergrond.
+type StatusDef = { code: string; label: string; bg: string; text: string }
+const ARTIKEL_STATUSSEN: StatusDef[] = [
+  { code: 'VER', label: 'Vervangen', bg: '#f3e6e3', text: '#8a3b2e' },
+  { code: 'BES', label: 'Besteld', bg: '#f6ecd9', text: '#8a6a1f' },
+  { code: 'PRO', label: 'Doorgegeven aan productie', bg: '#e4ecf4', text: '#2f5577' },
+  { code: 'GAL', label: 'Gegalvaniseerd', bg: '#e8eaec', text: '#4b5560' },
+  { code: 'COA', label: 'Coating', bg: '#ece6f1', text: '#5a4a72' },
+  { code: 'MCP', label: 'Metaliseren en coating', bg: '#e4efec', text: '#2f6b5a' },
+  { code: 'STO', label: 'Terug in stock', bg: '#eef0e6', text: '#5f6a3a' },
+  { code: 'GEP', label: 'Geplaatst', bg: '#e5efe1', text: '#3b6b2f' }
+]
+const OPDRACHT_STATUSSEN: StatusDef[] = [
+  { code: 'OTP', label: 'Te plannen', bg: '#eceae4', text: '#5f5e58' },
+  { code: 'OGP', label: 'Gepland', bg: '#e4ecf4', text: '#2f5577' },
+  { code: 'OAW', label: 'Af te werken', bg: '#f6ecd9', text: '#8a6a1f' },
+  { code: 'OOK', label: 'Afgewerkt', bg: '#e5efe1', text: '#3b6b2f' },
+  { code: 'OTF', label: 'Te factureren', bg: '#f3e3d6', text: '#8a5230' }
+]
+const opdrachtTint = (code?: string | null) => OPDRACHT_STATUSSEN.find(x => x.code === code)?.bg
 const SOORTEN = [
   { waarde: 'poort', tekst: 'Poort' }, { waarde: 'afsluiting', tekst: 'Afsluiting' },
   { waarde: 'garagepoort', tekst: 'Garagepoort' }, { waarde: 'overkapping', tekst: 'Overkapping' }
@@ -116,6 +140,10 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
   })
   const verwijderRegel = useMutation({
     mutationFn: (id: string) => api.del(`/samenstelling/regels/${id}`), onSuccess: ververs, onError: bijFout
+  })
+  const zetStatus = useMutation({
+    mutationFn: (p: { id: string; status: string | null }) => api.post(`/samenstelling/regels/${p.id}/status`, { status: p.status }),
+    onSuccess: ververs, onError: bijFout
   })
   const plaatsingErbij = useMutation({
     mutationFn: () => api.post(`/samenstelling/projecten/${projectId}/plaatsingen`, {}), onSuccess: ververs, onError: bijFout
@@ -236,6 +264,7 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
                   <thead><tr>
                     <Th>Code</Th><Th rechts>Aantal</Th><Th>Omschrijving</Th><Th>Hoort bij</Th>
                     {opdracht && <><Th>Soort</Th><Th>Gepland</Th></>}
+                    <Th>Status</Th>
                     {kolommen.map(k => (
                       <Th key={`${k.type}${k.nummer ?? ''}`}>
                         <span title={bonBestaat(k) ? 'Deze LSB bestaat al' : 'Deze LSB is nog niet aangemaakt'}
@@ -248,7 +277,7 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
                     {regels.map(r => {
                       const b = bewerk?.id === r.id ? bewerk : null
                       return (
-                        <tr key={r.id}>
+                        <tr key={r.id} style={opdracht && r.status ? { background: opdrachtTint(r.status) } : undefined}>
                           <Td className="whitespace-nowrap font-mono text-xs text-inkt-muted">{r.artikelCode ?? ''}</Td>
                           <Td rechts>{b
                             ? <input value={String(b.aantal)} onChange={e => zetBewerk({ ...b, aantal: Number(e.target.value.replace(',', '.')) || 0 })}
@@ -273,6 +302,10 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
                                   className="focusring h-8 rounded-control border border-inkt/15 bg-vlak-surface px-2 text-sm" />
                               : r.geplandeDatum ? datum(r.geplandeDatum) : 'Geen datum'}</Td>
                           </>}
+                          <Td className="text-center">
+                            <StatusKiezer regel={r} opties={opdracht ? OPDRACHT_STATUSSEN : ARTIKEL_STATUSSEN} bezig={zetStatus.isPending}
+                              onKies={code => zetStatus.mutate({ id: r.id, status: code })} />
+                          </Td>
                           {kolommen.map(k => {
                             const aan = opKolom(r, k)
                             return (
@@ -411,5 +444,49 @@ function NieuweRegel({ waarde, zet, opdracht, hoortBijOpties, bezig, onBewaar, o
         <Knop type="submit" variant="primair" disabled={bezig || !kanBewaren}>Toevoegen</Knop>
       </div>
     </form>
+  )
+}
+
+// Compacte statuskiezer: toont de code als een gekleurde pil en opent bij een
+// klik de lijst met de volledige namen. Geen zwarte achtergrond.
+function StatusKiezer({ regel, opties, bezig, onKies }: {
+  regel: Projectregel; opties: StatusDef[]; bezig: boolean; onKies: (code: string | null) => void
+}) {
+  const [open, zetOpen] = useState(false)
+  const wortel = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const buiten = (e: MouseEvent) => { if (wortel.current && !wortel.current.contains(e.target as Node)) zetOpen(false) }
+    document.addEventListener('mousedown', buiten)
+    return () => document.removeEventListener('mousedown', buiten)
+  }, [open])
+  const huidig = regel.status ? opties.find(x => x.code === regel.status) : undefined
+  return (
+    <div ref={wortel} className="relative inline-block">
+      <button type="button" disabled={bezig} onClick={() => zetOpen(!open)}
+        title={huidig?.label ?? 'Status kiezen'}
+        className="focusring inline-flex h-7 min-w-[48px] items-center justify-center rounded-control border px-2 text-xs font-bold transition"
+        style={huidig ? { background: huidig.bg, color: huidig.text, borderColor: huidig.text + '33' } : undefined}>
+        {huidig ? huidig.code : '—'}
+      </button>
+      {open && (
+        <ul className="absolute right-0 z-30 mt-1 w-56 overflow-hidden rounded-control border border-inkt/15 bg-vlak-surface py-1 text-left shadow-lg">
+          <li>
+            <button type="button" onClick={() => { onKies(null); zetOpen(false) }}
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-inkt-muted hover:bg-inkt/[.05]">Geen</button>
+          </li>
+          {opties.map(st => (
+            <li key={st.code}>
+              <button type="button" onClick={() => { onKies(st.code); zetOpen(false) }}
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-inkt/[.05]">
+                <span className="inline-flex h-5 min-w-[42px] items-center justify-center rounded-[4px] text-[11px] font-bold"
+                  style={{ background: st.bg, color: st.text }}>{st.code}</span>
+                <span className="text-inkt-body">{st.label}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }
