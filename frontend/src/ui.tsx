@@ -51,7 +51,7 @@ export function Schakelaar<T extends string>({ waarde, onKies, opties, label = '
 
 export function VeldLabel({ children, optioneel, htmlFor }: { children: ReactNode; optioneel?: boolean; htmlFor?: string }) {
   return (
-    <label htmlFor={htmlFor} className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.14em] text-inkt-muted">
+    <label htmlFor={htmlFor} className="mb-1.5 block text-[12.5px] font-semibold tracking-normal text-stone2-700">
       {children}
       {optioneel && <span className="ml-1 font-normal normal-case tracking-normal text-inkt-faint">· optioneel</span>}
     </label>
@@ -97,6 +97,8 @@ export function TekstVak({ label, optioneel, className, id, ...rest }:
 export function Selecteer({ label, optioneel, children, className, value, onChange, disabled, klein }:
   SelectHTMLAttributes<HTMLSelectElement> & { label?: string; optioneel?: boolean; klein?: boolean }) {
   const [open, zetOpen] = useState(false)
+  const [actief, zetActief] = useState(-1)
+  const lijstId = useId()
   const wortel = useRef<HTMLDivElement>(null)
   const opties: { waarde: string; tekst: string }[] = []
   Children.forEach(children, kind => {
@@ -123,12 +125,31 @@ export function Selecteer({ label, optioneel, children, className, value, onChan
     onChange?.({ target: { value: waarde } } as unknown as React.ChangeEvent<HTMLSelectElement>)
     zetOpen(false)
   }
+  const toets = (e: React.KeyboardEvent) => {
+    if (disabled) return
+    if (!open) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault()
+        const start = opties.findIndex(o => o.waarde === String(value ?? ''))
+        zetActief(start < 0 ? 0 : start)
+        zetOpen(true)
+      }
+      return
+    }
+    if (e.key === 'ArrowDown') { e.preventDefault(); zetActief(i => Math.min(opties.length - 1, i + 1)) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); zetActief(i => Math.max(0, i - 1)) }
+    else if (e.key === 'Home') { e.preventDefault(); zetActief(0) }
+    else if (e.key === 'End') { e.preventDefault(); zetActief(opties.length - 1) }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (actief >= 0 && opties[actief]) kies(opties[actief].waarde) }
+  }
   return (
     <div className={className} ref={wortel}>
       {label && <VeldLabel optioneel={optioneel}>{label}</VeldLabel>}
       <div className="relative">
-        <button type="button" disabled={disabled} onClick={() => zetOpen(!open)}
-          aria-haspopup="listbox" aria-expanded={open}
+        <button type="button" disabled={disabled}
+          onClick={() => { zetActief(opties.findIndex(o => o.waarde === String(value ?? ''))); zetOpen(!open) }}
+          onKeyDown={toets} aria-haspopup="listbox" aria-expanded={open}
+          aria-activedescendant={open && actief >= 0 ? `${lijstId}-opt-${actief}` : undefined}
           className={clsx('focusring flex w-full items-center justify-between gap-2 rounded-control border border-inkt/15 bg-vlak-surface px-3 text-left text-inkt disabled:cursor-not-allowed disabled:opacity-40',
             klein ? 'h-8 text-sm' : 'h-10 text-[15px]')}>
           <span className={clsx('truncate', !huidige?.tekst && 'text-inkt-faint')}>
@@ -138,15 +159,18 @@ export function Selecteer({ label, optioneel, children, className, value, onChan
         </button>
         {open && (
           <ul role="listbox" className="absolute z-30 mt-1 max-h-64 w-full min-w-44 overflow-auto rounded-control border border-inkt/10 bg-vlak-surface py-1 shadow-lg">
-            {opties.map(o => {
-              const actief = o.waarde === String(value ?? '')
+            {opties.map((o, i) => {
+              const gekozen = o.waarde === String(value ?? '')
+              const gemarkeerd = i === actief
               return (
                 <li key={o.waarde}>
-                  <button type="button" role="option" aria-selected={actief} onClick={() => kies(o.waarde)}
-                    className={clsx('flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-bronze-500/10',
-                      actief ? 'font-semibold text-bronze-600' : 'text-inkt-body')}>
+                  <button type="button" role="option" id={`${lijstId}-opt-${i}`} aria-selected={gekozen}
+                    onMouseEnter={() => zetActief(i)} onClick={() => kies(o.waarde)}
+                    className={clsx('flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm',
+                      gemarkeerd && 'bg-bronze-500/10',
+                      gekozen ? 'font-semibold text-bronze-600' : 'text-inkt-body')}>
                     <span className="truncate">{o.tekst}</span>
-                    {actief && <span aria-hidden="true">✓</span>}
+                    {gekozen && <span aria-hidden="true">✓</span>}
                   </button>
                 </li>
               )
@@ -215,7 +239,7 @@ export function Selectievak({ checked, onChange, children, className }:
   return (
     <label className={clsx('flex cursor-pointer items-start gap-2.5 text-sm text-inkt-body', className)}>
       <span aria-hidden="true"
-        className={clsx('mt-px flex h-[18px] w-[18px] flex-none items-center justify-center rounded-[4px] border text-[11px] font-bold transition',
+        className={clsx('mt-px flex h-[18px] w-[18px] flex-none items-center justify-center rounded-[6px] border text-[11px] font-bold transition',
           checked ? 'border-bronze-500 bg-bronze-500 text-forest-950' : 'border-inkt/25 bg-transparent text-transparent')}>
         ✓
       </span>
@@ -226,7 +250,7 @@ export function Selectievak({ checked, onChange, children, className }:
 }
 
 export function Eyebrow({ children }: { children: ReactNode }) {
-  return <div className="text-2xs font-bold uppercase tracking-[0.26em] text-bronze-600">{children}</div>
+  return <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-bronze-600">{children}</div>
 }
 
 export function PaginaKop({ eyebrow, titel, actie }: { eyebrow: string; titel: string; actie?: ReactNode }) {
@@ -259,7 +283,7 @@ export function Paneel({ titel, actie, children, className }:
 export function Kerncijfer({ label, waarde }: { label: string; waarde: string | number }) {
   return (
     <div className="rounded-card border border-inkt/[.07] bg-vlak-surface px-4 py-3">
-      <div className="text-2xs font-bold uppercase tracking-[0.16em] text-inkt-muted">{label}</div>
+      <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-stone2-700">{label}</div>
       <div className="cijfers mt-1 font-display text-2xl font-semibold text-inkt">{waarde}</div>
     </div>
   )
@@ -314,7 +338,7 @@ export function Melding({ soort, children }: { soort: 'ok' | 'info' | 'fout'; ch
 }
 
 export function Th({ children, rechts }: { children?: ReactNode; rechts?: boolean }) {
-  return <th className={clsx('bg-vlak-raised px-3 py-2 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-inkt-muted first:rounded-l-control last:rounded-r-control', rechts && 'text-right')}>{children}</th>
+  return <th className={clsx('bg-vlak-raised px-3 py-2 text-left text-[12px] font-bold uppercase tracking-[0.06em] text-stone2-700 first:rounded-l-control last:rounded-r-control', rechts && 'text-right')}>{children}</th>
 }
 export function Td({ children, rechts, className }: { children?: ReactNode; rechts?: boolean; className?: string }) {
   return <td className={clsx('border-b border-inkt/[.06] px-3 py-2.5 text-sm', rechts && 'cijfers text-right', className)}>{children}</td>

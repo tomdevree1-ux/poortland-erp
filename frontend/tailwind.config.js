@@ -10,13 +10,13 @@ export default {
         corten: { 600: '#8E4A2E', 500: '#A85638', 400: '#C27A57' },
         olive: { 600: '#5C5F37', 500: '#717544', 400: '#8C8F5C' },
         vlak: { canvas: '#FAF6EE', surface: '#FFFDF8', raised: '#F1E9D8', sunken: '#ECE3D2' },
-        inkt: { DEFAULT: '#141C15', body: '#222E24', muted: '#6E6450', faint: '#9C8E72' }
+        inkt: { DEFAULT: '#141C15', body: '#222E24', muted: '#5C5340', faint: '#6F6149' }
       },
       fontFamily: {
-        display: ['Cormorant', 'serif'],
-        sans: ['"Hanken Grotesk"', 'system-ui', 'sans-serif']
+        display: ['Inter', 'system-ui', 'sans-serif'],
+        sans: ['Inter', 'system-ui', 'sans-serif']
       },
-      borderRadius: { chip: '3px', control: '5px', card: '6px' },
+      borderRadius: { chip: '8px', control: '10px', card: '14px' },
       fontSize: { '2xs': '10.5px' }
     }
   },

@@ -221,8 +221,8 @@ export default function LeadDetail() {
               <dd>{leeg(lead.typeAanvraag
                 ? lead.typeAanvraag.split(',').map(x => typeTekst[x.trim()] ?? x.trim()).join(', ')
                 : null)}</dd></div>
-            <div className="flex justify-between"><dt className="text-inkt-muted">Gewenste timing</dt>
-              <dd>{leeg(lead.gewensteTiming ? timingTekst[lead.gewensteTiming] ?? lead.gewensteTiming : null)}</dd></div>
+            {lead.gewensteTiming && <div className="flex justify-between"><dt className="text-inkt-muted">Gewenste timing</dt>
+              <dd>{timingTekst[lead.gewensteTiming] ?? lead.gewensteTiming}</dd></div>}
             <div className="flex justify-between"><dt className="text-inkt-muted">Type klant</dt>
               <dd>{lead.klantType === 'bedrijf' ? 'Bedrijf' : 'Particulier'}</dd></div>
             {lead.bedrijfsnaam && <div className="flex justify-between"><dt className="text-inkt-muted">Bedrijfsnaam</dt><dd>{lead.bedrijfsnaam}</dd></div>}
