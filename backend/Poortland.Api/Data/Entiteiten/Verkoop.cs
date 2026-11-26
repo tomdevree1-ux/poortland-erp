@@ -6,6 +6,11 @@ namespace Poortland.Api.Data;
 public class Project : BasisEntiteit
 {
     public Guid KlantId { get; set; }
+    // Het dossier waaronder dit project valt (migratie 0054). Een dossier per klant.
+    public Guid DossierId { get; set; }
+    // Naam binnen het dossier, standaard Project 1, Project 2 ... en hernoembaar.
+    public string? Naam { get; set; }
+    public int Volgnummer { get; set; }
     public int Nummer { get; set; }
     public string Werfadres { get; set; } = "";
     public string? Omschrijving { get; set; }
@@ -15,7 +20,17 @@ public class Project : BasisEntiteit
     // Aantal plaatsingskolommen in het globaal overzicht (migratie 0051).
     public int LsbPlaatsingen { get; set; } = 1;
     public Klant? Klant { get; set; }
+    public Dossier? Dossier { get; set; }
     public List<Offerte> Offertes { get; set; } = new();
+}
+
+// Het dossier van een klant (migratie 0054): een per klant, groepeert de projecten.
+public class Dossier : BasisEntiteit
+{
+    public Guid KlantId { get; set; }
+    public int Nummer { get; set; }
+    public Klant? Klant { get; set; }
+    public List<Project> Projecten { get; set; } = new();
 }
 
 // De velden na IsActief komen uit het productbestand dat Poortland aanleverde

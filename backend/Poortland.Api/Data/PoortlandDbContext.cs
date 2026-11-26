@@ -19,6 +19,7 @@ public class PoortlandDbContext(DbContextOptions<PoortlandDbContext> opties) : D
     public DbSet<Vacature> Vacatures => Set<Vacature>();
     public DbSet<FotoberichtBijlage> FotoberichtBijlagen => Set<FotoberichtBijlage>();
     public DbSet<Project> Projecten => Set<Project>();
+    public DbSet<Dossier> Dossiers => Set<Dossier>();
     public DbSet<Subproject> Subprojecten => Set<Subproject>();
     public DbSet<SubprojectOnderdeel> SubprojectOnderdelen => Set<SubprojectOnderdeel>();
     public DbSet<Projectregel> Projectregels => Set<Projectregel>();
@@ -177,6 +178,10 @@ public class PoortlandDbContext(DbContextOptions<PoortlandDbContext> opties) : D
         model.Entity<Project>().HasOne(p => p.Klant).WithMany().HasForeignKey(p => p.KlantId);
         model.Entity<Project>().Property(p => p.Nummer).ValueGeneratedOnAdd();
         model.Entity<Project>().HasMany(p => p.Offertes).WithOne(o => o.Project).HasForeignKey(o => o.ProjectId);
+        model.Entity<Dossier>().ToTable("dossier");
+        model.Entity<Dossier>().HasOne(d => d.Klant).WithMany().HasForeignKey(d => d.KlantId);
+        model.Entity<Dossier>().Property(d => d.Nummer).ValueGeneratedOnAdd();
+        model.Entity<Project>().HasOne(p => p.Dossier).WithMany(d => d.Projecten).HasForeignKey(p => p.DossierId);
         model.Entity<Subproject>().ToTable("subproject");
         model.Entity<SubprojectOnderdeel>().ToTable("subproject_onderdeel");
         model.Entity<Projectregel>().ToTable("projectregel");

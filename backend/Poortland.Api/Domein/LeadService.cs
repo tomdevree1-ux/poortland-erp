@@ -83,9 +83,27 @@ public class LeadService(PoortlandDbContext db, ClaimsContext claims)
         var omschrijving = kop.Count == 0 ? basis
             : string.Join(" · ", kop) + (string.IsNullOrWhiteSpace(basis) ? "" : $"\n\n{basis}");
 
+        // Het dossier van de klant: een per klant. Bestaat er nog geen, dan maken we er een
+        // en hangt het project als Project 1 eronder; anders komt het als volgend project erbij.
+        Dossier? dossier = verzoek.KlantId is { } dk
+            ? await db.Dossiers.FirstOrDefaultAsync(d => d.KlantId == dk && d.VerwijderdOp == null)
+            : null;
+        var nieuwDossier = dossier is null;
+        if (nieuwDossier)
+        {
+            dossier = new Dossier { AangemaaktDoor = claims.MedewerkerId };
+            if (verzoek.KlantId is { } dk2) dossier.KlantId = dk2; else dossier.Klant = klant;
+            db.Dossiers.Add(dossier);
+        }
+        var volgnummer = nieuwDossier ? 1
+            : await db.Projecten.CountAsync(p => p.DossierId == dossier!.Id && p.VerwijderdOp == null) + 1;
+
         var project = new Project
         {
             Klant = klant,
+            Dossier = dossier,
+            Naam = $"Project {volgnummer}",
+            Volgnummer = volgnummer,
             Werfadres = verzoek.Werfadres,
             Omschrijving = omschrijving,
             AangemaaktDoor = claims.MedewerkerId
