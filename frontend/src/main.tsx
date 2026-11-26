@@ -33,7 +33,6 @@ window.addEventListener('load', () => sessionStorage.removeItem(VLAG))
 
 // Elke pagina lazy zodat de eerste lading (login en het veld) klein blijft;
 // per route splitst Vite een eigen chunk (audit snelheid 7 en 10).
-const Dashboard = React.lazy(laad(() => import('./paginas/Dashboard')))
 const Leads = React.lazy(laad(() => import('./paginas/Leads')))
 const LeadDetail = React.lazy(laad(() => import('./paginas/LeadDetail')))
 const Fotoberichten = React.lazy(laad(() => import('./paginas/Fotoberichten')))
@@ -66,7 +65,7 @@ const appRoute = createRoute({
   component: AppSchil
 })
 
-const dashboardRoute = createRoute({ getParentRoute: () => appRoute, path: '/', component: Dashboard })
+const indexRoute = createRoute({ getParentRoute: () => appRoute, path: '/', beforeLoad: () => { throw redirect({ to: '/leads' }) }, component: () => null })
 const leadsRoute = createRoute({ getParentRoute: () => appRoute, path: '/leads', component: Leads })
 const leadDetailRoute = createRoute({
   getParentRoute: () => appRoute, path: '/leads/$leadId', component: LeadDetail,
@@ -97,7 +96,7 @@ const beheerRoute = createRoute({ getParentRoute: () => appRoute, path: '/beheer
 const routeBoom = rootRoute.addChildren([
   aanmeldRoute,
   appRoute.addChildren([
-    dashboardRoute, leadsRoute, leadDetailRoute, fotoberichtenRoute, klantenRoute, klantDetailRoute,
+    indexRoute, leadsRoute, leadDetailRoute, fotoberichtenRoute, klantenRoute, klantDetailRoute,
     dossiersRoute, dossierDetailRoute, offerteRoute, werkschemaRoute, planningRoute, veldRoute, serviceRoute, facturatieRoute, websiteRoute, artikelenRoute, beheerRoute
   ])
 ])

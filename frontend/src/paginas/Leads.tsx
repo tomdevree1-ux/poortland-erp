@@ -65,7 +65,7 @@ export default function Leads() {
   // Lijst of bord. De keuze blijft bewaard per toestel, zodat wie met het bord
   // werkt het bord terugvindt na een herlaad (vraag Tom 2026-11-09).
   const [aanzicht, zetAanzicht] = useState<'lijst' | 'kanban'>(() =>
-    (localStorage.getItem(BEWAARDE_WEERGAVE) === 'kanban' ? 'kanban' : 'lijst'))
+    (localStorage.getItem(BEWAARDE_WEERGAVE) === 'lijst' ? 'lijst' : 'kanban'))
   useEffect(() => { localStorage.setItem(BEWAARDE_WEERGAVE, aanzicht) }, [aanzicht])
   // Het bord toont alle statussen naast elkaar; de statusfilter hoort dan niet mee.
   const statusVraag = aanzicht === 'kanban' ? '' : status
@@ -208,7 +208,7 @@ export default function Leads() {
           <option value="actief">Actief</option>
           <option value="archief">Archief</option>
         </Selecteer>
-        <Invoer placeholder="Zoek naam, email of vraag…" value={invoer} onChange={e => zetInvoer(e.target.value)} className="flex-1" />
+        <Invoer placeholder="Zoek naam, email of vraag…" value={invoer} onChange={e => zetInvoer(e.target.value)} className="w-full sm:w-72" />
         <Knop variant="secundair" className="h-10 shrink-0 whitespace-nowrap px-4"
           onClick={() => qc.invalidateQueries({ queryKey: ['leads'] })} disabled={isFetching}>
           {isFetching ? 'Bezig…' : 'Vernieuwen'}

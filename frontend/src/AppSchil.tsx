@@ -13,7 +13,6 @@ import { persoon, relatieveTijd } from './lib/formaat'
 
 const navItems = [
   { naar: '/leads', label: 'Leads', icoon: Inbox },
-  { naar: '/fotoberichten', label: 'Fotoberichten', icoon: Images },
   { naar: '/dossiers', label: 'Dossiers', icoon: FolderOpen },
   { naar: '/klanten', label: 'Klanten', icoon: Users },
   { naar: '/werkschema', label: 'Werkschema', icoon: ListTodo },
@@ -23,6 +22,7 @@ const navItems = [
   { naar: '/facturatie', label: 'Facturatie', icoon: Receipt, rollen: ['boekhouding', 'verkoop', 'beheerder'] },
   { naar: '/artikelen', label: 'Artikelen', icoon: Package },
   { naar: '/website', label: 'Website', icoon: Globe, rollen: ['verkoop', 'beheerder'] },
+  { naar: '/fotoberichten', label: 'Fotoberichten', icoon: Images },
   { naar: '/beheer', label: 'Beheer', icoon: Settings, rollen: ['beheerder'] }
 ]
 

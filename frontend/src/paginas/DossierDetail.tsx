@@ -121,7 +121,7 @@ export default function DossierDetail() {
   const { project, offertes, order, communicatie, contactmomenten } = data
   const klantProjecten = klantData?.projecten ?? []
   const tabs = [
-    ['globaal', 'Globaal overzicht'], ['overzicht', 'Klant en planning'], ['productie', 'Productie'],
+    ['globaal', 'Projecten'], ['overzicht', 'Klant en planning'], ['productie', 'Productie'],
     ['offertes', `Offertes en order (${offertes.length})`],
     ['communicatie', 'Communicatie']
   ] as const
