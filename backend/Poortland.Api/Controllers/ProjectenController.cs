@@ -9,7 +9,7 @@ namespace Poortland.Api.Controllers;
 [ApiController]
 [Route("api/v1/projecten")]
 [Authorize]
-public class ProjectenController(PoortlandDbContext db) : ControllerBase
+public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : ControllerBase
 {
     // FR-006: dossieroverzicht met zoeken en filteren (TS-06 sectie 3).
     [HttpGet]
@@ -81,4 +81,42 @@ public class ProjectenController(PoortlandDbContext db) : ControllerBase
         await db.SaveChangesAsync();
         return Ok(new { project.Id, verwijderd = true });
     }
+
+    // Een nieuw project onder een dossier (migratie 0054). Standaard Project N.
+    [HttpPost]
+    [VereistRol("verkoop")]
+    public async Task<IActionResult> Maak(ProjectAanmaken invoer)
+    {
+        var dossier = await db.Dossiers.FirstOrDefaultAsync(d => d.Id == invoer.DossierId && d.VerwijderdOp == null);
+        if (dossier is null) return NotFound();
+        var volgnummer = await db.Projecten.CountAsync(p => p.DossierId == dossier.Id && p.VerwijderdOp == null) + 1;
+        var project = new Project
+        {
+            DossierId = dossier.Id,
+            KlantId = dossier.KlantId,
+            Naam = string.IsNullOrWhiteSpace(invoer.Naam) ? $"Project {volgnummer}" : invoer.Naam!.Trim(),
+            Volgnummer = volgnummer,
+            Werfadres = invoer.Werfadres ?? "",
+            AangemaaktDoor = claims.MedewerkerId
+        };
+        db.Projecten.Add(project);
+        await db.SaveChangesAsync();
+        return Ok(new { project.Id, project.Nummer, project.Naam, project.Volgnummer, project.Werfadres });
+    }
+
+    // Een project hernoemen of het werfadres aanpassen.
+    [HttpPatch("{id:guid}")]
+    [VereistRol("verkoop")]
+    public async Task<IActionResult> Wijzig(Guid id, ProjectWijziging invoer)
+    {
+        var project = await db.Projecten.FirstOrDefaultAsync(p => p.Id == id && p.VerwijderdOp == null);
+        if (project is null) return NotFound();
+        if (!string.IsNullOrWhiteSpace(invoer.Naam)) project.Naam = invoer.Naam!.Trim();
+        if (invoer.Werfadres is not null) project.Werfadres = invoer.Werfadres;
+        await db.SaveChangesAsync();
+        return Ok(new { project.Id, project.Naam, project.Werfadres });
+    }
 }
+
+public record ProjectAanmaken(Guid DossierId, string? Naam, string? Werfadres);
+public record ProjectWijziging(string? Naam, string? Werfadres);

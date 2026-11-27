@@ -143,7 +143,6 @@ export default function AppSchil() {
               className="focusring flex items-center gap-1.5 rounded-control px-2 py-1 text-xs font-semibold text-inkt-muted transition hover:text-inkt">
               <ArrowLeft size={15} strokeWidth={2} /> Terug
             </button>
-            <div className="hidden text-2xs font-bold uppercase tracking-[0.26em] text-bronze-600 md:block">Operations · overzicht</div>
           </div>
           <div className="flex items-center gap-4">
             <div className="relative">

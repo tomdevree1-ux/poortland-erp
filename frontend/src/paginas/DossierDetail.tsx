@@ -7,12 +7,14 @@ import { datum, euro, leeg, weergaveNaam } from '../lib/formaat'
 import type { Klant, MedewerkerKeuze, Offerte, Onderdeel, OnderdeelStatus, PlanningsItemRij, ProductieData, WerkbonRij } from '../lib/types'
 import { faseTekst } from './Planning'
 import { werkbonTitel } from './Veld'
-import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, Selecteer, Selectievak, Th, Td, VuilbakKnop, rijKlik, statusTekst } from '../ui'
+import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PlusKnop, PotloodKnop, Selecteer, Selectievak, Th, Td, VuilbakKnop, rijKlik, statusTekst } from '../ui'
 import ProductieTab from './dossier/ProductieTab'
 import GlobaalOverzichtTab from './dossier/GlobaalOverzichtTab'
 
+interface ProjectKort { id: string; nummer?: number; naam?: string; volgnummer: number; werfadres: string; status: string }
+interface DossierShell { dossier: { id: string; nummer: number; klant: Klant }; projecten: ProjectKort[] }
 interface Dossier {
-  project: { id: string; nummer?: number; werfadres: string; omschrijving?: string; status: string; garantieMaanden: number; klant: Klant }
+  project: { id: string; nummer?: number; dossierId: string; naam?: string; werfadres: string; omschrijving?: string; status: string; garantieMaanden: number; klant: Klant }
   offertes: Offerte[]
   order?: { id: string; datumGoedkeuring: string; status: string }
   communicatie: { id: string; onderwerp: string; verzondenOp: string; status: string }[]
@@ -110,16 +112,26 @@ export default function DossierDetail() {
     },
     onError: f => zetKlantFout((f as Error).message)
   })
-  // Het klantendossier: alle projecten van dezelfde klant, om snel te wisselen.
-  const klantId = data?.project.klant.id
-  const { data: klantData } = useQuery({
-    queryKey: ['klant-projecten', klantId],
-    queryFn: () => api.get<{ projecten: { id: string; nummer?: number; werfadres: string; status: string }[] }>(`/klanten/${klantId}`),
-    enabled: !!klantId
+  // Het dossier met al zijn projecten, voor het linkerpaneel (migratie 0054).
+  const dossierId = data?.project.dossierId
+  const { data: shell } = useQuery({
+    queryKey: ['dossier-shell', dossierId],
+    queryFn: () => api.get<DossierShell>(`/dossiers/${dossierId}`),
+    enabled: !!dossierId
+  })
+  const dossierProjecten = shell?.projecten ?? []
+  const maakProject = useMutation({
+    mutationFn: () => api.post<{ id: string }>('/projecten', { dossierId, werfadres: '' }),
+    onSuccess: p => { qc.invalidateQueries({ queryKey: ['dossier-shell', dossierId] }); navigeer({ to: '/dossiers/$projectId', params: { projectId: p.id } }) }
+  })
+  const [hernoemId, zetHernoemId] = useState<string | null>(null)
+  const [hernoemNaam, zetHernoemNaam] = useState('')
+  const hernoemProject = useMutation({
+    mutationFn: (p: { id: string; naam: string }) => api.patch(`/projecten/${p.id}`, { naam: p.naam }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['dossier-shell', dossierId] }); zetHernoemId(null) }
   })
   if (!data) return null
   const { project, offertes, order, communicatie, contactmomenten } = data
-  const klantProjecten = klantData?.projecten ?? []
   const tabs = [
     ['globaal', 'Projecten'], ['overzicht', 'Klant en planning'], ['productie', 'Productie'],
     ['offertes', `Offertes en order (${offertes.length})`],
@@ -127,7 +139,7 @@ export default function DossierDetail() {
   ] as const
   return (
     <>
-      <PaginaKop eyebrow={project.nummer ? `Dossier ${project.nummer}` : 'Dossier'}
+      <PaginaKop eyebrow={shell?.dossier.nummer ? `Dossier ${shell.dossier.nummer}` : 'Dossier'}
         titel={weergaveNaam(project.klant)}
         actie={<div className="flex items-center gap-2">
           {isBeheerder && <Knop variant="destructief" onClick={() => zetVerwijderOpen(true)}>Verwijderen</Knop>}
@@ -136,25 +148,50 @@ export default function DossierDetail() {
           <Knop variant="primair" onClick={() => maakOfferte.mutate('offerte')} disabled={maakOfferte.isPending}>
             {offertes.length ? 'Nieuwe offerteversie ↗' : 'Offerte maken ↗'}</Knop>
         </div>} />
-      <Modaal open={verwijderOpen} titel="Dossier verwijderen?" onSluit={() => zetVerwijderOpen(false)}>
-        <p className="text-sm text-inkt-body">Dit verwijdert dossier {project.nummer ?? ''} van {weergaveNaam(project.klant)} uit de werking. De audit trail bewaart de historiek.</p>
+      <Modaal open={verwijderOpen} titel="Project verwijderen?" onSluit={() => zetVerwijderOpen(false)}>
+        <p className="text-sm text-inkt-body">Dit verwijdert project {project.naam || ''} van {weergaveNaam(project.klant)} uit de werking. De audit trail bewaart de historiek.</p>
         <div className="mt-6 flex justify-end gap-2">
           <Knop type="button" variant="ghost" onClick={() => zetVerwijderOpen(false)}>Annuleren</Knop>
           <Knop variant="destructief" disabled={verwijderDossier.isPending} onClick={() => verwijderDossier.mutate()}>{verwijderDossier.isPending ? 'Bezig…' : 'Verwijderen'}</Knop>
         </div>
       </Modaal>
-      {klantProjecten.length > 1 && (
-        <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-inkt-muted">Projecten van deze klant</span>
-          {klantProjecten.map(p => (
-            <Link key={p.id} to="/dossiers/$projectId" params={{ projectId: p.id }}
-              className={clsx('focusring rounded-control border px-3 py-1 font-semibold',
-                p.id === projectId ? 'border-bronze-500 bg-bronze-500/10 text-bronze-600' : 'border-inkt/15 text-inkt-muted hover:text-inkt')}>
-              {p.nummer ? `${p.nummer} · ` : ''}{p.werfadres}
-            </Link>
-          ))}
-        </div>
-      )}
+      <div className="flex items-start gap-6">
+        <aside className="w-56 flex-none">
+          <div className="rounded-card border border-inkt/[.07] bg-vlak-surface shadow-sm">
+            <header className="flex items-center justify-between border-b border-inkt/[.07] px-4 py-3">
+              <h2 className="font-sans text-base font-semibold text-inkt">Projecten</h2>
+              <PlusKnop onClick={() => maakProject.mutate()} label="Project toevoegen" />
+            </header>
+            <ul className="p-2">
+              {dossierProjecten.map(p => (
+                <li key={p.id}>
+                  {hernoemId === p.id ? (
+                    <input autoFocus value={hernoemNaam}
+                      onChange={e => zetHernoemNaam(e.target.value)}
+                      onBlur={() => hernoemNaam.trim() ? hernoemProject.mutate({ id: p.id, naam: hernoemNaam.trim() }) : zetHernoemId(null)}
+                      onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') zetHernoemId(null) }}
+                      className="focusring h-8 w-full rounded-control border border-inkt/15 bg-vlak-surface px-2 text-sm" />
+                  ) : (
+                    <div className={clsx('group flex items-center justify-between gap-1 rounded-control px-2',
+                      p.id === projectId ? 'bg-bronze-500/10' : 'hover:bg-bronze-500/[.06]')}>
+                      <button type="button" onClick={() => navigeer({ to: '/dossiers/$projectId', params: { projectId: p.id } })}
+                        className={clsx('focusring flex-1 truncate py-1.5 text-left text-sm font-semibold',
+                          p.id === projectId ? 'text-bronze-600' : 'text-inkt-body')}>
+                        {p.naam || `Project ${p.volgnummer}`}
+                      </button>
+                      <PotloodKnop onClick={() => { zetHernoemId(p.id); zetHernoemNaam(p.naam || `Project ${p.volgnummer}`) }} label="Project hernoemen" />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </aside>
+        <div className="min-w-0 flex-1">
+          <div className="mb-3 flex items-baseline gap-2">
+            <span className="text-lg font-semibold text-inkt">{project.naam || 'Project'}</span>
+            {project.werfadres && <span className="text-sm text-inkt-muted">· {project.werfadres}</span>}
+          </div>
       <div className="mb-5 flex gap-1 border-b border-inkt/10">
         {tabs.map(([sleutel, tekst]) => (
           <button key={sleutel} onClick={() => zetTab(sleutel)}
@@ -296,6 +333,8 @@ export default function DossierDetail() {
           )}
         </Paneel>
       )}
+        </div>
+      </div>
 
       <Modaal open={bonOpen} titel="Werkbon aanmaken" onSluit={() => { zetBonOpen(false); zetBonFout(undefined) }}>
         <form className="space-y-4" onSubmit={e => { e.preventDefault(); zetBonFout(undefined); maakBon.mutate() }}>

@@ -103,6 +103,8 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
   const [fout, zetFout] = useState<string>()
   const [melding, zetMelding] = useState<string>()
   const [filter, zetFilter] = useState<string>('')
+  // Bewerkmodus: standaard lezen, pas na activeren kan je wijzigen (Tom 26 nov).
+  const [bewerkModus, zetBewerkModus] = useState(false)
   const ververs = () => { zetFout(undefined); qc.invalidateQueries({ queryKey: sleutel }) }
   const bijFout = (f: unknown) => zetFout((f as Error).message)
 
@@ -246,8 +248,10 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
               {f.tekst}</button>
           ))}
           <span className="ml-auto flex gap-2">
-            <Knop variant="secundair" className="h-8 px-3 text-xs" onClick={() => plaatsingErbij.mutate()} disabled={plaatsingErbij.isPending}>
-              <Plus size={14} /> Plaatsing</Knop>
+            <Knop variant="neutraal" className="h-8 px-3 text-xs" onClick={() => zetBewerkModus(b => !b)}>
+              {bewerkModus ? 'Klaar met bewerken' : 'Bewerken'}</Knop>
+            {bewerkModus && <Knop variant="secundair" className="h-8 px-3 text-xs" onClick={() => plaatsingErbij.mutate()} disabled={plaatsingErbij.isPending}>
+              <Plus size={14} /> Plaatsing</Knop>}
             <Knop variant="primair" className="h-8 px-3 text-xs" onClick={() => naarLsb.mutate()} disabled={naarLsb.isPending}>
               Naar de LSB's zetten</Knop>
           </span>
@@ -257,6 +261,8 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
         {RUBRIEKEN.map(rb => {
           const regels = zichtbaar.filter(r => r.rubriek === rb.sleutel)
           const opdracht = rb.sleutel === 'opdracht'
+          // Plaatsing enkel bij Opdracht; de eerste vier rubrieken krijgen enkel automatisatie, herstelling en onderhoud (Tom 26 nov).
+          const kolommenRb = opdracht ? kolommen : kolommen.filter(k => k.type !== 'plaatsing')
           return (
             <Paneel key={rb.sleutel} titel={`${rb.titel} (${regels.length})`}>
               <div className="overflow-x-auto">
@@ -265,7 +271,7 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
                     <Th>Code</Th><Th rechts>Aantal</Th><Th>Omschrijving</Th><Th>Hoort bij</Th>
                     {opdracht && <><Th>Soort</Th><Th>Gepland</Th></>}
                     <Th>Status</Th>
-                    {kolommen.map(k => (
+                    {kolommenRb.map(k => (
                       <Th key={`${k.type}${k.nummer ?? ''}`}>
                         <span title={bonBestaat(k) ? 'Deze LSB bestaat al' : 'Deze LSB is nog niet aangemaakt'}
                           className={clsx('whitespace-nowrap', bonBestaat(k) && 'text-bronze-600')}>{k.titel}</span>
@@ -303,15 +309,15 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
                               : r.geplandeDatum ? datum(r.geplandeDatum) : 'Geen datum'}</Td>
                           </>}
                           <Td className="text-center">
-                            <StatusKiezer regel={r} opties={opdracht ? OPDRACHT_STATUSSEN : ARTIKEL_STATUSSEN} bezig={zetStatus.isPending}
+                            <StatusKiezer regel={r} opties={opdracht ? OPDRACHT_STATUSSEN : ARTIKEL_STATUSSEN} bezig={!bewerkModus || zetStatus.isPending}
                               onKies={code => zetStatus.mutate({ id: r.id, status: code })} />
                           </Td>
-                          {kolommen.map(k => {
+                          {kolommenRb.map(k => {
                             const aan = opKolom(r, k)
                             return (
                               <Td key={`${k.type}${k.nummer ?? ''}`} className="text-center">
                                 <button type="button" aria-pressed={aan} aria-label={`${r.omschrijving} op LSB ${k.titel}`}
-                                  disabled={wijzigRegel.isPending}
+                                  disabled={!bewerkModus || wijzigRegel.isPending}
                                   onClick={() => wijzigRegel.mutate({ ...r, ...kiesKolom(r, k) })}
                                   className={clsx('focusring inline-flex h-[18px] w-[18px] items-center justify-center rounded-[4px] border text-[11px] font-bold transition',
                                     aan ? 'border-bronze-500 bg-bronze-500 text-stone2-50' : 'border-inkt/25 text-transparent hover:border-bronze-500')}>
@@ -326,12 +332,12 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
                                   onClick={() => wijzigRegel.mutate(b)}>Opslaan</Knop>
                                 <Knop variant="ghost" className="h-8 px-2 text-xs" onClick={() => zetBewerk(null)}>Annuleren</Knop>
                               </span>
-                            ) : (
+                            ) : bewerkModus ? (
                               <span className="flex">
                                 <PotloodKnop onClick={() => zetBewerk(r)} />
                                 <VuilbakKnop onClick={() => verwijderRegel.mutate(r.id)} />
                               </span>
-                            )}
+                            ) : null}
                           </Td>
                         </tr>
                       )
@@ -347,7 +353,7 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
                   </tbody>
                 </table>
               </div>
-              {nieuw?.rubriek !== rb.sleutel && (
+              {bewerkModus && nieuw?.rubriek !== rb.sleutel && (
                 <button type="button"
                   onClick={() => zetNieuw({ rubriek: rb.sleutel, artikel: null, omschrijving: '', aantal: '1', opdrachtSoort: '', geplandeDatum: '', hoortBij: filter })}
                   className="focusring mt-3 flex w-full items-center justify-center gap-1.5 rounded-control border border-dashed border-inkt/25 py-2 text-sm font-semibold text-inkt-muted hover:border-bronze-500 hover:text-bronze-600">

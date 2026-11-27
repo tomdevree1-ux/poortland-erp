@@ -28,6 +28,11 @@ export const timingOpties = [
 
 // De vier kolommen van het bord, in de volgorde van de verkoopweg.
 const kolommen: LeadStatus[] = ['nieuw', 'gekwalificeerd', 'omgezet', 'verloren']
+// Zachte kleurkop per status op de leadkaart (huisstijltinten, fiche 2).
+const kopTint: Record<string, string> = {
+  nieuw: 'rgba(140,143,92,.22)', gekwalificeerd: 'rgba(166,130,76,.18)',
+  omgezet: 'rgba(113,117,68,.18)', verloren: 'rgba(168,86,56,.16)'
+}
 const BEWAARDE_WEERGAVE = 'pl-leads-aanzicht'
 
 /* Wat er gebeurt als een kaart in een andere kolom valt. Apart gehouden zodat
@@ -182,7 +187,7 @@ export default function Leads() {
 
   return (
     <>
-      <PaginaKop eyebrow="Verkoop · leadinbox" titel="Leads"
+      <PaginaKop titel="Leads"
         actie={<Knop variant="primair" onClick={openNieuw}>Nieuwe lead ↗</Knop>} />
       {melding && (
         <div className="fixed left-1/2 top-4 z-50 w-full max-w-md -translate-x-1/2 px-4 drop-shadow-lg">
@@ -235,22 +240,24 @@ export default function Leads() {
                       onDragStart={() => zetSleept(lead.id)}
                       onDragEnd={() => { zetSleept(null); zetBoven(null) }}
                       onClick={() => navigeer({ to: '/leads/$leadId', params: { leadId: lead.id } })}
-                      className={clsx('cursor-pointer rounded-card border border-inkt/10 bg-vlak-surface p-3 shadow-sm transition hover:border-bronze-500/40',
+                      className={clsx('cursor-pointer overflow-hidden rounded-card border border-inkt/10 bg-vlak-surface shadow-sm transition hover:border-bronze-500/40',
                         sleept === lead.id && 'opacity-40')}>
-                      <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start justify-between gap-2 px-3 py-2" style={{ background: kopTint[kol] }}>
                         <span className="text-sm font-semibold leading-snug text-inkt">
                           {weergaveNaam(lead) || leeg(lead.email)}
                         </span>
-                        <span className="cijfers whitespace-nowrap text-xs text-inkt-faint">{datum(lead.aangemaaktOp)}</span>
+                        <span className="cijfers whitespace-nowrap text-xs text-inkt-muted">{datum(lead.aangemaaktOp)}</span>
                       </div>
-                      {lead.eersteVraag && (
-                        <p className="mt-1.5 line-clamp-2 text-xs leading-snug text-inkt-muted">{lead.eersteVraag}</p>
-                      )}
-                      <div className="mt-2 flex items-center justify-between gap-2">
-                        <span className="text-2xs uppercase tracking-[0.12em] text-inkt-faint">
-                          {kanaalTekst[lead.kanaal] ?? lead.kanaal}{lead.gemeente ? ` · ${lead.gemeente}` : ''}
-                        </span>
-                        <Acties lead={lead} />
+                      <div className="p-3">
+                        {lead.eersteVraag && (
+                          <p className="line-clamp-2 text-xs leading-snug text-inkt-muted">{lead.eersteVraag}</p>
+                        )}
+                        <div className="mt-2 flex items-center justify-between gap-2">
+                          <span className="text-2xs uppercase tracking-[0.12em] text-inkt-faint">
+                            {kanaalTekst[lead.kanaal] ?? lead.kanaal}{lead.gemeente ? ` · ${lead.gemeente}` : ''}
+                          </span>
+                          <Acties lead={lead} />
+                        </div>
                       </div>
                     </article>
                   ))}
