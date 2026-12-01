@@ -6,7 +6,7 @@ import { api } from '../lib/api'
 import { useZoekterm } from '../lib/zoek'
 import { datum, euro, leeg, persoon, weergaveNaam } from '../lib/formaat'
 import type { Klant, Lead } from '../lib/types'
-import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, Selecteer, TekstVak } from '../ui'
+import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, Selecteer, Selectievak, TekstVak } from '../ui'
 import { timingOpties, typeAanvraagOpties } from './Leads'
 import { ContactpersonenPaneel } from './ContactpersonenPaneel'
 import { groepeerWizard, situatieSvg, wizardLabel, wizardWaarde, type WizardStap } from '../lib/wizardvelden'
@@ -102,19 +102,21 @@ export default function LeadDetail() {
   const [nieuweKlant, zetNieuweKlant] = useState(leegKlant)
   const [omzetModus, zetOmzetModus] = useState<'nieuw' | 'bestaand'>('nieuw')
   const [werf, zetWerf] = useState({ straat: '', postcode: '', gemeente: '' })
+  // Standaard is het werfadres gelijk aan het klantadres; aanvinken bij afwijking (Tom 28 nov).
+  const [werfAfwijkend, zetWerfAfwijkend] = useState(false)
 
   // Isolatieregel: bij het wisselen van lead wordt alle formulierstaat gewist
   // zodat gegevens van record A nooit zichtbaar zijn bij record B.
   useEffect(() => {
     zetOmzetOpen(false); zetVerliesOpen(false); zetVerwijderOpen(false); zetBewerkOpen(false)
-    zetKlantKeuze(''); klantZoek.zetInvoer(''); zetNieuweKlant(leegKlant); zetWerf({ straat: '', postcode: '', gemeente: '' }); zetOmzetModus('nieuw')
+    zetKlantKeuze(''); klantZoek.zetInvoer(''); zetNieuweKlant(leegKlant); zetWerf({ straat: '', postcode: '', gemeente: '' }); zetWerfAfwijkend(false); zetOmzetModus('nieuw')
     zetReden(''); zetVorm(null); zetFout(undefined)
   }, [leadId])
 
   // SSOT: het omzetvenster opent altijd vers en vooraf ingevuld vanuit de lead.
   function openOmzetten() {
     if (!lead) return
-    zetKlantKeuze(''); klantZoek.zetInvoer(''); zetWerf({ straat: '', postcode: '', gemeente: '' }); zetOmzetModus('nieuw')
+    zetKlantKeuze(''); klantZoek.zetInvoer(''); zetWerf({ straat: '', postcode: '', gemeente: '' }); zetWerfAfwijkend(false); zetOmzetModus('nieuw')
     zetNieuweKlant({
       ...leegKlant,
       type: lead.klantType === 'bedrijf' ? 'bedrijf' : 'particulier',
@@ -126,27 +128,29 @@ export default function LeadDetail() {
     zetOmzetOpen(true)
   }
 
-  function neemKlantadresOver() {
-    const bestaand = klantKeuze ? klanten?.find(k => k.id === klantKeuze) : null
-    const bron = bestaand ?? nieuweKlant
-    zetWerf({ straat: bron.straat ?? '', postcode: bron.postcode ?? '', gemeente: bron.gemeente ?? '' })
-  }
   const omzetten = useMutation({
-    mutationFn: () => api.post<{ projectId: string }>(`/leads/${leadId}/omzetten`, {
-      klantId: omzetModus === 'bestaand' ? (klantKeuze || null) : null,
-      nieuweKlant: omzetModus === 'bestaand' ? null : {
-        ...nieuweKlant,
-        naam: nieuweKlant.naam || lead?.naam || '',
-        voornaam: nieuweKlant.voornaam || lead?.voornaam || null,
-        bedrijfsnaam: nieuweKlant.type === 'bedrijf' ? (nieuweKlant.bedrijfsnaam || null) : null,
-        btwNummer: nieuweKlant.type === 'bedrijf' ? (nieuweKlant.btwNummer || null) : null,
-        gemeente: nieuweKlant.gemeente || lead?.gemeente || null,
-        email: nieuweKlant.email || lead?.email || null,
-        telefoon: nieuweKlant.telefoon || lead?.telefoon || null
-      },
-      werfadres: [werf.straat, [werf.postcode, werf.gemeente].filter(Boolean).join(' ')].filter(x => x && x.trim()).join(', '),
-      omschrijving: lead?.eersteVraag
-    }),
+    mutationFn: () => {
+      // Het werfadres is standaard het klantadres; enkel bij afwijking vult de verkoper een eigen werfadres in.
+      const bestaand = klantKeuze ? klanten?.find(k => k.id === klantKeuze) : null
+      const bron = omzetModus === 'bestaand' ? bestaand : nieuweKlant
+      const w = werfAfwijkend ? werf
+        : { straat: bron?.straat ?? '', postcode: bron?.postcode ?? '', gemeente: bron?.gemeente ?? '' }
+      return api.post<{ projectId: string }>(`/leads/${leadId}/omzetten`, {
+        klantId: omzetModus === 'bestaand' ? (klantKeuze || null) : null,
+        nieuweKlant: omzetModus === 'bestaand' ? null : {
+          ...nieuweKlant,
+          naam: nieuweKlant.naam || lead?.naam || '',
+          voornaam: nieuweKlant.voornaam || lead?.voornaam || null,
+          bedrijfsnaam: nieuweKlant.type === 'bedrijf' ? (nieuweKlant.bedrijfsnaam || null) : null,
+          btwNummer: nieuweKlant.type === 'bedrijf' ? (nieuweKlant.btwNummer || null) : null,
+          gemeente: nieuweKlant.gemeente || lead?.gemeente || null,
+          email: nieuweKlant.email || lead?.email || null,
+          telefoon: nieuweKlant.telefoon || lead?.telefoon || null
+        },
+        werfadres: [w.straat, [w.postcode, w.gemeente].filter(Boolean).join(' ')].filter(x => x && x.trim()).join(', '),
+        omschrijving: lead?.eersteVraag
+      })
+    },
     onSuccess: r => navigeer({ to: '/dossiers/$projectId', params: { projectId: r.projectId } }),
     onError: f => zetFout((f as Error).message)
   })
@@ -364,14 +368,14 @@ export default function LeadDetail() {
             <button type="button" onClick={() => { zetOmzetModus('nieuw'); zetKlantKeuze('') }}
               className={clsx('rounded-control border p-4 text-left transition',
                 omzetModus === 'nieuw' ? 'border-bronze-500 bg-bronze-500/10' : 'border-inkt/15 hover:border-bronze-500/50')}>
-              <div className="text-sm font-semibold text-inkt">Nieuwe klant aanmaken</div>
-              <div className="mt-1 text-xs text-inkt-muted">De gegevens uit de lead staan al ingevuld.</div>
+              <div className="text-sm font-semibold text-inkt">Nieuw dossier aanmaken</div>
+              <div className="mt-1 text-xs text-inkt-muted">Voor een nieuwe klant; de gegevens uit de lead staan al ingevuld.</div>
             </button>
             <button type="button" onClick={() => { zetOmzetModus('bestaand'); zetKlantKeuze('') }}
               className={clsx('rounded-control border p-4 text-left transition',
                 omzetModus === 'bestaand' ? 'border-bronze-500 bg-bronze-500/10' : 'border-inkt/15 hover:border-bronze-500/50')}>
-              <div className="text-sm font-semibold text-inkt">Toevoegen aan bestaande klant</div>
-              <div className="mt-1 text-xs text-inkt-muted">Zoek en koppel een klant die al bestaat.</div>
+              <div className="text-sm font-semibold text-inkt">Toevoegen aan bestaand dossier</div>
+              <div className="mt-1 text-xs text-inkt-muted">Zoek de klant; het project komt in zijn bestaande dossier.</div>
             </button>
           </div>
 
@@ -429,17 +433,20 @@ export default function LeadDetail() {
             </div>
           )}
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-inkt-muted">Werfadres</div>
-              <Knop type="button" variant="ghost" className="h-8 whitespace-nowrap px-3 text-xs" onClick={neemKlantadresOver}>
-                Neem klantadres over
-              </Knop>
-            </div>
-            <Invoer label="Straat en huisnummer" value={werf.straat} onChange={e => zetWerf({ ...werf, straat: e.target.value })} required />
-            <div className="grid grid-cols-2 gap-4">
-              <Invoer label="Postcode" optioneel value={werf.postcode} onChange={e => zetWerf({ ...werf, postcode: e.target.value })} />
-              <Invoer label="Stad of gemeente" optioneel value={werf.gemeente} onChange={e => zetWerf({ ...werf, gemeente: e.target.value })} />
-            </div>
+            <Selectievak checked={werfAfwijkend} onChange={zetWerfAfwijkend}>
+              Werfadres wijkt af van het klantadres
+            </Selectievak>
+            {werfAfwijkend ? (
+              <div className="space-y-3 rounded-control bg-vlak-raised p-4">
+                <Invoer label="Straat en huisnummer" value={werf.straat} onChange={e => zetWerf({ ...werf, straat: e.target.value })} required />
+                <div className="grid grid-cols-2 gap-4">
+                  <Invoer label="Postcode" value={werf.postcode} onChange={e => zetWerf({ ...werf, postcode: e.target.value })} required />
+                  <Invoer label="Stad of gemeente" value={werf.gemeente} onChange={e => zetWerf({ ...werf, gemeente: e.target.value })} required />
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-inkt-muted">Het werfadres is gelijk aan het klantadres.</p>
+            )}
           </div>
           <div className="flex justify-end gap-2">
             <Knop type="button" variant="ghost" onClick={() => zetOmzetOpen(false)}>Annuleren</Knop>

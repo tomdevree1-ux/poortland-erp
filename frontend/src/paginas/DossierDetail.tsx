@@ -130,10 +130,18 @@ export default function DossierDetail() {
     mutationFn: (p: { id: string; naam: string }) => api.patch(`/projecten/${p.id}`, { naam: p.naam }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['dossier-shell', dossierId] }); zetHernoemId(null) }
   })
+  // Naam en werfadres van het project zelf bewerken (werfadres per project, Tom 28 nov).
+  const [projBewerk, zetProjBewerk] = useState<null | { naam: string; werfadres: string }>(null)
+  const bewerkProject = useMutation({
+    mutationFn: () => api.patch(`/projecten/${projectId}`, { naam: projBewerk!.naam, werfadres: projBewerk!.werfadres }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['dossier', projectId] }); qc.invalidateQueries({ queryKey: ['dossier-shell', dossierId] }); zetProjBewerk(null) }
+  })
   if (!data) return null
   const { project, offertes, order, communicatie, contactmomenten } = data
+  // Klant en planning en Productie zijn hier bewust verborgen (Tom 28 nov); de
+  // code blijft staan omdat we die velden later nog nodig hebben.
   const tabs = [
-    ['globaal', 'Projecten'], ['overzicht', 'Klant en planning'], ['productie', 'Productie'],
+    ['globaal', 'Samenstelling'],
     ['offertes', `Offertes en order (${offertes.length})`],
     ['communicatie', 'Communicatie']
   ] as const
@@ -191,6 +199,7 @@ export default function DossierDetail() {
           <div className="mb-3 flex items-baseline gap-2">
             <span className="text-lg font-semibold text-inkt">{project.naam || 'Project'}</span>
             {project.werfadres && <span className="text-sm text-inkt-muted">· {project.werfadres}</span>}
+            <PotloodKnop label="Project bewerken" onClick={() => zetProjBewerk({ naam: project.naam ?? '', werfadres: project.werfadres ?? '' })} />
           </div>
       <div className="mb-5 flex gap-1 border-b border-inkt/10">
         {tabs.map(([sleutel, tekst]) => (
@@ -377,6 +386,19 @@ export default function DossierDetail() {
             <Knop variant="primair" disabled={logMoment.isPending}>{logMoment.isPending ? 'Bezig…' : 'Loggen'}</Knop>
           </div>
         </form>
+      </Modaal>
+
+      <Modaal open={!!projBewerk} titel="Project bewerken" onSluit={() => zetProjBewerk(null)}>
+        {projBewerk && (
+          <form className="space-y-4" onSubmit={e => { e.preventDefault(); bewerkProject.mutate() }}>
+            <Invoer label="Naam" value={projBewerk.naam} onChange={e => zetProjBewerk({ ...projBewerk, naam: e.target.value })} required />
+            <Invoer label="Werfadres" optioneel value={projBewerk.werfadres} onChange={e => zetProjBewerk({ ...projBewerk, werfadres: e.target.value })} />
+            <div className="flex justify-end gap-2">
+              <Knop type="button" variant="ghost" onClick={() => zetProjBewerk(null)}>Annuleren</Knop>
+              <Knop variant="primair" disabled={bewerkProject.isPending || !projBewerk.naam.trim()}>{bewerkProject.isPending ? 'Bezig…' : 'Opslaan'}</Knop>
+            </div>
+          </form>
+        )}
       </Modaal>
 
       <Modaal open={klantOpen} titel="Klantgegevens bewerken" onSluit={() => zetKlantOpen(false)}>

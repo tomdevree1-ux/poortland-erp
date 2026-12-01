@@ -15,7 +15,7 @@ import { Invoer, Knop, Melding, Modaal, Paneel, PlusKnop, PotloodKnop, Selecteer
    plaatsingen bijmaken. Een regel komt op precies een LSB. */
 
 type OnderdeelS = { id: string; ouderId?: string | null; naam: string; breedteMm?: number | null; hoogteMm?: number | null }
-type Sub = { id: string; naam: string; locatie?: string | null; soort: string; type?: string | null; onderdelen: OnderdeelS[] }
+type Sub = { id: string; naam: string; locatie?: string | null; werfadres?: string | null; soort: string; type?: string | null; onderdelen: OnderdeelS[] }
 export type Projectregel = {
   id: string; rubriek: Rubriek; subprojectId?: string | null; onderdeelId?: string | null
   artikelId?: string | null; artikelCode?: string | null; omschrijving: string; aantal: number
@@ -109,11 +109,11 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
   const bijFout = (f: unknown) => zetFout((f as Error).message)
 
   // ---- subprojecten en onderdelen ----
-  const [subOpen, zetSubOpen] = useState<null | { id?: string; naam: string; locatie: string; soort: string; type: string; vleugels: string }>(null)
+  const [subOpen, zetSubOpen] = useState<null | { id?: string; naam: string; locatie: string; soort: string; type: string; vleugels: string; werfadres: string }>(null)
   const bewaarSub = useMutation({
     mutationFn: () => {
       const v = subOpen!
-      const body = { naam: v.naam, locatie: v.locatie || null, soort: v.soort, type: v.type || null, vleugels: v.id ? null : Number(v.vleugels) }
+      const body = { naam: v.naam, locatie: v.locatie || null, werfadres: v.werfadres || null, soort: v.soort, type: v.type || null, vleugels: v.id ? null : Number(v.vleugels) }
       return v.id ? api.patch(`/samenstelling/subprojecten/${v.id}`, body) : api.post(`/samenstelling/projecten/${projectId}/subprojecten`, body)
     },
     onSuccess: () => { zetSubOpen(null); ververs() }, onError: bijFout
@@ -193,61 +193,73 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
   const telPerSub = (id: string) => data.regels.filter(r => r.subprojectId === id).length
 
   return (
-    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[340px_minmax(0,1fr)]">
-      {fout && <div className="xl:col-span-2"><Melding soort="fout">{fout}</Melding></div>}
+    <div className="space-y-5">
+      {fout && <Melding soort="fout">{fout}</Melding>}
 
-      <Paneel titel="Subprojecten" actie={<PlusKnop label="Subproject toevoegen"
-        onClick={() => zetSubOpen({ naam: '', locatie: '', soort: 'poort', type: '', vleugels: '0' })} />}>
-        {data.subprojecten.length === 0 ? (
-          <p className="text-sm text-inkt-muted">Nog geen subprojecten. Voeg er een toe per poort, afsluiting of overkapping, bijvoorbeeld poort oprit en poort tuin.</p>
-        ) : (
-          <ul className="space-y-4">
-            {data.subprojecten.map(s => (
-              <li key={s.id} className="rounded-control border border-inkt/[.08] p-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="font-semibold text-inkt">{s.naam}</div>
-                    <div className="text-xs text-inkt-muted">
-                      {[SOORTEN.find(x => x.waarde === s.soort)?.tekst, s.type, s.locatie].filter(Boolean).join(' · ')}
-                    </div>
-                  </div>
-                  <div className="flex">
-                    <PotloodKnop onClick={() => zetSubOpen({ id: s.id, naam: s.naam, locatie: s.locatie ?? '', soort: s.soort, type: s.type ?? '', vleugels: '0' })} />
+      {/* Subprojecten als kaarten boven de rubrieken; klikken filtert (voorstel 2, Tom 28 nov). */}
+      <div className="flex flex-wrap gap-3">
+        <button type="button" onClick={() => zetFilter('')}
+          className={clsx('focusring w-44 self-start rounded-card border p-3 text-left transition',
+            filter === '' ? 'border-bronze-500 bg-bronze-500/10' : 'border-inkt/15 bg-vlak-surface hover:border-bronze-500/50')}>
+          <div className="text-sm font-semibold text-inkt">Hele project</div>
+          <div className="mt-1 text-xs text-inkt-muted">{data.regels.length} {data.regels.length === 1 ? 'regel' : 'regels'}</div>
+        </button>
+        {data.subprojecten.map(s => {
+          const actiefKaart = filter === `s:${s.id}`
+          return (
+            <div key={s.id} className={clsx('w-56 self-start rounded-card border p-3 transition',
+              actiefKaart ? 'border-bronze-500 bg-bronze-500/10' : 'border-inkt/15 bg-vlak-surface')}>
+              <div className="flex items-start justify-between gap-1">
+                <button type="button" onClick={() => zetFilter(`s:${s.id}`)} className="focusring min-w-0 flex-1 text-left">
+                  <div className="truncate text-sm font-semibold text-inkt">{s.naam}</div>
+                  <div className="truncate text-xs text-inkt-muted">{[SOORTEN.find(x => x.waarde === s.soort)?.tekst, s.type, s.locatie].filter(Boolean).join(' · ')}</div>
+                  {s.werfadres && <div className="mt-0.5 truncate text-xs text-bronze-600" title={s.werfadres}>Werf: {s.werfadres}</div>}
+                </button>
+                {bewerkModus && (
+                  <span className="flex flex-none">
+                    <PotloodKnop label="Subproject bewerken" onClick={() => zetSubOpen({ id: s.id, naam: s.naam, locatie: s.locatie ?? '', soort: s.soort, type: s.type ?? '', vleugels: '0', werfadres: s.werfadres ?? '' })} />
                     <VuilbakKnop onClick={() => { if (confirm(`${s.naam} verwijderen? De regels blijven op het project staan.`)) verwijderSub.mutate(s.id) }} />
-                  </div>
-                </div>
+                  </span>
+                )}
+              </div>
+              {s.onderdelen.length > 0 && (
                 <ul className="mt-2 space-y-1">
                   {boom(s.onderdelen).map(({ o, diepte }) => (
-                    <li key={o.id} className="group flex items-center justify-between gap-2 text-sm" style={{ paddingLeft: diepte * 16 }}>
-                      <span className="text-inkt-body">{o.naam}
-                        {maat(o) && <span className="ml-2 cijfers text-xs text-inkt-muted">{maat(o)}</span>}</span>
-                      <span className="flex opacity-60 group-hover:opacity-100">
-                        <PlusKnop label="Onderdeel eronder" onClick={() => zetOnderdeelOpen({ subprojectId: s.id, ouderId: o.id, naam: '', breedte: '', hoogte: '' })} />
-                        <PotloodKnop onClick={() => zetOnderdeelOpen({ id: o.id, subprojectId: s.id, naam: o.naam, breedte: o.breedteMm?.toString() ?? '', hoogte: o.hoogteMm?.toString() ?? '' })} />
-                        <VuilbakKnop onClick={() => verwijderOnderdeel.mutate(o.id)} />
-                      </span>
+                    <li key={o.id} className="group flex items-center justify-between gap-1 text-xs" style={{ paddingLeft: diepte * 12 }}>
+                      <span className="truncate text-inkt-body">{o.naam}{maat(o) && <span className="ml-1.5 cijfers text-inkt-muted">{maat(o)}</span>}</span>
+                      {bewerkModus && (
+                        <span className="flex flex-none opacity-60 group-hover:opacity-100">
+                          <PlusKnop label="Onderdeel eronder" onClick={() => zetOnderdeelOpen({ subprojectId: s.id, ouderId: o.id, naam: '', breedte: '', hoogte: '' })} />
+                          <PotloodKnop onClick={() => zetOnderdeelOpen({ id: o.id, subprojectId: s.id, naam: o.naam, breedte: o.breedteMm?.toString() ?? '', hoogte: o.hoogteMm?.toString() ?? '' })} />
+                          <VuilbakKnop onClick={() => verwijderOnderdeel.mutate(o.id)} />
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ul>
+              )}
+              {bewerkModus && (
                 <button type="button" onClick={() => zetOnderdeelOpen({ subprojectId: s.id, naam: '', breedte: '', hoogte: '' })}
-                  className="focusring mt-2 flex w-full items-center justify-center gap-1.5 rounded-control border border-dashed border-inkt/25 py-1.5 text-xs font-semibold text-inkt-muted hover:border-bronze-500 hover:text-bronze-600">
-                  <Plus size={14} /> Onderdeel</button>
-              </li>
-            ))}
-          </ul>
+                  className="focusring mt-2 flex w-full items-center justify-center gap-1 rounded-control border border-dashed border-inkt/25 py-1 text-xs font-semibold text-inkt-muted hover:border-bronze-500 hover:text-bronze-600">
+                  <Plus size={13} /> Onderdeel</button>
+              )}
+            </div>
+          )
+        })}
+        {bewerkModus && (
+          <button type="button" onClick={() => zetSubOpen({ naam: '', locatie: '', soort: 'poort', type: '', vleugels: '0', werfadres: '' })}
+            className="focusring flex w-44 flex-col items-center justify-center gap-1 self-start rounded-card border border-dashed border-inkt/25 p-3 text-sm font-semibold text-inkt-muted hover:border-bronze-500 hover:text-bronze-600">
+            <Plus size={16} /> Subproject</button>
         )}
-      </Paneel>
+        {data.subprojecten.length === 0 && !bewerkModus && (
+          <div className="flex max-w-md items-center rounded-card border border-dashed border-inkt/15 p-3 text-xs text-inkt-muted">
+            Nog geen subprojecten. Zet Bewerken aan om er toe te voegen, bijvoorbeeld poort oprit en poort tuin.
+          </div>
+        )}
+      </div>
 
-      <div className="min-w-0 space-y-5">
-        <div className="flex flex-wrap items-center gap-2">
-          {[{ waarde: '', tekst: `Hele project (${data.regels.length})` },
-            ...data.subprojecten.map(s => ({ waarde: `s:${s.id}`, tekst: `${s.naam} (${telPerSub(s.id)})` }))].map(f => (
-            <button key={f.waarde} type="button" onClick={() => zetFilter(f.waarde)}
-              className={clsx('focusring h-8 rounded-control border px-3 text-sm font-semibold',
-                filter === f.waarde ? 'border-bronze-500 bg-bronze-500/10 text-bronze-600' : 'border-inkt/15 text-inkt-muted hover:text-inkt')}>
-              {f.tekst}</button>
-          ))}
-          <span className="ml-auto flex gap-2">
+      <div className="flex items-center gap-2">
+        <span className="ml-auto flex gap-2">
             <Knop variant="neutraal" className="h-8 px-3 text-xs" onClick={() => zetBewerkModus(b => !b)}>
               {bewerkModus ? 'Klaar met bewerken' : 'Bewerken'}</Knop>
             {bewerkModus && <Knop variant="secundair" className="h-8 px-3 text-xs" onClick={() => plaatsingErbij.mutate()} disabled={plaatsingErbij.isPending}>
@@ -362,7 +374,6 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
             </Paneel>
           )
         })}
-      </div>
 
       <Modaal open={!!subOpen} titel={subOpen?.id ? 'Subproject bewerken' : 'Subproject toevoegen'} onSluit={() => zetSubOpen(null)}>
         {subOpen && (
@@ -371,6 +382,8 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
               onChange={e => zetSubOpen({ ...subOpen, naam: e.target.value })} />
             <Invoer label="Locatie" optioneel value={subOpen.locatie} placeholder="Oprit vooraan"
               onChange={e => zetSubOpen({ ...subOpen, locatie: e.target.value })} />
+            <Invoer label="Werfadres" optioneel value={subOpen.werfadres} placeholder="Leeg = zelfde als het project"
+              onChange={e => zetSubOpen({ ...subOpen, werfadres: e.target.value })} />
             <div className="grid grid-cols-2 gap-4">
               <Selecteer label="Soort" value={subOpen.soort} onChange={e => zetSubOpen({ ...subOpen, soort: e.target.value })}>
                 {SOORTEN.map(s => <option key={s.waarde} value={s.waarde}>{s.tekst}</option>)}

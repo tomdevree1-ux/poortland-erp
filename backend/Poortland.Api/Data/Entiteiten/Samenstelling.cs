@@ -9,6 +9,8 @@ public class Subproject : BasisEntiteit
     public Guid ProjectId { get; set; }
     public string Naam { get; set; } = "";
     public string? Locatie { get; set; }
+    // Eigen werfadres van het subproject; leeg betekent gelijk aan het project (migratie 0055).
+    public string? Werfadres { get; set; }
     // poort, afsluiting, garagepoort of overkapping (de groepen uit het datamodel).
     public string Soort { get; set; } = "poort";
     public string? Type { get; set; }

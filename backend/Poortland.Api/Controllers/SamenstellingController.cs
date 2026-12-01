@@ -15,7 +15,7 @@ namespace Poortland.Api.Controllers;
 [Authorize]
 public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims) : ControllerBase
 {
-    public record SubprojectInvoer(string Naam, string? Locatie, string? Soort, string? Type, int? Vleugels);
+    public record SubprojectInvoer(string Naam, string? Locatie, string? Soort, string? Type, int? Vleugels, string? Werfadres);
     public record OnderdeelInvoer(string Naam, Guid? OuderId, int? BreedteMm, int? HoogteMm);
     public record RegelInvoer(string Rubriek, Guid? SubprojectId, Guid? OnderdeelId, Guid? ArtikelId,
         string? Omschrijving, decimal? Aantal, string? OpdrachtSoort, DateOnly? GeplandeDatum,
@@ -55,7 +55,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
             lsbPlaatsingen = hoogste,
             subprojecten = subprojecten.Select(s => new
             {
-                s.Id, s.Naam, s.Locatie, s.Soort, s.Type, s.Volgnummer,
+                s.Id, s.Naam, s.Locatie, s.Werfadres, s.Soort, s.Type, s.Volgnummer,
                 onderdelen = onderdelen.Where(o => o.SubprojectId == s.Id)
                     .Select(o => new { o.Id, o.OuderId, o.Naam, o.BreedteMm, o.HoogteMm, o.Volgnummer })
             }),
@@ -82,7 +82,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         var volgnummer = await db.Subprojecten.CountAsync(s => s.ProjectId == projectId && s.VerwijderdOp == null);
         var sub = new Subproject
         {
-            ProjectId = projectId, Naam = naam, Locatie = Leeg(invoer.Locatie), Soort = soort,
+            ProjectId = projectId, Naam = naam, Locatie = Leeg(invoer.Locatie), Werfadres = Leeg(invoer.Werfadres), Soort = soort,
             Type = Leeg(invoer.Type), Volgnummer = volgnummer, AangemaaktDoor = claims.MedewerkerId
         };
         db.Subprojecten.Add(sub);
@@ -111,7 +111,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         if (naam is null) return Fout("Geef het subproject een naam.");
         var soort = invoer.Soort ?? sub.Soort;
         if (!SamenstellingService.Soorten.Contains(soort)) return Fout("Onbekend soort subproject.");
-        sub.Naam = naam; sub.Locatie = Leeg(invoer.Locatie); sub.Soort = soort; sub.Type = Leeg(invoer.Type);
+        sub.Naam = naam; sub.Locatie = Leeg(invoer.Locatie); sub.Werfadres = Leeg(invoer.Werfadres); sub.Soort = soort; sub.Type = Leeg(invoer.Type);
         await db.SaveChangesAsync();
         return Ok(new { sub.Id });
     }
