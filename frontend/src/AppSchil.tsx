@@ -14,13 +14,13 @@ import { persoon, relatieveTijd } from './lib/formaat'
 const navItems = [
   { naar: '/leads', label: 'Leads', icoon: Inbox },
   { naar: '/dossiers', label: 'Dossiers', icoon: FolderOpen },
-  { naar: '/klanten', label: 'Klanten', icoon: Users },
-  { naar: '/werkschema', label: 'Werkschema', icoon: ListTodo },
+  // { naar: '/werkschema', label: 'Werkschema', icoon: ListTodo }, // verborgen, mogelijk later terug
   { naar: '/planning', label: 'Planning', icoon: CalendarDays },
   { naar: '/veld', label: 'Veld', icoon: HardHat },
   { naar: '/service', label: 'Service', icoon: Wrench },
   { naar: '/facturatie', label: 'Facturatie', icoon: Receipt, rollen: ['boekhouding', 'verkoop', 'beheerder'] },
   { naar: '/artikelen', label: 'Artikelen', icoon: Package },
+  { naar: '/klanten', label: 'Klanten', icoon: Users },
   { naar: '/website', label: 'Website', icoon: Globe, rollen: ['verkoop', 'beheerder'] },
   { naar: '/fotoberichten', label: 'Fotoberichten', icoon: Images },
   { naar: '/beheer', label: 'Beheer', icoon: Settings, rollen: ['beheerder'] }
@@ -94,7 +94,7 @@ export default function AppSchil() {
           className="fixed inset-0 z-40 bg-forest-950/50 lg:hidden" />
       )}
       <aside className={clsx(
-        'fixed inset-y-0 left-0 z-50 w-[236px] flex-col border-r border-bronze-500/45 bg-vlak-sunken text-inkt',
+        'fixed inset-y-0 left-0 z-50 w-[236px] flex-col bg-vlak-sunken text-inkt',
         'transition-transform lg:flex lg:translate-x-0',
         zijbalkOpen ? 'flex translate-x-0' : 'hidden -translate-x-full lg:flex'
       )}>
@@ -144,7 +144,7 @@ export default function AppSchil() {
               <ArrowLeft size={15} strokeWidth={2} /> Terug
             </button>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="hidden items-center gap-4">
             <div className="relative">
               <button type="button" onClick={() => zetBelOpen(o => !o)} aria-label="Notificaties"
                 className="focusring relative flex h-8 w-8 items-center justify-center rounded-control text-inkt-muted transition hover:text-inkt">

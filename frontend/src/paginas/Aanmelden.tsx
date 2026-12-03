@@ -119,7 +119,7 @@ export default function Aanmelden() {
           </div>
         </div>
         <div className="rounded-card border border-inkt/10 bg-vlak-surface p-6 shadow-lg">
-          <Eyebrow>{stap === 'mfa' ? 'Tweede stap' : stap === 'reset' ? 'Wachtwoord vergeten' : 'Aanmelden'}</Eyebrow>
+          {(stap === 'mfa' || stap === 'reset') && <Eyebrow>{stap === 'mfa' ? 'Tweede stap' : 'Wachtwoord vergeten'}</Eyebrow>}
           <h1 className="mb-5 mt-1 font-display text-3xl font-medium text-inkt">
             {stap === 'mfa' ? 'Bevestig met je code.' : stap === 'reset' ? 'Vraag een reset aan.' : 'Welkom terug.'}
           </h1>

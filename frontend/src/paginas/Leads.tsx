@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { FolderPlus, TrendingDown, Archive, Trash2, RotateCcw, Columns3, List } from 'lucide-react'
+import { FolderPlus, TrendingDown, Archive, Trash2, RotateCcw, Columns3, List, RefreshCw } from 'lucide-react'
 import { clsx } from 'clsx'
 import { api } from '../lib/api'
 import { useZoekterm } from '../lib/zoek'
@@ -214,10 +214,11 @@ export default function Leads() {
           <option value="archief">Archief</option>
         </Selecteer>
         <Invoer placeholder="Zoek naam, email of vraag…" value={invoer} onChange={e => zetInvoer(e.target.value)} className="w-full sm:w-72" />
-        <Knop variant="secundair" className="h-10 shrink-0 whitespace-nowrap px-4"
-          onClick={() => qc.invalidateQueries({ queryKey: ['leads'] })} disabled={isFetching}>
-          {isFetching ? 'Bezig…' : 'Vernieuwen'}
-        </Knop>
+        <button type="button" title="Vernieuwen" aria-label="Vernieuwen"
+          onClick={() => qc.invalidateQueries({ queryKey: ['leads'] })} disabled={isFetching}
+          className="ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-inkt/15 text-inkt-body transition hover:bg-inkt/[.06] hover:text-inkt disabled:opacity-50">
+          <RefreshCw size={18} className={isFetching ? 'animate-spin' : ''} />
+        </button>
       </div>
       {aanzicht === 'kanban' ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">

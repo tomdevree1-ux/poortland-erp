@@ -534,7 +534,7 @@ function ContactNL({
       borderRadius: 999,
       flex: '0 0 auto'
     }
-  }, t('Kies bestand'), " ↗"), /*#__PURE__*/React.createElement("input", {
+  }, t('Kies bestand'), ""), /*#__PURE__*/React.createElement("input", {
     type: "file",
     name: "fotos",
     accept: "image/*",

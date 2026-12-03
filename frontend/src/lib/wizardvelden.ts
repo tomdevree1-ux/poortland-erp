@@ -18,7 +18,6 @@ export const wizardVeldLabels: Record<string, string> = {
   zijhoogte: 'Zijhoogte (cm)',
   // Uitvoering en omgeving
   hellingLinksRechts: 'Helling links naar rechts',
-  hellingNaarPoort: 'Helling naar de poort toe',
   bediening: 'Type bediening',
   ondergrond: 'Ondergrond aan de poort',
   doorzichtigheid: 'Doorzichtigheid poort',

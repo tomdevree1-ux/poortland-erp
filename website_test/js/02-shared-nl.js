@@ -1055,7 +1055,7 @@ function DesktopNav({
         transition: 'opacity var(--dur) var(--ease-out)',
         whiteSpace: 'nowrap'
       }
-    }, t('Bekijk'), " ↗"));
+    }, t('Bekijk'), ""));
   })), /*#__PURE__*/React.createElement("button", {
     onClick: () => {
       onNav(actPoort[0]);
@@ -1268,7 +1268,7 @@ function FAQ({
       }
     }, t('Vraag een prijsraming aan'), " ", /*#__PURE__*/React.createElement("span", {
       "aria-hidden": "true"
-    }, "↗"))) : /*#__PURE__*/React.createElement("p", {
+    }, ""))) : /*#__PURE__*/React.createElement("p", {
       style: {
         fontFamily: 'var(--font-sans)',
         fontSize: 15.5,
@@ -1918,7 +1918,7 @@ function PaginaNL({
     style: {
       color: 'var(--accent)'
     }
-  }, "↗"))))))))))), /*#__PURE__*/React.createElement(CTASectie, {
+  }, ""))))))))))), /*#__PURE__*/React.createElement(CTASectie, {
     onNav: onNav,
     dark: true
   }));
@@ -2976,7 +2976,7 @@ function OfferteModal({
         }
       }, gekozenModellen.length === 1
         ? t('U mag tot vier modellen naast elkaar laten ramen. De afmetingen hieronder gelden dan voor alle gekozen modellen.')
-        : t('Deze modellen krijgen alle dezelfde afmetingen, zodat u de prijzen naast elkaar kan leggen.')) : null,
+        : '') : null,
       errors.model && !data.model ? /*#__PURE__*/React.createElement("div", {
       style: errSt
     }, t(errors.model)) : null, modelKiezerOpen ? /*#__PURE__*/React.createElement("div", {
@@ -3295,6 +3295,7 @@ function OfferteModal({
       width: '100%',
       maxWidth: 660,
       maxHeight: '90vh',
+      minHeight: '85vh',
       background: 'var(--surface-paper)',
       borderRadius: 12,
       boxShadow: 'var(--shadow-lg)',
@@ -3441,12 +3442,12 @@ function OfferteModal({
     label: 'Type poort',
     name: 'typePoort',
     kolommen: 2,
-    options: ['Massief houten poort', ['Stalen poort', '(staal en cortenstaal)'], ['Aluminium poort', '(meccano, geschroefd)'], 'Combinatie hout en metaal']
+    options: ['Massief houten poort', 'Stalen poort', 'Aluminium poort', 'Combinatie hout en metaal']
   }), ModelBlok(), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'grid',
-      gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-      columnGap: 18
+      gridTemplateColumns: '1fr',
+      rowGap: 14
     }
   }, Field({
     label: 'Totale opening breedte in cm',
@@ -3473,11 +3474,6 @@ function OfferteModal({
   }, t('Als u voor de poort staat, loopt de oprit dan op of af van links naar rechts?')), Uitlegbeeld(hellingSvgLR()), Keuze({
     name: 'hellingLinksRechts',
     options: ['Vlak', 'Licht hellend', 'Sterk hellend']
-  }), /*#__PURE__*/React.createElement("label", {
-    style: labelSt
-  }, t('Als u voor de poort staat, loopt de oprit dan op of af naar de poort toe?')), Uitlegbeeld(hellingSvgNaarPoort()), Keuze({
-    name: 'hellingNaarPoort',
-    options: ['Vlak', 'Stijgt naar de poort toe', 'Daalt naar de poort toe', 'Sterk of onregelmatig']
   }), Keuze({
     label: 'Type bediening',
     name: 'bediening',
@@ -3875,7 +3871,7 @@ function OfferteModal({
       borderRadius: 999,
       flex: '0 0 auto'
     }
-  }, t('Kies bestand'), " ↗"), /*#__PURE__*/React.createElement("input", {
+  }, t('Kies bestand'), ""), /*#__PURE__*/React.createElement("input", {
     type: "file",
     accept: "image/*",
     multiple: true,
@@ -6359,10 +6355,6 @@ var CATEGORIEEN = {
       naam: "Orinoco",
       foto: "media/hout/Orinoco.jpg",
       alt: "Model Orinoco, houten poort van Poortland"
-    }, {
-      naam: "Ornico",
-      foto: "media/hout/Ornico.jpg",
-      alt: "Model Ornico, houten poort van Poortland"
     }],
     productenTitel: 'Modellen in hout',
     producten: [{

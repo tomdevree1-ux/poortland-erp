@@ -120,12 +120,7 @@ function Button({
       e.currentTarget.style.borderColor = v.borderColor;
       e.currentTarget.style.color = v.color;
     }
-  }, rest), children, arrow && /*#__PURE__*/React.createElement("span", {
-    "aria-hidden": "true",
-    style: {
-      fontWeight: 400
-    }
-  }, "\u2197"));
+  }, rest), children);
 }
 Object.assign(__ds_scope, { Button });
 })(); } catch (e) { __ds_ns.__errors.push({ path: "components/core/Button.jsx", error: String((e && e.message) || e) }); }
@@ -362,14 +357,15 @@ function Input({
     rows: as === 'textarea' ? 4 : undefined,
     style: {
       fontFamily: 'var(--font-sans)',
-      fontSize: 15,
-      color: fg,
-      background: 'transparent',
-      border: 0,
-      borderBottom: `1.5px solid ${focus ? 'var(--bronze-500)' : line}`,
-      padding: '10px 2px',
+      fontSize: 16,
+      color: 'var(--text-body)',
+      background: '#fff',
+      border: `1px solid ${focus ? 'var(--bronze-500)' : 'var(--line-on-light)'}`,
+      borderRadius: 'var(--radius-md)',
+      padding: '13px 14px',
       outline: 'none',
       width: '100%',
+      boxSizing: 'border-box',
       resize: as === 'textarea' ? 'vertical' : undefined,
       transition: 'border-color var(--dur) var(--ease-out)',
       ...style

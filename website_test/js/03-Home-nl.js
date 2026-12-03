@@ -338,7 +338,7 @@ function HomeNL({
     style: {
       color: 'var(--accent)'
     }
-  }, "↗")))))))))), /*#__PURE__*/React.createElement("section", {
+  }, "")))))))))), /*#__PURE__*/React.createElement("section", {
     style: {
       background: 'var(--surface-paper)',
       padding: '92px 44px'
