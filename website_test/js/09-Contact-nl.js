@@ -315,10 +315,11 @@ function ContactNL({
       fontWeight: 400
     }
   }, t('(meerdere mogelijk)'))), /*#__PURE__*/React.createElement("div", {
+    className: "pl-grid3",
     style: {
-      display: 'flex',
-      flexWrap: 'wrap',
-      gap: 7
+      display: 'grid',
+      gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+      gap: 10
     }
   }, typeOpties.map(o => {
     const aan = types.indexOf(o.value) !== -1;
@@ -328,18 +329,39 @@ function ContactNL({
       onClick: () => setTypes(prev => aan ? prev.filter(v => v !== o.value) : prev.concat(o.value)),
       "aria-pressed": aan,
       style: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 10,
+        width: '100%',
+        textAlign: 'left',
         fontFamily: 'var(--font-sans)',
-        fontSize: 13.5,
+        fontSize: 15,
         cursor: 'pointer',
-        padding: '8px 14px',
-        borderRadius: 999,
-        whiteSpace: 'nowrap',
+        padding: '12px 14px',
+        borderRadius: 'var(--radius-md)',
         transition: 'all var(--dur) var(--ease-out)',
-        background: aan ? 'var(--accent)' : 'transparent',
-        color: aan ? '#fff' : 'var(--stone-200)',
-        border: '1px solid ' + (aan ? 'var(--accent)' : 'var(--line-on-dark)')
+        background: aan ? 'rgba(138,106,60,0.08)' : '#fff',
+        color: 'var(--text-body)',
+        border: '1px solid ' + (aan ? 'var(--bronze-500)' : 'var(--line-on-light)')
       }
-    }, t(o.label));
+    }, /*#__PURE__*/React.createElement("span", {
+      "aria-hidden": "true",
+      style: {
+        flex: '0 0 auto',
+        width: 18,
+        height: 18,
+        borderRadius: 4,
+        border: '2px solid ' + (aan ? 'var(--bronze-500)' : 'var(--line-on-light)'),
+        background: aan ? 'var(--bronze-500)' : 'transparent',
+        color: '#fff',
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        fontSize: 12,
+        fontWeight: 700,
+        lineHeight: 1
+      }
+    }, aan ? '\u2713' : ''), t(o.label));
   }))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", {
     style: {
       display: 'block',
@@ -405,14 +427,14 @@ function ContactNL({
     name: "voornaam",
     autoComplete: "given-name",
     dark: true,
-    placeholder: t('Uw voornaam'),
+    placeholder: '',
     required: true
   }), /*#__PURE__*/React.createElement(CoInput, {
     label: t('Naam'),
     name: "naam",
     autoComplete: "family-name",
     dark: true,
-    placeholder: t('Uw naam'),
+    placeholder: '',
     required: true
   })), /*#__PURE__*/React.createElement("div", {
     style: {
@@ -426,7 +448,7 @@ function ContactNL({
     autoComplete: "email",
     dark: true,
     type: "email",
-    placeholder: "u@voorbeeld.be",
+    placeholder: "",
     required: true
   }), /*#__PURE__*/React.createElement(CoInput, {
     label: t('Telefoon'),
@@ -434,14 +456,14 @@ function ContactNL({
     autoComplete: "tel",
     dark: true,
     type: "tel",
-    placeholder: "+32 ...",
+    placeholder: "",
     required: true
   })), /*#__PURE__*/React.createElement(CoInput, {
     label: t('Straat en huisnummer'),
     name: "straat",
     autoComplete: "address-line1",
     dark: true,
-    placeholder: t('bv. Dorpsstraat 12')
+    placeholder: ''
   }),
   /* Postcode en gemeente ontbraken, waardoor bezoekers ze bij de straat of in
      de omschrijving typten (gemeld 2026-11-09). */
@@ -457,19 +479,19 @@ function ContactNL({
     autoComplete: "postal-code",
     dark: true,
     inputMode: "numeric",
-    placeholder: "2800"
+    placeholder: ""
   }), /*#__PURE__*/React.createElement(CoInput, {
     label: t('Gemeente of stad'),
     name: "gemeente",
     autoComplete: "address-level2",
     dark: true,
-    placeholder: t('bv. Mechelen')
+    placeholder: ''
   })), /*#__PURE__*/React.createElement(CoInput, {
     label: t('Omschrijving van uw project'),
     name: "vraag",
     dark: true,
     as: "textarea",
-    placeholder: t('De opening is ongeveer 4 meter, een schuifpoort voor de oprit ...')
+    placeholder: ''
   }), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
@@ -503,7 +525,7 @@ function ContactNL({
       color: 'var(--stone-300)',
       margin: '-2px 0 2px'
     }
-  }, t('Met enkele foto\'s van de plek maken wij uw prijsraming meteen een stuk nauwkeuriger.')), /*#__PURE__*/React.createElement("label", {
+  }, t('')), /*#__PURE__*/React.createElement("label", {
     style: {
       display: 'flex',
       alignItems: 'center',
@@ -608,7 +630,7 @@ function ContactNL({
       fontSize: 12,
       color: 'var(--text-on-dark-faint)'
     }
-  }, t('Vrijblijvend · antwoord binnen twee werkdagen')), /*#__PURE__*/React.createElement(CoButton, {
+  }, t('')), /*#__PURE__*/React.createElement(CoButton, {
     variant: "primary",
     arrow: true,
     as: "button",

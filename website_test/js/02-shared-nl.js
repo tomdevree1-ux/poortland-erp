@@ -2423,7 +2423,7 @@ function OfferteModal({
     style: Object.assign({}, inputSt, {
       borderColor: errors[p.name] ? 'var(--accent-rust)' : 'var(--line-on-light)'
     }, p.meterHulp ? { flex: 1 } : null)
-  }), p.meterHulp ? /*#__PURE__*/React.createElement("div", {
+  }), p.meterHulp && data[p.name] ? /*#__PURE__*/React.createElement("div", {
     // Live omrekening cm naar meter zodat een foute ingave meteen opvalt
     style: Object.assign({}, inputSt, {
       flex: '0 0 120px',
@@ -2461,6 +2461,64 @@ function OfferteModal({
       lineHeight: 1.5
     })
   }));
+  const RadioKeuze = p => /*#__PURE__*/React.createElement("div", {
+    key: p.name,
+    "data-veld": p.name,
+    style: {
+      marginBottom: 22
+    }
+  }, p.label ? /*#__PURE__*/React.createElement("label", {
+    style: labelSt
+  }, t(p.label)) : null, /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: 'flex',
+      flexDirection: 'column',
+      gap: 10
+    }
+  }, p.options.map(o => {
+    const sel = data[p.name] === o;
+    return /*#__PURE__*/React.createElement("button", {
+      key: o,
+      type: "button",
+      onClick: () => set(p.name, sel ? undefined : o),
+      style: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 12,
+        width: '100%',
+        textAlign: 'left',
+        cursor: 'pointer',
+        padding: '14px 16px',
+        borderRadius: 'var(--radius-md)',
+        border: sel ? '1px solid var(--bronze-500)' : '1px solid var(--line-on-light)',
+        background: sel ? 'rgba(138,106,60,0.08)' : '#fff',
+        fontFamily: 'var(--font-sans)',
+        fontSize: 15.5,
+        color: 'var(--text-body)',
+        transition: 'all var(--dur) var(--ease-out)'
+      }
+    }, /*#__PURE__*/React.createElement("span", {
+      "aria-hidden": "true",
+      style: {
+        flex: '0 0 auto',
+        width: 20,
+        height: 20,
+        borderRadius: '50%',
+        border: sel ? '2px solid var(--bronze-500)' : '2px solid var(--line-on-light)',
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center'
+      }
+    }, sel ? /*#__PURE__*/React.createElement("span", {
+      style: {
+        width: 10,
+        height: 10,
+        borderRadius: '50%',
+        background: 'var(--bronze-500)'
+      }
+    }) : null), t(o));
+  })));
+
   const Keuze = p => /*#__PURE__*/React.createElement("div", {
     key: p.name,
     "data-veld": p.name,
@@ -2472,11 +2530,11 @@ function OfferteModal({
   }, t(p.label)) : null, /*#__PURE__*/React.createElement("div", {
     // Met kolommen: 2 een vast raster van twee, dat valt op een telefoon terug
     // naar een kolom via de klasse pl-grid2 in index.html.
-    className: p.kolommen === 2 ? 'pl-grid2' : undefined,
+    className: p.kolommen ? 'pl-grid' + p.kolommen : undefined,
     style: {
       display: 'grid',
-      gridTemplateColumns: p.kolommen === 2
-        ? 'repeat(2, minmax(0, 1fr))'
+      gridTemplateColumns: p.kolommen
+        ? 'repeat(' + p.kolommen + ', minmax(0, 1fr))'
         : 'repeat(auto-fit, minmax(' + (p.min || 145) + 'px, 1fr))',
       gap: 10
     }
@@ -2492,6 +2550,9 @@ function OfferteModal({
         textAlign: 'left',
         cursor: 'pointer',
         padding: '14px 16px',
+        minHeight: p.hoog ? 92 : undefined,
+        display: p.hoog ? 'flex' : undefined,
+        alignItems: p.hoog ? 'center' : undefined,
         borderRadius: 'var(--radius-md)',
         border: sel ? '2px solid var(--accent)' : '1px solid var(--line-on-light)',
         background: sel ? 'rgba(138,106,60,0.08)' : '#fff',
@@ -3295,7 +3356,8 @@ function OfferteModal({
       width: '100%',
       maxWidth: 660,
       maxHeight: '90vh',
-      minHeight: '85vh',
+      minHeight: step > 1 ? '85vh' : 0,
+      transition: 'min-height 420ms var(--ease-out)',
       background: 'var(--surface-paper)',
       borderRadius: 12,
       boxShadow: 'var(--shadow-lg)',
@@ -3442,6 +3504,7 @@ function OfferteModal({
     label: 'Type poort',
     name: 'typePoort',
     kolommen: 2,
+    hoog: true,
     options: ['Massief houten poort', 'Stalen poort', 'Aluminium poort', 'Combinatie hout en metaal']
   }), ModelBlok(), /*#__PURE__*/React.createElement("div", {
     style: {
@@ -3452,14 +3515,14 @@ function OfferteModal({
   }, Field({
     label: 'Totale opening breedte in cm',
     name: 'breedte',
-    placeholder: 'Bijvoorbeeld: 350',
+    placeholder: '',
     inputMode: 'numeric',
     meterHulp: true,
     required: true
   }), Field({
     label: 'Zijhoogte in cm',
     name: 'zijhoogte',
-    placeholder: 'Bijvoorbeeld: 180',
+    placeholder: '',
     inputMode: 'numeric',
     meterHulp: true,
     required: true
@@ -3481,55 +3544,16 @@ function OfferteModal({
   }), Keuze({
     label: 'Ondergrond aan de poort',
     name: 'ondergrond',
+    kolommen: 3,
     options: ['Klinker', 'Kasseien', 'Asfalt', 'Beton', 'Kiezel of dolomiet', 'Volle grond']
-  })) : null, step === 4 && service === 'poorten' ? /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
-    style: {
-      position: 'sticky',
-      top: -27,
-      zIndex: 5,
-      background: 'var(--surface-paper)',
-      padding: '4px 0 10px'
-    }
-  }, /*#__PURE__*/React.createElement("div", {
-    style: {
-      fontFamily: 'var(--font-label)',
-      fontSize: 11,
-      fontWeight: 600,
-      letterSpacing: '0.18em',
-      textTransform: 'uppercase',
-      color: 'var(--accent-label, var(--accent))',
-      marginBottom: 8
-    }
-  }, t('Bovenaanzicht van uw poort')), Toneel()), /*#__PURE__*/React.createElement("p", {
-    style: {
-      fontFamily: 'var(--font-sans)',
-      fontSize: 15,
-      color: 'var(--text-muted)',
-      margin: '4px 0 20px'
-    }
-  }, t('Maak uw keuze hieronder, de tekening past zich meteen aan.')), KeuzePlaat({
+  })) : null, step === 4 && service === 'poorten' ? /*#__PURE__*/React.createElement("div", null, RadioKeuze({
     label: 'Type opening',
     name: 'typeOpening',
-    aandacht: aandacht,
-    // De draairichting is bij een raming overbodig; die bepaalt Poortland bij
-    // het plaatsbezoek (feedback 2026-09-13).
-    options: [['Enkele draaipoort', 't_e'], ['Dubbele draaipoort', 't_d'], ['Schuifpoort', 't_s']]
-  }), KeuzePlaat({
-    label: 'Paal links van de poort',
-    name: 'paalLinks',
-    options: [['Standaardpaal', 'p_s'], ['Brievenbuspaal', 'p_b'], ['Pakjespaal', 'p_p'], ['Zuil', 'p_z'], ['Geen paal', 'p_g']]
-  }), KeuzePlaat({
-    label: 'Links naast de poort',
-    name: 'aansluitingLinks',
-    options: [['Woning', 'k_h'], ['Muur', 'k_m'], ['Vaste afsluiting', 'k_v'], ['Aanpasbare afsluiting', 'k_a'], ['Vrije ruimte', 'k_g']]
-  }), KeuzePlaat({
-    label: 'Paal rechts van de poort',
-    name: 'paalRechts',
-    options: [['Standaardpaal', 'p_s'], ['Brievenbuspaal', 'p_b'], ['Pakjespaal', 'p_p'], ['Zuil', 'p_z'], ['Geen paal', 'p_g']]
-  }), KeuzePlaat({
-    label: 'Rechts naast de poort',
-    name: 'aansluitingRechts',
-    options: [['Woning', 'k_h'], ['Muur', 'k_m'], ['Vaste afsluiting', 'k_v'], ['Aanpasbare afsluiting', 'k_a'], ['Vrije ruimte', 'k_g']]
+    options: ['Enkele draaipoort', 'Dubbele draaipoort', 'Schuifpoort']
+  }), RadioKeuze({
+    label: 'Paal aan de poort',
+    name: 'paal',
+    options: ['Standaardpaal', 'Brievenbuspaal', 'Pakjespaal', 'Brievenbus met pakjesbus', 'Zuil', 'Geen paal']
   })) : null, step === 2 && service === 'overkappingen' ? /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", {
     style: titelSt
   }, t('Prijsraming voor een overkapping')), /*#__PURE__*/React.createElement("div", {
@@ -3784,18 +3808,18 @@ function OfferteModal({
     name: 'email',
     type: 'email',
     required: true,
-    placeholder: 'Bijvoorbeeld: naam@email.be'
+    placeholder: ''
   }), Field({
     label: 'Telefoonnummer',
     name: 'telefoon',
     type: 'tel',
     required: true,
-    placeholder: 'Bijvoorbeeld: 0470 12 34 56'
+    placeholder: ''
   }), Field({
     label: 'Straat en huisnummer',
     name: 'adres',
     required: true,
-    placeholder: 'Bijvoorbeeld: Kerkstraat 12'
+    placeholder: ''
   }), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'grid',
@@ -3807,12 +3831,12 @@ function OfferteModal({
     name: 'postcode',
     required: true,
     inputMode: 'numeric',
-    placeholder: 'Bijvoorbeeld: 2800'
+    placeholder: ''
   }), Field({
     label: 'Stad of gemeente',
     name: 'stad',
     required: true,
-    placeholder: 'Bijvoorbeeld: Mechelen'
+    placeholder: ''
   })), /*#__PURE__*/React.createElement("div", {
     style: {
       marginBottom: 4
@@ -3840,7 +3864,7 @@ function OfferteModal({
       color: 'var(--text-body)',
       margin: '-2px 0 10px'
     }
-  }, t('Met enkele foto\'s van de plek maken wij uw prijsraming meteen een stuk nauwkeuriger. Maximaal vijf foto\'s.')), /*#__PURE__*/React.createElement("label", {
+  }, t('')), /*#__PURE__*/React.createElement("label", {
     style: {
       display: 'flex',
       alignItems: 'center',
@@ -3882,7 +3906,7 @@ function OfferteModal({
   }))), service === 'poorten' ? Area({
     label: 'Heeft u nog extra informatie of wensen?',
     name: 'opmerkingen',
-    placeholder: 'Bijvoorbeeld: bestaande situatie, gewenste kleur, timing, enz.'
+    placeholder: ''
   }) : null) : null, step === klaarStap ? /*#__PURE__*/React.createElement("div", {
     style: {
       textAlign: 'center',
@@ -7529,7 +7553,7 @@ var VOORWAARDEN_2026 = {
   particulier: {
     knop: 'Ik ben particuliere klant',
     kort: 'Particulieren',
-    versie: 'B2C · consumenten, versie 26 augustus 2026',
+    versie: 'versie 26 augustus 2026',
     intro: 'Deze voorwaarden gelden voor klanten die kopen buiten hun beroeps of bedrijfsactiviteit. Dwingend Belgisch consumentenrecht heeft altijd voorrang op een strijdige bepaling.',
     pdf: '/documenten/Poortland_verkoopsvoorwaarden_2026_particulieren.pdf',
     secties: [{
@@ -7577,7 +7601,7 @@ var VOORWAARDEN_2026 = {
   zakelijk: {
     knop: 'Ik ben zakelijke klant',
     kort: 'Ondernemingen',
-    versie: 'B2B · professionele klanten, versie 18 augustus 2026',
+    versie: 'versie 18 augustus 2026',
     intro: 'Deze voorwaarden gelden uitsluitend voor klanten die handelen in het kader van hun handels, bedrijfs, ambachts of beroepsactiviteit. Zij houden rekening met de Belgische B2B regels over onrechtmatige bedingen en betalingsachterstand.',
     pdf: '/documenten/Poortland_verkoopsvoorwaarden_2026_zakelijk.pdf',
     secties: [{
@@ -9601,11 +9625,7 @@ function hellingTweeluikLR() {
     s.push('<rect x="' + (cx + 47) + '" y="52" width="13" height="60" rx="3" fill="#9C9184" stroke="#55504A" stroke-width="2"/>');
     s.push('</g>');
   };
-  helft(240, -5);
-  helft(720, 5);
-  hellingTweeluikOf(s);
-  hellingTweeluikTxt(s, 240, 178, t('helt af naar links'));
-  hellingTweeluikTxt(s, 720, 178, t('helt af naar rechts'));
+  helft(480, -5);
   return '<svg viewBox="0 0 960 192" style="display:block;width:100%" aria-label="Voorbeelden van een oprit die naar links of naar rechts afhelt">' + s.join('') + '</svg>';
 }
 function hellingTweeluikPoort() {
