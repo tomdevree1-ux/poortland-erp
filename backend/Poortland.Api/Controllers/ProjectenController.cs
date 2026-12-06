@@ -111,6 +111,23 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
     }
 
     // Een project hernoemen of het werfadres aanpassen.
+    public record FactuurAanInvoer(string FactuurAan);
+
+    // Wie de offerte en factuur van dit project krijgt: eindklant of opdrachtgever (0064).
+    [HttpPut("{id:guid}/factuur-aan")]
+    public async Task<IActionResult> ZetFactuurAan(Guid id, FactuurAanInvoer invoer)
+    {
+        if (invoer.FactuurAan is not ("eindklant" or "opdrachtgever")) return BadRequest(new { fout = "Kies eindklant of opdrachtgever." });
+        var project = await db.Projecten.FirstOrDefaultAsync(p => p.Id == id && p.VerwijderdOp == null);
+        if (project is null) return NotFound();
+        if (invoer.FactuurAan == "opdrachtgever" &&
+            !await db.Dossiers.AnyAsync(d => d.Id == project.DossierId && d.OpdrachtgeverKlantId != null))
+            return BadRequest(new { fout = "Dit dossier heeft nog geen opdrachtgever." });
+        project.FactuurAan = invoer.FactuurAan;
+        await db.SaveChangesAsync();
+        return Ok(new { project.Id, project.FactuurAan });
+    }
+
     [HttpPatch("{id:guid}")]
     [VereistRol("verkoop")]
     public async Task<IActionResult> Wijzig(Guid id, ProjectWijziging invoer)

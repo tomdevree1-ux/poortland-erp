@@ -21,6 +21,8 @@ public class Project : BasisEntiteit
     public DateOnly? VerwachteOpleverdatum { get; set; }
     // Aantal plaatsingskolommen in het globaal overzicht (migratie 0051).
     public int LsbPlaatsingen { get; set; } = 1;
+    // eindklant of opdrachtgever: wie de offerte en factuur krijgt (migratie 0064).
+    public string FactuurAan { get; set; } = "eindklant";
     public Klant? Klant { get; set; }
     public Dossier? Dossier { get; set; }
     public List<Offerte> Offertes { get; set; } = new();
@@ -31,6 +33,8 @@ public class Dossier : BasisEntiteit
 {
     public Guid KlantId { get; set; }
     public int Nummer { get; set; }
+    // Opdrachtgever die bestelt voor de eindklant (migratie 0064); leeg = geen.
+    public Guid? OpdrachtgeverKlantId { get; set; }
     public Klant? Klant { get; set; }
     public List<Project> Projecten { get; set; } = new();
 }

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
 import { CalendarClock, Hammer, PaintBucket, Plus, Wrench } from 'lucide-react'
@@ -27,7 +27,14 @@ export type Projectregel = {
   werksoort?: 'plaatsing' | 'herstelling' | 'onderhoud'
   // Behandeling per lijn (migratie 0060).
   voorbehandeling?: string | null; ralCode?: string | null; lakklasse?: string | null
+  // Productfiche per lijn (migratie 0065).
+  model?: string | null; materiaal?: string | null; breedteMm?: number | null; hoogteMm?: number | null; diepteMm?: number | null
+  maatStandaard?: boolean; doorzichtigheid?: string | null; gewicht?: string | null
+  toeleverancierVoorbehandeling?: string | null; toeleverancierLakwerk?: string | null; leverancier?: string | null; commentaar?: string | null
 }
+type Productfiche = Pick<Projectregel, 'voorbehandeling' | 'ralCode' | 'lakklasse' | 'model' | 'materiaal' | 'breedteMm' | 'hoogteMm'
+  | 'diepteMm' | 'maatStandaard' | 'doorzichtigheid' | 'gewicht' | 'toeleverancierVoorbehandeling' | 'toeleverancierLakwerk'
+  | 'leverancier' | 'commentaar'>
 type Samenstelling = {
   lsbPlaatsingen: number; subprojecten: Sub[]; regels: Projectregel[]
   werkbonnen: { id: string; type: LsbType; plaatsingNummer?: number | null; status: string; subprojectId?: string | null; uitvoeringsdatum?: string | null }[]
@@ -178,9 +185,8 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
   })
   // Behandeling per lijn (migratie 0060), optimistisch zoals status en vinkjes.
   const bewaarBehandeling = useMutation({
-    mutationFn: (v: { id: string; voorbehandeling: string | null; ralCode: string | null; lakklasse: string | null }) =>
-      api.put(`/samenstelling/regels/${v.id}/behandeling`, v),
-    onMutate: v => pasRegelAan(v.id, x => ({ ...x, voorbehandeling: v.voorbehandeling, ralCode: v.ralCode, lakklasse: v.lakklasse })),
+    mutationFn: (v: Productfiche & { id: string }) => api.put(`/samenstelling/regels/${v.id}/behandeling`, v),
+    onMutate: v => pasRegelAan(v.id, x => ({ ...x, ...v })),
     onSuccess: () => qc.invalidateQueries({ queryKey: sleutel }),
     onError: f => { bijFout(f); qc.invalidateQueries({ queryKey: sleutel }) }
   })
@@ -308,7 +314,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
           const kolommenRb = opdracht ? kolommen : []
           return (
             <Paneel key={rb.sleutel} titel={`${rb.titel} (${regels.length})`}
-              actie={(KENMERK_RUBRIEKEN as readonly string[]).includes(rb.sleutel) ? (() => {
+              actie={rb.sleutel === 'hekwerk' ? (() => {
                 const subId = filter ? filter.slice(2) : null
                 const k: Kenmerk = data.kenmerken?.find(x => x.rubriek === rb.sleutel && (x.subprojectId ?? null) === subId)
                   ?? { rubriek: rb.sleutel as Kenmerk['rubriek'], subprojectId: subId }
@@ -318,7 +324,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                 <table className="w-full border-separate border-spacing-0">
                   <thead><tr>
                     {/* Status vooraan (Tom 6 dec). */}
-                    <Th>Status</Th><Th>Code</Th><Th midden>Aantal</Th><Th>Omschrijving</Th>{toonHoortBij && <Th>Hoort bij</Th>}{!opdracht && <Th>Behandeling</Th>}
+                    <Th>Status</Th><Th>Code</Th><Th midden>Aantal</Th><Th>Omschrijving</Th>{toonHoortBij && <Th>Hoort bij</Th>}{!opdracht && <Th>Details</Th>}
                     {opdracht && <><Th>Soort</Th><Th>Gepland</Th></>}
                     {kolommenRb.map(k => (
                       <Th key={`${k.type}${k.nummer ?? ''}`}>
@@ -567,19 +573,19 @@ function KenmerkBand({ kenmerk, onWijzig }: { kenmerk: Kenmerk; onWijzig: (k: Ke
   )
   return (
     <div className="ml-6 flex flex-1 flex-wrap items-center gap-x-3 gap-y-2 xl:flex-nowrap">
-      {/* Poorttype (EV, DV, ...) enkel bij Hekwerk (Tom 6 dec). */}
+      {/* Enkel nog Type (EV, DV, ...) bij Hekwerk; model, materiaal, doorzichtigheid en gewicht
+          staan per lijn in de productfiche (Tom 6 dec, migratie 0065). */}
       {kenmerk.rubriek === 'hekwerk' && veld('Type', 'poorttype', POORTTYPES, 'w-24')}
-      {veld('Model', 'model', POORTMODELLEN.map(m => ({ waarde: m, tekst: m })), 'w-36')}
-      {veld('Materiaal', 'materiaal', MATERIALEN, 'w-40')}
-      {veld('Doorzichtigheid', 'doorzichtigheid', DOORZICHTIGHEDEN, 'w-32')}
-      {veld('Gewicht', 'gewicht', GEWICHTEN, 'w-32')}
     </div>
   )
 }
 
-// Samenvatting van de behandeling van een lijn: voorbehandeling, RAL-code en lakklasse.
+// Samenvatting van de productfiche van een lijn voor de kolom Details.
 function behandelingTekst(r: Projectregel) {
+  const maat = r.maatStandaard ? 'Standaardmaat'
+    : [r.breedteMm, r.hoogteMm, r.diepteMm].some(Boolean) ? [r.breedteMm, r.hoogteMm, r.diepteMm].map(x => x ?? '?').join(' x ') + ' mm' : null
   return [
+    r.model, MATERIALEN.find(o => o.waarde === r.materiaal)?.tekst, maat,
     VOORBEHANDELINGEN.find(o => o.waarde === r.voorbehandeling)?.tekst,
     r.ralCode ? `RAL ${r.ralCode}` : null,
     r.lakklasse ? `Lakklasse ${r.lakklasse}` : null
@@ -588,43 +594,88 @@ function behandelingTekst(r: Projectregel) {
 
 /* Behandeling van één lijn (Tom 6 dec): icoontje in de rij, opent een popup met
    voorbehandeling en lakken (RAL-code, lakklasse). Brons als er iets gekozen is. */
-function BehandelingKnop({ regel, onBewaar }: {
-  regel: Projectregel
-  onBewaar: (v: { voorbehandeling: string | null; ralCode: string | null; lakklasse: string | null }) => void
-}) {
+function BehandelingKnop({ regel, onBewaar }: { regel: Projectregel; onBewaar: (v: Productfiche) => void }) {
   const [open, zetOpen] = useState(false)
-  const [vorm, zetVorm] = useState({ voorbehandeling: '', ralCode: '', lakklasse: '' })
+  const leeg = (v?: string | number | null) => v == null ? '' : String(v)
+  const uit = (r: Projectregel) => ({
+    model: leeg(r.model), materiaal: leeg(r.materiaal), breedte: leeg(r.breedteMm), hoogte: leeg(r.hoogteMm), diepte: leeg(r.diepteMm),
+    standaard: !!r.maatStandaard, doorzichtigheid: leeg(r.doorzichtigheid), gewicht: leeg(r.gewicht),
+    voorbehandeling: leeg(r.voorbehandeling), toeVoor: leeg(r.toeleverancierVoorbehandeling),
+    ralCode: leeg(r.ralCode), lakklasse: leeg(r.lakklasse), toeLak: leeg(r.toeleverancierLakwerk),
+    leverancier: leeg(r.leverancier), commentaar: leeg(r.commentaar)
+  })
+  const [vorm, zetVorm] = useState(uit(regel))
   const samenvatting = behandelingTekst(regel)
+  const getal = (v: string) => v.trim() ? Number(v.replace(/\D/g, '')) || null : null
+  const rij = (label: string, veld: ReactNode) => (<><span className="text-sm font-semibold text-inkt-body">{label}</span>{veld}</>)
+  const kop = (t: string) => <span className="col-span-2 pt-2 text-xs font-bold uppercase tracking-[0.1em] text-bronze-600">{t}</span>
+  const keuze = (sleutel: 'materiaal' | 'doorzichtigheid' | 'gewicht' | 'voorbehandeling' | 'lakklasse', opties: { waarde: string; tekst: string }[]) => (
+    <Selecteer value={vorm[sleutel]} onChange={e => zetVorm({ ...vorm, [sleutel]: e.target.value })}>
+      <option value="">Kies</option>
+      {opties.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
+    </Selecteer>
+  )
+  const tekst = (sleutel: 'model' | 'toeVoor' | 'toeLak' | 'leverancier' | 'commentaar') => (
+    <Invoer value={vorm[sleutel]} onChange={e => zetVorm({ ...vorm, [sleutel]: e.target.value })} />
+  )
   return (
     <>
-      <button type="button" aria-label="Behandeling" title={samenvatting || 'Behandeling'}
-        onClick={() => { zetVorm({ voorbehandeling: regel.voorbehandeling ?? '', ralCode: regel.ralCode ?? '', lakklasse: regel.lakklasse ?? '' }); zetOpen(true) }}
+      <button type="button" aria-label="Productfiche" title={samenvatting || 'Productfiche'}
+        onClick={() => { zetVorm(uit(regel)); zetOpen(true) }}
         className={clsx('focusring inline-flex h-8 w-8 items-center justify-center rounded-control transition',
           samenvatting ? 'bg-bronze-500/15 text-bronze-600' : 'text-inkt-muted hover:text-bronze-600')}>
         <PaintBucket size={16} />
       </button>
-      <Modaal open={open} titel="Behandeling" onSluit={() => zetOpen(false)}>
+      <Modaal open={open} titel="Productfiche" onSluit={() => zetOpen(false)}>
         <form className="space-y-4" onSubmit={e => {
           e.preventDefault()
-          onBewaar({ voorbehandeling: vorm.voorbehandeling || null, ralCode: vorm.ralCode.trim() || null, lakklasse: vorm.lakklasse || null })
+          const n = (v: string) => v.trim() || null
+          onBewaar({
+            model: n(vorm.model), materiaal: n(vorm.materiaal), maatStandaard: vorm.standaard,
+            breedteMm: vorm.standaard ? null : getal(vorm.breedte), hoogteMm: vorm.standaard ? null : getal(vorm.hoogte),
+            diepteMm: vorm.standaard ? null : getal(vorm.diepte), doorzichtigheid: n(vorm.doorzichtigheid), gewicht: n(vorm.gewicht),
+            voorbehandeling: n(vorm.voorbehandeling), toeleverancierVoorbehandeling: n(vorm.toeVoor),
+            ralCode: n(vorm.ralCode), lakklasse: n(vorm.lakklasse), toeleverancierLakwerk: n(vorm.toeLak),
+            leverancier: n(vorm.leverancier), commentaar: n(vorm.commentaar)
+          })
           zetOpen(false)
         }}>
           <p className="text-sm font-semibold text-inkt">{regel.omschrijving}</p>
-          {/* Veldnaam naast het veld, niet erboven (Tom 6 dec). */}
-          <div className="grid grid-cols-[140px_1fr] items-center gap-x-4 gap-y-3">
-            <span className="text-sm font-semibold text-inkt-body">Voorbehandeling</span>
-            <Selecteer value={vorm.voorbehandeling} onChange={e => zetVorm({ ...vorm, voorbehandeling: e.target.value })}>
+          {/* Veldnamen naast de velden (Tom 6 dec); velden volgens de productlijst van Jef. */}
+          <div className="grid max-h-[65vh] grid-cols-[170px_1fr] items-center gap-x-4 gap-y-3 overflow-y-auto pr-1">
+            {kop('Product')}
+            {rij('Model', <Selecteer value={vorm.model} onChange={e => zetVorm({ ...vorm, model: e.target.value })}>
               <option value="">Kies</option>
-              {VOORBEHANDELINGEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
-            </Selecteer>
-            <span className="col-span-2 pt-2 text-xs font-bold uppercase tracking-[0.1em] text-bronze-600">Lakken</span>
-            <span className="text-sm font-semibold text-inkt-body">RAL-code</span>
-            <RalKiezer waarde={vorm.ralCode} onKies={c => zetVorm({ ...vorm, ralCode: c })} />
-            <span className="text-sm font-semibold text-inkt-body">Lakklasse</span>
-            <Selecteer value={vorm.lakklasse} onChange={e => zetVorm({ ...vorm, lakklasse: e.target.value })}>
-              <option value="">Kies</option>
-              {LAKKLASSEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
-            </Selecteer>
+              {POORTMODELLEN.map(m => <option key={m} value={m}>{m}</option>)}
+            </Selecteer>)}
+            {rij('Materiaal', keuze('materiaal', MATERIALEN))}
+            {rij('B x H x D (mm)', (
+              <div className="flex items-center gap-2">
+                {(['breedte', 'hoogte', 'diepte'] as const).map(k => (
+                  <input key={k} inputMode="numeric" disabled={vorm.standaard} value={vorm[k]} placeholder={k[0].toUpperCase()}
+                    onChange={e => zetVorm({ ...vorm, [k]: e.target.value.replace(/\D/g, '') })}
+                    className="focusring h-10 w-20 rounded-control border border-inkt/15 bg-vlak-surface px-2 text-center text-sm disabled:opacity-40" />
+                ))}
+                <label className="ml-2 flex items-center gap-1.5 text-sm text-inkt-body">
+                  <input type="checkbox" checked={vorm.standaard} onChange={e => zetVorm({ ...vorm, standaard: e.target.checked })} className="h-4 w-4 accent-[#B8935A]" />
+                  Standaard</label>
+              </div>
+            ))}
+            {rij('Doorzichtigheid', keuze('doorzichtigheid', DOORZICHTIGHEDEN))}
+            {rij('Gewicht', keuze('gewicht', GEWICHTEN))}
+            {rij('Leverancier', tekst('leverancier'))}
+            {kop('Voorbehandeling')}
+            {rij('Voorbehandeling', keuze('voorbehandeling', VOORBEHANDELINGEN))}
+            {rij('Toeleverancier', tekst('toeVoor'))}
+            {kop('Lakken')}
+            {rij('RAL-code', <RalKiezer waarde={vorm.ralCode} onKies={c => zetVorm({ ...vorm, ralCode: c })} />)}
+            {rij('Lakklasse', keuze('lakklasse', LAKKLASSEN))}
+            {rij('Toeleverancier', tekst('toeLak'))}
+            {kop('Commentaar')}
+            <div className="col-span-2">
+              <textarea value={vorm.commentaar} onChange={e => zetVorm({ ...vorm, commentaar: e.target.value })} rows={3}
+                className="focusring w-full rounded-control border border-inkt/15 bg-vlak-surface px-3 py-2 text-sm" />
+            </div>
           </div>
           <div className="flex justify-end gap-2">
             <Knop type="button" variant="ghost" onClick={() => zetOpen(false)}>Annuleren</Knop>

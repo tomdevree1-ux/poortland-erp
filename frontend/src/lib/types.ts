@@ -37,6 +37,7 @@ export interface Klant {
   id: string; type: 'particulier' | 'bedrijf'; naam: string; voornaam?: string; bedrijfsnaam?: string; btwNummer?: string
   straat?: string; postcode?: string; gemeente?: string; email?: string; telefoon?: string
   communicatietaal: 'nl' | 'fr' | 'en'; communicatievoorkeur?: string
+  mobiel?: string; facturatieEmail?: string; btwPlichtig?: boolean
 }
 export interface ProjectRij {
   id: string; nummer?: number; werfadres: string; omschrijving?: string; status: OrderStatus

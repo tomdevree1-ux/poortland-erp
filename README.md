@@ -273,6 +273,16 @@ werktegel. Toegepast op dev op 2026-12-06.
 **0063 poorttype (2026-12-06).** `rubriek_kenmerk.poorttype` (EV, DV, ESR, ESV, VH), op de
 band van Hekwerk. Toegepast op dev op 2026-12-06.
 
+**0064 opdrachtgever (2026-12-06).** `klant.mobiel`, `facturatie_email`, `btw_plichtig`;
+`contactpersoon.taal` en `opmerking`; `dossier.opdrachtgever_klant_id`; `project.factuur_aan`
+(eindklant of opdrachtgever). Endpoints `PUT /api/v1/dossiers/{id}/opdrachtgever` en
+`PUT /api/v1/projecten/{id}/factuur-aan`. Toegepast op dev op 2026-12-06.
+
+**0065 productfiche per lijn (2026-12-06).** `projectregel.model`, `materiaal`, `breedte_mm`,
+`hoogte_mm`, `diepte_mm`, `maat_standaard`, `doorzichtigheid`, `gewicht`,
+`toeleverancier_voorbehandeling`, `toeleverancier_lakwerk`, `leverancier`, `commentaar`.
+Bewaren via `PUT /api/v1/samenstelling/regels/{id}/behandeling`. Toegepast op dev op 2026-12-06.
+
 ## Lokaal draaien
 
 1. **Databank.** De migraties staan al op het dev project (of speel ze af met de Supabase CLI:

@@ -16,6 +16,10 @@ public class Klant : BasisEntiteit
     public string Land { get; set; } = "BE";
     public string? Email { get; set; }
     public string? Telefoon { get; set; }
+    // Opdrachtgever en eindklant (migratie 0064): algemeen mobiel, facturatieadres, btw-plichtig.
+    public string? Mobiel { get; set; }
+    public string? FacturatieEmail { get; set; }
+    public bool BtwPlichtig { get; set; }
     public Taal Communicatietaal { get; set; } = Taal.Nl;
     public string? Communicatievoorkeur { get; set; }
     public List<Contactpersoon> Contactpersonen { get; set; } = new();
@@ -35,6 +39,9 @@ public class Contactpersoon : BasisEntiteit
     public string? Bedrijfsnaam { get; set; }
     public string? BtwNummer { get; set; }
     public bool OntvangtOfferte { get; set; }
+    // nl, fr of en, en een vrije opmerking (migratie 0064).
+    public string? Taal { get; set; }
+    public string? Opmerking { get; set; }
 }
 
 public class Contactmoment : BasisEntiteit

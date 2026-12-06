@@ -151,6 +151,7 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
             Bedrijfsnaam = invoer.Type == KlantType.Bedrijf ? invoer.Bedrijfsnaam : null,
             BtwNummer = invoer.Type == KlantType.Bedrijf ? invoer.BtwNummer : null,
             OntvangtOfferte = invoer.OntvangtOfferte,
+            Taal = invoer.Taal is "nl" or "fr" or "en" ? invoer.Taal : null, Opmerking = invoer.Opmerking,
             AangemaaktDoor = claims.MedewerkerId
         };
         db.Contactpersonen.Add(persoon);
@@ -171,6 +172,7 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
         persoon.Bedrijfsnaam = invoer.Type == KlantType.Bedrijf ? invoer.Bedrijfsnaam : null;
         persoon.BtwNummer = invoer.Type == KlantType.Bedrijf ? invoer.BtwNummer : null;
         persoon.OntvangtOfferte = invoer.OntvangtOfferte;
+        persoon.Taal = invoer.Taal is "nl" or "fr" or "en" ? invoer.Taal : null; persoon.Opmerking = invoer.Opmerking;
         await db.SaveChangesAsync();
         return Ok(persoon);
     }

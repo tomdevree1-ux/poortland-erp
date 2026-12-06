@@ -231,7 +231,7 @@ public class OfferteService(
     {
         var offerte = await Laad(id);
         var (bedrijf, voorwaarden, voorschotPct) = await LaadSjabloonGegevens();
-        return (pdf.Genereer(offerte, bedrijf, voorwaarden, voorschotPct, await FotoBytes(offerte.Id)), offerte);
+        return (pdf.Genereer(offerte, bedrijf, voorwaarden, voorschotPct, await FotoBytes(offerte.Id), await Ontvanger(offerte)), offerte);
     }
 
     /* Foto's op offerteniveau (Tom 2026-12-06). Ze komen mee op de pdf. Bij een nieuwe
@@ -317,15 +317,16 @@ public class OfferteService(
         if (!offerte.Regels.Any(r => r.VerwijderdOp is null))
             throw new DomeinFout("Een offerte zonder regels kan niet verzonden worden.");
         // Ontvanger: de klant van het dossier, of de lead zolang er nog geen dossier is.
-        var klant = offerte.Project?.Klant;
+        // Met een opdrachtgever op het dossier kiest het project wie de offerte krijgt (0064).
+        var klant = await Ontvanger(offerte);
         var lead = offerte.Lead;
         var ontvangerNaam = klant?.Naam ?? lead?.Naam ?? lead?.Bedrijfsnaam ?? "";
-        var ontvangerEmail = klant?.Email ?? lead?.Email;
+        var ontvangerEmail = (string.IsNullOrWhiteSpace(klant?.FacturatieEmail) ? klant?.Email : klant!.FacturatieEmail) ?? lead?.Email;
         offerte.Status = OfferteStatus.Verzonden;
         offerte.VerzondenOp = DateTimeOffset.UtcNow;
 
         var (bedrijf, voorwaarden, voorschotPct) = await LaadSjabloonGegevens();
-        var pdfBytes = pdf.Genereer(offerte, bedrijf, voorwaarden, voorschotPct, await FotoBytes(offerte.Id));
+        var pdfBytes = pdf.Genereer(offerte, bedrijf, voorwaarden, voorschotPct, await FotoBytes(offerte.Id), klant);
         // SSOT nuance: het verzonden document wordt bevroren bewaard zodat het
         // niet mee verandert wanneer klantgegevens later wijzigen.
         string? documentPad = $"offertes/{offerte.Nummer}-v{offerte.VersieOfferte}.pdf";
@@ -341,7 +342,7 @@ public class OfferteService(
         }
         db.Communicaties.Add(new Communicatie
         {
-            KlantId = klant?.Id, LeadId = offerte.LeadId, ProjectId = offerte.ProjectId, OfferteId = offerte.Id,
+            KlantId = offerte.Project?.KlantId ?? klant?.Id, LeadId = offerte.LeadId, ProjectId = offerte.ProjectId, OfferteId = offerte.Id,
             Onderwerp = onderwerp, Inhoud = tekst, InhoudPad = documentPad, VerzondenOp = DateTimeOffset.UtcNow,
             Status = status, AangemaaktDoor = claims.MedewerkerId
         });
@@ -406,6 +407,25 @@ public class OfferteService(
         offerte.Status = OfferteStatus.Verzonden;
         await db.SaveChangesAsync();
         return offerte;
+    }
+
+    // Wie de offerte krijgt: de opdrachtgever van het dossier als het project dat zo kiest,
+    // anders de eindklant (de klant van het project). Zonder project: niemand (de lead).
+    public async Task<Klant?> Ontvanger(Offerte offerte)
+    {
+        var project = offerte.Project;
+        if (project is null) return null;
+        if (project.FactuurAan == "opdrachtgever")
+        {
+            var ogId = await db.Dossiers.Where(d => d.Id == project.DossierId)
+                .Select(d => d.OpdrachtgeverKlantId).FirstOrDefaultAsync();
+            if (ogId is { } og)
+            {
+                var opdrachtgever = await db.Klanten.AsNoTracking().FirstOrDefaultAsync(k => k.Id == og && k.VerwijderdOp == null);
+                if (opdrachtgever is not null) return opdrachtgever;
+            }
+        }
+        return project.Klant;
     }
 
     public async Task<Offerte> Laad(Guid id) =>

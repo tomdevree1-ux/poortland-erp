@@ -14,6 +14,7 @@ import { Invoer, Knop, Modaal, Paneel, Selecteer, Selectievak } from '../ui'
 export interface ContactpersoonRij {
   id: string; naam: string; voornaam?: string; functie?: string; email?: string; telefoon?: string
   type?: string; bedrijfsnaam?: string; btwNummer?: string; ontvangtOfferte?: boolean
+  taal?: string; opmerking?: string
 }
 
 export const functiePresets = ['Tuinman', 'Architect', 'Elektricien', 'Concierge', 'Aannemer', 'Werfleider']
@@ -24,7 +25,7 @@ export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout }:
   const [open, zetOpen] = useState(false)
   const [bewerkId, zetBewerkId] = useState<string>()
   const leeg = { type: 'particulier', naam: '', voornaam: '', functie: '', functieAnders: '',
-    email: '', telefoon: '', bedrijfsnaam: '', btwNummer: '', ontvangtOfferte: false }
+    email: '', telefoon: '', bedrijfsnaam: '', btwNummer: '', ontvangtOfferte: false, taal: '', opmerking: '' }
   const [vorm, zetVorm] = useState(leeg)
 
   function openNieuw() { zetBewerkId(undefined); zetVorm(leeg); zetOpen(true) }
@@ -36,7 +37,7 @@ export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout }:
       functieAnders: preset === 'Andere' ? (p.functie ?? '') : '',
       email: p.email ?? '', telefoon: p.telefoon ?? '',
       bedrijfsnaam: p.bedrijfsnaam ?? '', btwNummer: p.btwNummer ?? '',
-      ontvangtOfferte: p.ontvangtOfferte ?? false
+      ontvangtOfferte: p.ontvangtOfferte ?? false, taal: p.taal ?? '', opmerking: p.opmerking ?? ''
     })
     zetOpen(true)
   }
@@ -50,7 +51,8 @@ export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout }:
         type: vorm.type,
         bedrijfsnaam: vorm.type === 'bedrijf' ? (vorm.bedrijfsnaam || null) : null,
         btwNummer: vorm.type === 'bedrijf' ? (vorm.btwNummer || null) : null,
-        ontvangtOfferte: vorm.ontvangtOfferte
+        ontvangtOfferte: vorm.ontvangtOfferte,
+        taal: vorm.taal || null, opmerking: vorm.opmerking || null
       }
       return bewerkId
         ? api.patch(`${basisPad}/contactpersonen/${bewerkId}`, body)
@@ -83,7 +85,8 @@ export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout }:
                   {p.functie && <span className="ml-2 rounded-chip bg-bronze-500/15 px-1.5 py-0.5 text-xs font-semibold text-bronze-600">{p.functie}</span>}
                   {p.ontvangtOfferte && <span className="ml-2 rounded-chip bg-olive-500/15 px-1.5 py-0.5 text-xs font-semibold text-olive-600">Ontvangt offerte</span>}
                 </div>
-                <div className="text-inkt-muted">{[p.telefoon, p.email].filter(Boolean).join(' · ') || '—'}</div>
+                <div className="text-inkt-muted">{[p.telefoon, p.email, p.taal?.toUpperCase()].filter(Boolean).join(' · ') || '—'}</div>
+                {p.opmerking && <div className="text-xs text-inkt-faint">{p.opmerking}</div>}
               </div>
               <button className="focusring text-corten-600" aria-label="Verwijderen"
                 onClick={e => { e.stopPropagation(); verwijder.mutate(p.id) }}>×</button>
@@ -126,8 +129,18 @@ export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout }:
             )}
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <Invoer label="Telefoon" value={vorm.telefoon} onChange={e => zetVorm({ ...vorm, telefoon: e.target.value })} required />
+            <Invoer label="Mobiel" value={vorm.telefoon} onChange={e => zetVorm({ ...vorm, telefoon: e.target.value })} required />
             <Invoer label="Email" type="email" value={vorm.email} onChange={e => zetVorm({ ...vorm, email: e.target.value })} required />
+          </div>
+          {/* Taal en opmerking per contactpersoon (Poortland, migratie 0064). */}
+          <div className="grid grid-cols-2 gap-4">
+            <Selecteer label="Taal" optioneel value={vorm.taal} onChange={e => zetVorm({ ...vorm, taal: e.target.value })}>
+              <option value="">Geen</option>
+              <option value="nl">Nederlands</option>
+              <option value="fr">Frans</option>
+              <option value="en">Engels</option>
+            </Selecteer>
+            <Invoer label="Opmerking" optioneel value={vorm.opmerking} onChange={e => zetVorm({ ...vorm, opmerking: e.target.value })} />
           </div>
           <div className="rounded-control bg-vlak-raised p-3">
             <Selectievak checked={vorm.ontvangtOfferte} onChange={v => zetVorm({ ...vorm, ontvangtOfferte: v })}>

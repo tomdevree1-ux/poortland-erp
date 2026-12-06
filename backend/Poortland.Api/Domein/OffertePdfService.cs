@@ -38,19 +38,20 @@ public class OffertePdfService
     }
 
     public byte[] Genereer(Offerte offerte, Bedrijfsgegevens bedrijf, string voorwaarden, int voorschotPct,
-        IReadOnlyList<byte[]>? fotos = null)
+        IReadOnlyList<byte[]>? fotos = null, Klant? ontvanger = null)
     {
         // De opmaak (lambda's) loopt synchroon binnen GeneratePdf op deze thread.
         var vorige = CultureInfo.CurrentCulture;
         CultureInfo.CurrentCulture = Belgisch;
-        try { return GenereerIntern(offerte, bedrijf, voorwaarden, voorschotPct, fotos); }
+        try { return GenereerIntern(offerte, bedrijf, voorwaarden, voorschotPct, fotos, ontvanger); }
         finally { CultureInfo.CurrentCulture = vorige; }
     }
 
     byte[] GenereerIntern(Offerte offerte, Bedrijfsgegevens bedrijf, string voorwaarden, int voorschotPct,
-        IReadOnlyList<byte[]>? fotos)
+        IReadOnlyList<byte[]>? fotos, Klant? ontvanger)
     {
-        var klant = offerte.Project?.Klant;
+        // Ontvanger: de eindklant of de opdrachtgever volgens het project (migratie 0064).
+        var klant = ontvanger ?? offerte.Project?.Klant;
         // Zolang er geen dossier is (raming of offerte op de lead, TS-04 sectie 11)
         // komen de gegevens van de lead op het document.
         var lead = klant is null ? offerte.Lead : null;

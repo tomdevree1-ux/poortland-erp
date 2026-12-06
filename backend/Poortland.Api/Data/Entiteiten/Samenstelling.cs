@@ -35,6 +35,19 @@ public class Projectregel : BasisEntiteit
     public string? Voorbehandeling { get; set; }
     public string? RalCode { get; set; }
     public string? Lakklasse { get; set; }
+    // Productfiche per lijn (migratie 0065).
+    public string? Model { get; set; }
+    public string? Materiaal { get; set; }
+    public int? BreedteMm { get; set; }
+    public int? HoogteMm { get; set; }
+    public int? DiepteMm { get; set; }
+    public bool MaatStandaard { get; set; }
+    public string? Doorzichtigheid { get; set; }
+    public string? Gewicht { get; set; }
+    public string? ToeleverancierVoorbehandeling { get; set; }
+    public string? ToeleverancierLakwerk { get; set; }
+    public string? Leverancier { get; set; }
+    public string? Commentaar { get; set; }
     public Guid ProjectId { get; set; }
     public Guid? SubprojectId { get; set; }
     public Guid? OnderdeelId { get; set; }

@@ -23,7 +23,11 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
     public record StatusInvoer(string? Status);
     public record KenmerkInvoer(Guid? SubprojectId, string Rubriek, string? Model, string? Materiaal,
         string? Doorzichtigheid, string? Gewicht, string? Poorttype = null);
-    public record BehandelingInvoer(string? Voorbehandeling, string? RalCode, string? Lakklasse);
+    public record BehandelingInvoer(string? Voorbehandeling, string? RalCode, string? Lakklasse,
+        string? Model = null, string? Materiaal = null, int? BreedteMm = null, int? HoogteMm = null, int? DiepteMm = null,
+        bool MaatStandaard = false, string? Doorzichtigheid = null, string? Gewicht = null,
+        string? ToeleverancierVoorbehandeling = null, string? ToeleverancierLakwerk = null, string? Leverancier = null,
+        string? Commentaar = null);
     static readonly string[] KenmerkRubrieken = ["afsluitingen", "hekwerk"];
     static readonly string[] Materialen = ["staal", "aluminium", "inox", "metaal_hout", "metaal_andere", "hout_massief"];
     static readonly string[] Doorzichtigheden = ["d0", "d0_25", "d25_80", "d80_100"];
@@ -73,7 +77,9 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
             {
                 r.Id, r.Rubriek, r.SubprojectId, r.OnderdeelId, r.ArtikelId, r.ArtikelCode, r.Omschrijving,
                 r.Aantal, r.OpdrachtSoort, r.GeplandeDatum, r.LsbType, r.LsbPlaatsingNummer, r.Status,
-                r.Voorbehandeling, r.RalCode, r.Lakklasse, r.Werksoort
+                r.Voorbehandeling, r.RalCode, r.Lakklasse, r.Werksoort,
+                r.Model, r.Materiaal, r.BreedteMm, r.HoogteMm, r.DiepteMm, r.MaatStandaard, r.Doorzichtigheid, r.Gewicht,
+                r.ToeleverancierVoorbehandeling, r.ToeleverancierLakwerk, r.Leverancier, r.Commentaar
             }),
             werkbonnen = bonnen,
             kenmerken = await db.RubriekKenmerken.AsNoTracking()
@@ -114,6 +120,19 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         return Ok(new { k.Id });
     }
 
+    // De RAL-codes die het vaakst gekozen worden, bovenaan in de RAL-kiezer (Tom 6 dec).
+    [HttpGet("ral-populair")]
+    public async Task<IActionResult> RalPopulair()
+    {
+        var lijst = await db.Projectregels.AsNoTracking()
+            .Where(r => r.VerwijderdOp == null && r.RalCode != null)
+            .GroupBy(r => r.RalCode!)
+            .Select(g => new { code = g.Key, aantal = g.Count() })
+            .OrderByDescending(x => x.aantal).ThenBy(x => x.code)
+            .Take(8).ToListAsync();
+        return Ok(lijst);
+    }
+
     // Behandeling van één lijn (migratie 0060): voorbehandeling, RAL-code en lakklasse.
     [HttpPut("regels/{id:guid}/behandeling")]
     public async Task<IActionResult> ZetBehandeling(Guid id, BehandelingInvoer invoer)
@@ -127,6 +146,24 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         regel.Voorbehandeling = Leeg(invoer.Voorbehandeling);
         regel.RalCode = Leeg(invoer.RalCode);
         regel.Lakklasse = Leeg(invoer.Lakklasse);
+        // Productfiche (migratie 0065).
+        if (Leeg(invoer.Materiaal) is { } m && !Materialen.Contains(m)) return Fout("Onbekend materiaal.");
+        if (Leeg(invoer.Doorzichtigheid) is { } dz && !Doorzichtigheden.Contains(dz)) return Fout("Onbekende doorzichtigheid.");
+        if (Leeg(invoer.Gewicht) is { } g && !Gewichten.Contains(g)) return Fout("Onbekende gewichtsklasse.");
+        foreach (var maat in new[] { invoer.BreedteMm, invoer.HoogteMm, invoer.DiepteMm })
+            if (maat is < 1 or > 100000) return Fout("Een maat ligt tussen 1 en 100000 mm.");
+        regel.Model = Leeg(invoer.Model);
+        regel.Materiaal = Leeg(invoer.Materiaal);
+        regel.MaatStandaard = invoer.MaatStandaard;
+        regel.BreedteMm = invoer.MaatStandaard ? null : invoer.BreedteMm;
+        regel.HoogteMm = invoer.MaatStandaard ? null : invoer.HoogteMm;
+        regel.DiepteMm = invoer.MaatStandaard ? null : invoer.DiepteMm;
+        regel.Doorzichtigheid = Leeg(invoer.Doorzichtigheid);
+        regel.Gewicht = Leeg(invoer.Gewicht);
+        regel.ToeleverancierVoorbehandeling = Leeg(invoer.ToeleverancierVoorbehandeling);
+        regel.ToeleverancierLakwerk = Leeg(invoer.ToeleverancierLakwerk);
+        regel.Leverancier = Leeg(invoer.Leverancier);
+        regel.Commentaar = Leeg(invoer.Commentaar);
         await db.SaveChangesAsync();
         return Ok(new { regel.Id });
     }

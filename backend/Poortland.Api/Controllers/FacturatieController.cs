@@ -160,7 +160,7 @@ public class FacturatieController(PoortlandDbContext db, ClaimsContext claims) :
             afwijkingVanOfferte = v.Soort == FactuurSoort.Eind && offerteTotaal is { } ot &&
                 Math.Abs(v.TotaalExclBtw - ot) > 0.01m,
             project = new { v.Project!.Id, v.Project.Nummer, v.Project.Werfadres },
-            klant = new { v.Project.Klant!.Naam, v.Project.Klant.Voornaam, v.Project.Klant.Bedrijfsnaam, v.Project.Klant.BtwNummer },
+            klant = await FactuurKlant(v.Project) is var fk ? new { fk.Naam, fk.Voornaam, fk.Bedrijfsnaam, fk.BtwNummer } : null,
             regels = v.Regels.Where(r => r.VerwijderdOp == null).OrderBy(r => r.Volgnummer)
                 .Select(r => new { r.Id, r.Volgnummer, r.Bron, r.Omschrijving, r.Aantal, r.Eenheid, r.Eenheidsprijs, r.Btw,
                     totaal = Math.Round(r.Aantal * r.Eenheidsprijs, 2) })
@@ -389,7 +389,7 @@ public class FacturatieController(PoortlandDbContext db, ClaimsContext claims) :
         if (v.Status == FactuurStatus.Concept) return BadRequest(new { fout = "Keur het voorstel eerst goed." });
 
         static string Csv(string? w) => $"\"{(w ?? "").Replace("\"", "\"\"")}\"";
-        var k = v.Project!.Klant!;
+        var k = await FactuurKlant(v.Project!);
         var klantnaam = !string.IsNullOrWhiteSpace(k.Bedrijfsnaam) ? k.Bedrijfsnaam : $"{k.Voornaam} {k.Naam}".Trim();
         var sb = new StringBuilder();
         sb.AppendLine("Klant;BtwNummer;Dossier;Soort;Omschrijving;Aantal;Eenheid;Eenheidsprijs;BtwPct;RegelTotaalExcl");
@@ -429,5 +429,19 @@ public class FacturatieController(PoortlandDbContext db, ClaimsContext claims) :
 
         await db.SaveChangesAsync();
         return Ok(new { v.Id, v.Status, v.ExactNummer });
+    }
+
+    // Wie de factuur krijgt: de opdrachtgever van het dossier als het project dat kiest,
+    // anders de eindklant (migratie 0064).
+    async Task<Klant> FactuurKlant(Project project)
+    {
+        if (project.FactuurAan == "opdrachtgever")
+        {
+            var ogId = await db.Dossiers.Where(d => d.Id == project.DossierId)
+                .Select(d => d.OpdrachtgeverKlantId).FirstOrDefaultAsync();
+            if (ogId is { } og && await db.Klanten.AsNoTracking().FirstOrDefaultAsync(k => k.Id == og && k.VerwijderdOp == null) is { } opdrachtgever)
+                return opdrachtgever;
+        }
+        return project.Klant!;
     }
 }

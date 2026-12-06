@@ -15,18 +15,23 @@ export interface ContactGegevens {
   voornaam: string; naam: string; telefoon: string; email: string
   straat: string; postcode: string; gemeente: string
   bedrijfsnaam: string; btwNummer: string
+  // Enkel bij een klant (migratie 0064): algemeen mobiel, facturatie-e-mail, btw-plichtig.
+  uitgebreid: boolean; mobiel: string; facturatieEmail: string; btwPlichtig: boolean
 }
 
 export function contactUit(b: {
   klantType?: string; type?: string; voornaam?: string | null; naam?: string | null; telefoon?: string | null
   email?: string | null; straat?: string | null; postcode?: string | null; gemeente?: string | null
   bedrijfsnaam?: string | null; btwNummer?: string | null
+  mobiel?: string | null; facturatieEmail?: string | null; btwPlichtig?: boolean
 }): ContactGegevens {
   return {
     bedrijf: (b.klantType ?? b.type) === 'bedrijf',
     voornaam: b.voornaam ?? '', naam: b.naam ?? '', telefoon: b.telefoon ?? '', email: b.email ?? '',
     straat: b.straat ?? '', postcode: b.postcode ?? '', gemeente: b.gemeente ?? '',
-    bedrijfsnaam: b.bedrijfsnaam ?? '', btwNummer: b.btwNummer ?? ''
+    bedrijfsnaam: b.bedrijfsnaam ?? '', btwNummer: b.btwNummer ?? '',
+    uitgebreid: 'btwPlichtig' in b, mobiel: b.mobiel ?? '', facturatieEmail: b.facturatieEmail ?? '',
+    btwPlichtig: !!b.btwPlichtig
   }
 }
 
@@ -37,7 +42,8 @@ export function klantBody(g: ContactGegevens, communicatietaal: string) {
     bedrijfsnaam: g.bedrijf ? (g.bedrijfsnaam || null) : null, btwNummer: g.btwNummer || null,
     straat: g.straat || null, postcode: g.postcode || null, gemeente: g.gemeente || null,
     email: g.email || null, telefoon: g.telefoon || null,
-    communicatietaal, communicatievoorkeur: null
+    communicatietaal, communicatievoorkeur: null,
+    ...(g.uitgebreid ? { mobiel: g.mobiel, facturatieEmail: g.facturatieEmail, btwPlichtig: g.btwPlichtig } : {})
   }
 }
 
@@ -79,7 +85,7 @@ export default function ContactHeader({ gegevens, links, bewerkbaar, onBewaar }:
   const invoerCls = clsx('w-full rounded-lg px-2.5 py-2 text-sm font-medium outline-none transition',
     open ? 'border border-bronze-300 bg-white text-inkt focus:border-bronze-500'
       : 'border border-transparent bg-white/[.07] text-[#F2ECDC]')
-  const veld = (label: string, sleutelNaam: keyof Omit<ContactGegevens, 'bedrijf'>) => (
+  const veld = (label: string, sleutelNaam: 'voornaam' | 'naam' | 'telefoon' | 'email' | 'straat' | 'postcode' | 'gemeente' | 'bedrijfsnaam' | 'btwNummer' | 'mobiel' | 'facturatieEmail') => (
     <div key={sleutelNaam}>
       <div className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#A99E7E]">{label}</div>
       <input value={vorm[sleutelNaam]} readOnly={!open}
@@ -112,7 +118,16 @@ export default function ContactHeader({ gegevens, links, bewerkbaar, onBewaar }:
         {veld('Postcode', 'postcode')}
         {veld('Gemeente', 'gemeente')}
         {gegevens.bedrijf && veld('Bedrijfsnaam', 'bedrijfsnaam')}
+        {gegevens.uitgebreid && veld('Mobiel', 'mobiel')}
+        {gegevens.uitgebreid && veld('Facturatie email', 'facturatieEmail')}
         {gegevens.bedrijf && veld('Btw nummer', 'btwNummer')}
+        {gegevens.uitgebreid && (
+          <label className="flex items-end gap-2 pb-2 text-sm text-[#E7DFC9]">
+            <input type="checkbox" disabled={!open} checked={vorm.btwPlichtig}
+              onChange={e => zetVorm({ ...vorm, btwPlichtig: e.target.checked })} className="h-4 w-4 accent-[#B8935A]" />
+            Btw-plichtig
+          </label>
+        )}
       </div>
       {bewaard && <div className="mt-3 text-right text-[13px] font-semibold text-[#E4D6B6]">✓ Opgeslagen</div>}
     </section>

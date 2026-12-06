@@ -8,10 +8,12 @@ using Poortland.Api.Data;
 namespace Poortland.Api.Controllers;
 
 public record KlantInvoer(KlantType Type, string Naam, string? Voornaam, string? Bedrijfsnaam, string? BtwNummer, string? Straat, string? Postcode,
-    string? Gemeente, string? Email, string? Telefoon, Taal Communicatietaal, string? Communicatievoorkeur);
+    string? Gemeente, string? Email, string? Telefoon, Taal Communicatietaal, string? Communicatievoorkeur,
+    string? Mobiel = null, string? FacturatieEmail = null, bool? BtwPlichtig = null);
 public record ContactmomentInvoer(Guid? ProjectId, string Type, string? Notitie);
 public record ContactpersoonInvoer(string Naam, string? Voornaam, string? Functie, string? Email, string? Telefoon,
-    KlantType Type = KlantType.Particulier, string? Bedrijfsnaam = null, string? BtwNummer = null, bool OntvangtOfferte = false);
+    KlantType Type = KlantType.Particulier, string? Bedrijfsnaam = null, string? BtwNummer = null, bool OntvangtOfferte = false,
+    string? Taal = null, string? Opmerking = null);
 
 [ApiController]
 [Route("api/v1/klanten")]
@@ -85,7 +87,9 @@ public class KlantenController(PoortlandDbContext db, ClaimsContext claims, Supa
             BtwNummer = invoer.BtwNummer, Straat = invoer.Straat,
             Postcode = invoer.Postcode, Gemeente = invoer.Gemeente, Email = invoer.Email,
             Telefoon = invoer.Telefoon, Communicatietaal = invoer.Communicatietaal,
-            Communicatievoorkeur = invoer.Communicatievoorkeur, AangemaaktDoor = claims.MedewerkerId
+            Communicatievoorkeur = invoer.Communicatievoorkeur, AangemaaktDoor = claims.MedewerkerId,
+            Mobiel = LeegNaarNull(invoer.Mobiel), FacturatieEmail = LeegNaarNull(invoer.FacturatieEmail),
+            BtwPlichtig = invoer.BtwPlichtig ?? false
         };
         db.Klanten.Add(klant);
         await db.SaveChangesAsync();
@@ -104,6 +108,10 @@ public class KlantenController(PoortlandDbContext db, ClaimsContext claims, Supa
         klant.Straat = invoer.Straat; klant.Postcode = invoer.Postcode; klant.Gemeente = invoer.Gemeente;
         klant.Email = invoer.Email; klant.Telefoon = invoer.Telefoon;
         klant.Communicatietaal = invoer.Communicatietaal;
+        // Nieuwe velden (0064): niet meegestuurd = behouden, leeg = wissen.
+        if (invoer.Mobiel is not null) klant.Mobiel = LeegNaarNull(invoer.Mobiel);
+        if (invoer.FacturatieEmail is not null) klant.FacturatieEmail = LeegNaarNull(invoer.FacturatieEmail);
+        if (invoer.BtwPlichtig is { } bp) klant.BtwPlichtig = bp;
         // Niet meegestuurd betekent behouden: geen enkel scherm bewerkt de
         // voorkeur vandaag en een volledige vervanging zou ze anders wissen.
         if (invoer.Communicatievoorkeur is not null) klant.Communicatievoorkeur = invoer.Communicatievoorkeur;
@@ -156,6 +164,7 @@ public class KlantenController(PoortlandDbContext db, ClaimsContext claims, Supa
             Bedrijfsnaam = invoer.Type == KlantType.Bedrijf ? invoer.Bedrijfsnaam : null,
             BtwNummer = invoer.Type == KlantType.Bedrijf ? invoer.BtwNummer : null,
             OntvangtOfferte = invoer.OntvangtOfferte,
+            Taal = invoer.Taal is "nl" or "fr" or "en" ? invoer.Taal : null, Opmerking = invoer.Opmerking,
             AangemaaktDoor = claims.MedewerkerId
         };
         db.Contactpersonen.Add(persoon);
@@ -176,6 +185,7 @@ public class KlantenController(PoortlandDbContext db, ClaimsContext claims, Supa
         persoon.Bedrijfsnaam = invoer.Type == KlantType.Bedrijf ? invoer.Bedrijfsnaam : null;
         persoon.BtwNummer = invoer.Type == KlantType.Bedrijf ? invoer.BtwNummer : null;
         persoon.OntvangtOfferte = invoer.OntvangtOfferte;
+        persoon.Taal = invoer.Taal is "nl" or "fr" or "en" ? invoer.Taal : null; persoon.Opmerking = invoer.Opmerking;
         await db.SaveChangesAsync();
         return Ok(persoon);
     }
@@ -206,4 +216,5 @@ public class KlantenController(PoortlandDbContext db, ClaimsContext claims, Supa
         await db.SaveChangesAsync();
         return Ok(moment);
     }
+    static string? LeegNaarNull(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 }

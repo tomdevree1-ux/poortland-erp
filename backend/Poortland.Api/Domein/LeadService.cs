@@ -4,7 +4,8 @@ using Poortland.Api.Data;
 
 namespace Poortland.Api.Domein;
 
-public record OmzettenVerzoek(Guid? KlantId, NieuweKlant? NieuweKlant, string Werfadres, string? Omschrijving);
+public record OmzettenVerzoek(Guid? KlantId, NieuweKlant? NieuweKlant, string Werfadres, string? Omschrijving,
+    Guid? OpdrachtgeverKlantId = null);
 public record NieuweKlant(KlantType Type, string Naam, string? Voornaam, string? Bedrijfsnaam, string? BtwNummer, string? Straat, string? Postcode,
     string? Gemeente, string? Email, string? Telefoon, Taal Communicatietaal = Taal.Nl);
 
@@ -196,6 +197,9 @@ public class LeadService(PoortlandDbContext db, ClaimsContext claims)
             if (verzoek.KlantId is { } dk2) dossier.KlantId = dk2; else dossier.Klant = klant;
             db.Dossiers.Add(dossier);
         }
+        // Optioneel een opdrachtgever die bestelt voor de eindklant (migratie 0064).
+        if (verzoek.OpdrachtgeverKlantId is { } og && og != verzoek.KlantId)
+            dossier!.OpdrachtgeverKlantId = og;
         var volgnummer = nieuwDossier ? 1
             : await db.Projecten.CountAsync(p => p.DossierId == dossier!.Id && p.VerwijderdOp == null) + 1;
 
