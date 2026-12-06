@@ -59,36 +59,77 @@ export function VeldLabel({ children, optioneel, htmlFor }: { children: ReactNod
   )
 }
 
-export function Invoer({ label, optioneel, fout, className, id, ...rest }:
+/* Veldcontrole in de huisstijl (Tom 6 dec): nooit de ballon van de browser, wel een
+   rode rand en een korte zin onder het veld. Het eerste foute veld krijgt de focus. */
+function meldingVan(el: HTMLInputElement | HTMLTextAreaElement): string {
+  const v = el.validity
+  if (v.valueMissing) return 'Dit veld is verplicht.'
+  if (v.typeMismatch && el.type === 'email') return 'Geef een geldig e-mailadres, bijvoorbeeld naam@voorbeeld.be.'
+  if (v.typeMismatch || v.patternMismatch) return 'Dit formaat klopt niet.'
+  const min = (el as HTMLInputElement).min, max = (el as HTMLInputElement).max
+  if (v.rangeUnderflow) return `Kies minstens ${min}.`
+  if (v.rangeOverflow) return `Kies hoogstens ${max}.`
+  if (v.tooShort) return `Gebruik minstens ${el.minLength} tekens.`
+  return el.validationMessage
+}
+function useVeldControle<T extends HTMLInputElement | HTMLTextAreaElement>(
+  onInvalid?: React.FormEventHandler<T>, onInput?: React.FormEventHandler<T>
+) {
+  const [melding, zetMelding] = useState<string>()
+  return {
+    melding,
+    props: {
+      onInvalid: (e: React.FormEvent<T>) => {
+        e.preventDefault()
+        const el = e.currentTarget
+        zetMelding(meldingVan(el))
+        if (el.form?.querySelector(':invalid') === el) { el.focus(); el.scrollIntoView({ block: 'center', behavior: 'smooth' }) }
+        onInvalid?.(e)
+      },
+      onInput: (e: React.FormEvent<T>) => {
+        if (melding && e.currentTarget.validity.valid) zetMelding(undefined)
+        onInput?.(e)
+      }
+    }
+  }
+}
+
+export function Invoer({ label, optioneel, fout, className, id, onInvalid, onInput, ...rest }:
   InputHTMLAttributes<HTMLInputElement> & { label?: string; optioneel?: boolean; fout?: string }) {
   // Label en veld gekoppeld: nodig voor schermlezers en de e2e-suite.
   const autoId = useId()
   const veldId = id ?? autoId
+  const controle = useVeldControle<HTMLInputElement>(onInvalid, onInput)
+  const tekst = fout ?? controle.melding
   return (
     <div className={className}>
       {label && <VeldLabel optioneel={optioneel} htmlFor={veldId}>{label}</VeldLabel>}
       <input
-        id={veldId}
-        className="focusring h-10 w-full rounded-control border border-inkt/15 bg-vlak-surface px-3 text-[15px] text-inkt placeholder:text-inkt-faint"
-        {...rest}
+        id={veldId} aria-invalid={!!tekst || undefined} aria-describedby={tekst ? `${veldId}-fout` : undefined}
+        className={clsx('focusring h-10 w-full rounded-control border bg-vlak-surface px-3 text-[15px] text-inkt placeholder:text-inkt-faint',
+          tekst ? 'border-corten-500 bg-corten-500/[.04]' : 'border-inkt/15')}
+        {...rest} {...controle.props}
       />
-      {fout && <p className="mt-1 text-xs text-corten-600">{fout}</p>}
+      {tekst && <p id={`${veldId}-fout`} className="mt-1 flex items-center gap-1 text-xs font-semibold text-corten-600"><span aria-hidden="true">●</span>{tekst}</p>}
     </div>
   )
 }
 
-export function TekstVak({ label, optioneel, className, id, ...rest }:
+export function TekstVak({ label, optioneel, className, id, onInvalid, onInput, ...rest }:
   TextareaHTMLAttributes<HTMLTextAreaElement> & { label?: string; optioneel?: boolean }) {
   const autoId = useId()
   const veldId = id ?? autoId
+  const controle = useVeldControle<HTMLTextAreaElement>(onInvalid, onInput)
   return (
     <div className={className}>
       {label && <VeldLabel optioneel={optioneel} htmlFor={veldId}>{label}</VeldLabel>}
       <textarea
-        id={veldId}
-        className="focusring min-h-24 w-full rounded-control border border-inkt/15 bg-vlak-surface px-3 py-2 text-[15px] text-inkt placeholder:text-inkt-faint"
-        {...rest}
+        id={veldId} aria-invalid={!!controle.melding || undefined}
+        className={clsx('focusring min-h-24 w-full rounded-control border bg-vlak-surface px-3 py-2 text-[15px] text-inkt placeholder:text-inkt-faint',
+          controle.melding ? 'border-corten-500 bg-corten-500/[.04]' : 'border-inkt/15')}
+        {...rest} {...controle.props}
       />
+      {controle.melding && <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-corten-600"><span aria-hidden="true">●</span>{controle.melding}</p>}
     </div>
   )
 }

@@ -437,9 +437,8 @@ public class FacturatieController(PoortlandDbContext db, ClaimsContext claims) :
     {
         if (project.FactuurAan == "opdrachtgever")
         {
-            var ogId = await db.Dossiers.Where(d => d.Id == project.DossierId)
-                .Select(d => d.OpdrachtgeverKlantId).FirstOrDefaultAsync();
-            if (ogId is { } og && await db.Klanten.AsNoTracking().FirstOrDefaultAsync(k => k.Id == og && k.VerwijderdOp == null) is { } opdrachtgever)
+            // Opdrachtgever van het project (0069).
+            if (project.OpdrachtgeverKlantId is { } og && await db.Klanten.AsNoTracking().FirstOrDefaultAsync(k => k.Id == og && k.VerwijderdOp == null) is { } opdrachtgever)
                 return opdrachtgever;
         }
         return project.Klant!;

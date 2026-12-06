@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { Plus, Search, Trash2, X } from 'lucide-react'
+import { Plus, Send, Trash2, X } from 'lucide-react'
 import { clsx } from 'clsx'
 import { api } from '../lib/api'
-import ArtikelKiezer, { type ArtikelKeuze } from '../ArtikelKiezer'
 import { datum, euro } from '../lib/formaat'
-import type { Artikel, BtwTarief, Lead, Offerte, Offerteregel } from '../lib/types'
+import type { BtwTarief, Lead, Offerte, Offerteregel } from '../lib/types'
+import VerzendWizard from './VerzendWizard'
 import ContactHeader, { bewaarNaarBron, contactUit, KopChip } from '../ContactHeader'
-import { Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, TekstVak, Th, statusTekst } from '../ui'
+import { Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, TekstVak, Th, statusTekst } from '../ui'
 
 /* Offerte editor (TS-05, opbouw Tom 2026-12-06).
    Algemeen: offertedatum (standaard vandaag), geldigheid in dagen, model, btw verlegd,
@@ -82,6 +82,9 @@ function KortingVeld({ waarde, soort, disabled, onWaarde, onSoort, breed }: {
   )
 }
 
+// Foto's op de offerte: voorlopig verborgen op vraag van Tom (6 dec).
+const TOON_FOTOS = false
+
 export default function OfferteEditor() {
   const { offerteId } = useParams({ from: '/app/offertes/$offerteId' })
   const qc = useQueryClient()
@@ -95,11 +98,12 @@ export default function OfferteEditor() {
   const [opmerking, zetOpmerking] = useState('')
   const [fout, zetFout] = useState<string>()
   const [weigerOpen, zetWeigerOpen] = useState(false)
+  // Verzenden gaat via de wizard (TS-05 L10).
+  const [verzendOpen, zetVerzendOpen] = useState(false)
   const [reden, zetReden] = useState('')
   const [bewerkModus, zetBewerkModus] = useState(false)
   const [btwVerlegd, zetBtwVerlegd] = useState(false)
   const [model, zetModel] = useState('')
-  const [zoekRij, zetZoekRij] = useState<number | null>(null)
   const magBewerken = offerte?.status === 'nieuw'
   const bewerkbaar = magBewerken && bewerkModus
   // Een net gemaakte offerte (of een die nog leeg is) opent meteen in bewerkmodus.
@@ -131,25 +135,19 @@ export default function OfferteEditor() {
   }
   useEffect(() => { if (offerte && !bewerkModus) laadUit(offerte) },
     [offerte?.id, offerte?.status, offerte?.gewijzigdOp, bewerkModus])
+  // In bewerkmodus staat er altijd minstens één lege lijn open (Tom 6 dec); lege lijnen worden niet bewaard.
+  useEffect(() => { if (bewerkModus && regels.length === 0) zetRegels([leegRegel()]) }, [bewerkModus, regels.length])
 
   function annuleerBewerken() {
     if (offerte) laadUit(offerte)
-    zetFout(undefined); zetZoekRij(null); zetBewerkModus(false)
+    zetFout(undefined); zetBewerkModus(false)
   }
 
   const leegRegel = (): Offerteregel => ({ soort: 'vrij', omschrijving: '', aantal: 1, eenheid: 'stuk', eenheidsprijs: 0,
     kortingBedrag: 0, kortingSoort: 'procent', kortingWaarde: 0, btw: 'p21' })
-  function voegLijnToe() { zetRegels([...regels, leegRegel()]); zetZoekRij(regels.length) }
+  function voegLijnToe() { zetRegels([...regels, leegRegel()]) }
   function wijzig(i: number, deel: Partial<Offerteregel>) {
     zetRegels(regels.map((r, x) => (x === i ? { ...r, ...deel } : r)))
-  }
-  // Een artikel uit de catalogus vult de lijn: omschrijving, prijs, eenheid en btw.
-  async function kiesArtikel(i: number, keuze: ArtikelKeuze | null) {
-    if (!keuze) return
-    const a = await api.get<Artikel>(`/artikelen/${keuze.id}`)
-    wijzig(i, { soort: 'product', artikelId: a.id, omschrijving: a.naam || a.omschrijving,
-      eenheid: a.eenheid, eenheidsprijs: a.basisprijs, btw: a.btwDefault })
-    zetZoekRij(null)
   }
 
   const kortingPct = kortingSoort === 'procent' ? getal(kortingWaarde) : 0
@@ -166,7 +164,7 @@ export default function OfferteEditor() {
       offerteDatum, geldigheidDagen: getal(geldigheid), opmerking,
       btwVerlegd, model: model || null
     }),
-    onSuccess: () => { zetFout(undefined); zetZoekRij(null); zetBewerkModus(false); qc.invalidateQueries({ queryKey: ['offerte', offerteId] }); qc.invalidateQueries({ queryKey: ['lead'] }) },
+    onSuccess: () => { zetFout(undefined); zetBewerkModus(false); qc.invalidateQueries({ queryKey: ['offerte', offerteId] }); qc.invalidateQueries({ queryKey: ['lead'] }) },
     onError: f => zetFout((f as Error).message)
   })
   const actie = (pad: string, body?: unknown) => useMutation({
@@ -175,15 +173,10 @@ export default function OfferteEditor() {
     onSuccess: () => { zetFout(undefined); zetWeigerOpen(false); qc.invalidateQueries() },
     onError: (f: unknown) => zetFout((f as Error).message)
   })
-  const verzenden = actie('verzenden')
   const akkoord = actie('akkoord')
-  // Na omzetten of een nieuwe versie meteen naar het nieuwe document, in bewerkmodus.
+  // Na een nieuwe versie meteen naar het nieuwe document, in bewerkmodus.
   const navigeer = useNavigate()
   const naarNieuw = (o: Offerte) => { qc.invalidateQueries(); navigeer({ to: '/offertes/$offerteId', params: { offerteId: o.id }, search: { bewerk: true } }) }
-  const naarOfferte = useMutation({
-    mutationFn: () => api.post<Offerte>(`/offertes/${offerteId}/naar-offerte`),
-    onSuccess: naarNieuw, onError: f => zetFout((f as Error).message)
-  })
   const nieuweVersie = useMutation({
     mutationFn: () => api.post<Offerte>(`/offertes/${offerteId}/nieuwe-versie`),
     onSuccess: naarNieuw, onError: f => zetFout((f as Error).message)
@@ -212,7 +205,6 @@ export default function OfferteEditor() {
   })
 
   if (!offerte) return null
-  const isRaming = offerte.soort === 'prijsraming'
   const t = bewerkbaar
     ? berekenTotalen(regels, kortingPct, kortingBedrag, btwVerlegd)
     : { subtotaal: 0, korting: 0, excl: offerte.totaalExclBtw, btw: offerte.totaalBtw, incl: offerte.totaalInclBtw }
@@ -221,25 +213,21 @@ export default function OfferteEditor() {
 
   return (
     <>
-      <PaginaKop eyebrow={`${isRaming ? 'Prijsraming' : 'Offerte'} · versie ${offerte.versieOfferte}`} titel={offerte.nummer}
-        actie={bewerkModus ? (
-          <div className="flex gap-2">
-            <Knop variant="ghost" onClick={annuleerBewerken}>Annuleren</Knop>
-            <Knop variant="primair" onClick={() => bewaar.mutate()} disabled={bewaar.isPending}>
-              {bewaar.isPending ? 'Bezig…' : 'Opslaan'}</Knop>
-          </div>
-        ) : (
-          <div className="flex gap-2">
+      <PaginaKop eyebrow={`Offerte · versie ${offerte.versieOfferte}`} titel={offerte.nummer}
+        actie={bewerkModus ? undefined : (
+          <div className="flex items-center gap-2">
+            {/* Bewerken via het potlood (platformregel); geen aparte omzetstap meer: een bewaard document is de offerte (Tom 6 dec). */}
+            {magBewerken && <PotloodKnop onClick={() => zetBewerkModus(true)} label="Offerte bewerken" />}
             <Knop variant="neutraal" onClick={() => api.download(`/offertes/${offerte.id}/pdf`)}>PDF</Knop>
-            {magBewerken && <Knop variant="secundair" onClick={() => zetBewerkModus(true)}>Bewerken</Knop>}
             {magBewerken && offerte.regels.length > 0 &&
-              <Knop variant="primair" onClick={() => verzenden.mutate()}>Verzenden ↗</Knop>}
+              <button type="button" onClick={() => zetVerzendOpen(true)} aria-label="Verzenden" title="Verzenden"
+                className="focusring flex h-8 w-8 items-center justify-center rounded-control text-inkt-muted hover:bg-bronze-500/10 hover:text-bronze-600">
+                <Send size={15} strokeWidth={1.8} />
+              </button>}
             {offerte.status === 'verzonden' && <Knop variant="primair" onClick={() => akkoord.mutate()}>Akkoord klant ↗</Knop>}
             {offerte.status === 'verzonden' && <Knop variant="ghost" onClick={() => zetWeigerOpen(true)}>Weigeren</Knop>}
             {(offerte.status === 'verzonden' || offerte.status === 'goedgekeurd' || offerte.status === 'geweigerd' || offerte.status === 'verlopen') &&
               <Knop variant="neutraal" onClick={() => nieuweVersie.mutate()}>Nieuwe versie</Knop>}
-            {isRaming && <Knop variant="secundair" onClick={() => naarOfferte.mutate()}
-              disabled={naarOfferte.isPending}>Omzetten naar offerte ↗</Knop>}
           </div>
         )} />
 
@@ -270,7 +258,7 @@ export default function OfferteEditor() {
 
       <div className="space-y-6">
         <Paneel titel="Algemeen">
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
             <Invoer label="Offertedatum" type="date" disabled={!bewerkbaar} value={offerteDatum}
               onChange={e => zetOfferteDatum(e.target.value || vandaag())} />
             <div>
@@ -278,7 +266,7 @@ export default function OfferteEditor() {
                 onChange={e => zetGeldigheid(Number(e.target.value))} />
               <p className="mt-1 text-xs text-inkt-muted">Geldig tot {datum(plusDagen(offerteDatum, Math.max(1, getal(geldigheid))))}</p>
             </div>
-            <Invoer label="Model" optioneel disabled={!bewerkbaar} value={model} onChange={e => zetModel(e.target.value)} />
+            {/* Geen veld Model meer op de offerte (Tom 6 dec); een bestaande waarde blijft bewaard. */}
             <div>
               <div className="mb-1.5 text-sm font-semibold text-inkt-body">Korting op de offerte</div>
               <KortingVeld breed waarde={kortingWaarde} soort={kortingSoort} disabled={!bewerkbaar}
@@ -290,15 +278,16 @@ export default function OfferteEditor() {
               onChange={e => zetBtwVerlegd(e.target.checked)} className="h-4 w-4 accent-bronze-600" />
             Btw verlegd
           </label>
-          <div className="mt-4">
-            <TekstVak label="Opmerking op de offerte" optioneel disabled={!bewerkbaar} value={opmerking}
-              onChange={e => zetOpmerking(e.target.value)} rows={3} />
-          </div>
         </Paneel>
 
         <Paneel titel="Offertelijnen">
           <div className="overflow-x-auto">
-            <table className="w-full border-separate border-spacing-0">
+            {/* Vaste kolombreedtes (Tom 6 dec): de omschrijving krijgt de ruimte, cijfers blijven smal. */}
+            <table className="w-full min-w-[1000px] table-fixed border-separate border-spacing-0">
+              <colgroup>
+                <col /><col className="w-24" /><col className="w-32" /><col className="w-24" />
+                <col className="w-32" /><col className="w-44" /><col className="w-32" /><col className="w-12" />
+              </colgroup>
               <thead><tr>
                 <Th>Omschrijving</Th><Th rechts>Aantal</Th><Th rechts>Prijs excl. btw</Th><Th>Btw</Th>
                 <Th rechts>Prijs incl. btw</Th><Th>Korting</Th><Th rechts>Totaal excl.</Th><Th />
@@ -310,38 +299,27 @@ export default function OfferteEditor() {
                   return [
                     <tr key={`r${i}`}>
                       <td className="border-t border-inkt/[.07] py-2 pr-2 align-top">
-                        <div className="flex items-center gap-1">
-                          <input disabled={!bewerkbaar} className={veldCls} value={r.omschrijving}
-                            placeholder="Omschrijving of zoek een artikel" onChange={e => wijzig(i, { omschrijving: e.target.value })} />
-                          {bewerkbaar && (
-                            <button type="button" title="Artikel zoeken" aria-label="Artikel zoeken"
-                              onClick={() => zetZoekRij(zoekRij === i ? null : i)}
-                              className="flex h-9 w-9 flex-none items-center justify-center rounded-control border border-inkt/15 text-inkt-muted hover:text-bronze-600">
-                              {zoekRij === i ? <X size={15} /> : <Search size={15} />}
-                            </button>
-                          )}
-                        </div>
-                        {bewerkbaar && zoekRij === i && (
-                          <div className="mt-2"><ArtikelKiezer waarde={null} label="" onKies={k => kiesArtikel(i, k)} /></div>
-                        )}
+                        {/* Offertelijnen zijn vrije tekst, zonder artikelcode (Tom 6 dec). */}
+                        <input disabled={!bewerkbaar} className={veldCls} value={r.omschrijving}
+                          placeholder="Omschrijving" onChange={e => wijzig(i, { omschrijving: e.target.value })} />
                       </td>
                       <td className="border-t border-inkt/[.07] px-1 py-2 align-top">
-                        <input disabled={!bewerkbaar} type="number" step="0.01" min="0.01" className={clsx(veldCls, 'w-20 text-right')}
+                        <input disabled={!bewerkbaar} type="number" step="0.01" min="0.01" className={clsx(veldCls, 'text-right')}
                           value={r.aantal} onChange={e => wijzig(i, { aantal: Number(e.target.value) })} />
                       </td>
                       <td className="border-t border-inkt/[.07] px-1 py-2 align-top">
-                        <input disabled={!bewerkbaar} type="number" step="0.01" className={clsx(veldCls, 'w-28 text-right')}
+                        <input disabled={!bewerkbaar} type="number" step="0.01" className={clsx(veldCls, 'text-right')}
                           value={r.eenheidsprijs} onChange={e => wijzig(i, { eenheidsprijs: Number(e.target.value) })} />
                       </td>
                       <td className="border-t border-inkt/[.07] px-1 py-2 align-top">
                         <select disabled={!bewerkbaar} value={r.btw} onChange={e => wijzig(i, { btw: e.target.value as BtwTarief })}
-                          className={clsx(veldCls, 'w-20')}>
+                          className={veldCls}>
                           <option value="p21">21%</option><option value="p6">6%</option><option value="p0">0%</option>
                         </select>
                       </td>
                       <td className="border-t border-inkt/[.07] px-1 py-2 align-top">
                         {/* Incl. btw ingeven rekent de prijs excl. btw terug. */}
-                        <input disabled={!bewerkbaar} type="number" step="0.01" className={clsx(veldCls, 'w-28 text-right')}
+                        <input disabled={!bewerkbaar} type="number" step="0.01" className={clsx(veldCls, 'text-right')}
                           value={incl} onChange={e => wijzig(i, { eenheidsprijs: rond(Number(e.target.value) / (1 + pct / 100)) })} />
                       </td>
                       <td className="border-t border-inkt/[.07] px-1 py-2 align-top">
@@ -354,7 +332,7 @@ export default function OfferteEditor() {
                       <td className="border-t border-inkt/[.07] py-2 pl-1 text-right align-top">
                         {bewerkbaar && (
                           <button type="button" title="Lijn verwijderen" aria-label="Lijn verwijderen"
-                            onClick={() => { zetRegels(regels.filter((_, x) => x !== i)); zetZoekRij(null) }}
+                            onClick={() => { zetRegels(regels.filter((_, x) => x !== i)) }}
                             className="flex h-9 w-9 items-center justify-center rounded-control text-inkt-faint hover:text-corten-600"><Trash2 size={15} /></button>
                         )}
                       </td>
@@ -392,10 +370,16 @@ export default function OfferteEditor() {
                 <dt>Totaal incl. btw</dt><dd>{euro(t.incl)}</dd></div>
             </dl>
           </div>
-          {bewerkbaar && <p className="mt-2 text-right text-xs text-inkt-faint">Voorlopige berekening; de definitieve totalen volgen bij het opslaan.</p>}
         </Paneel>
 
-        <Paneel titel="Foto's" actie={magBewerken && (
+        {/* Opmerking als apart blok onder de offertelijnen, op de plaats van de foto's (Tom 6 dec). */}
+        <Paneel titel="Opmerking op de offerte">
+          <TekstVak optioneel disabled={!bewerkbaar} value={opmerking}
+            onChange={e => zetOpmerking(e.target.value)} rows={4} />
+        </Paneel>
+
+        {/* Foto's voorlopig verborgen (Tom 6 dec); de functie blijft bestaan, zet TOON_FOTOS op true. */}
+        {TOON_FOTOS && <Paneel titel="Foto's" actie={magBewerken && (
           <>
             <input ref={fotoRef} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden
               onChange={e => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) uploadFoto.mutate(f) }} />
@@ -419,9 +403,10 @@ export default function OfferteEditor() {
               ))}
             </div>
           )}
-        </Paneel>
+        </Paneel>}
       </div>
 
+      <VerzendWizard offerteId={offerte.id} open={verzendOpen} onSluit={() => zetVerzendOpen(false)} />
       <Modaal open={weigerOpen} titel="Offerte geweigerd" onSluit={() => zetWeigerOpen(false)}>
         <form className="space-y-4" onSubmit={e => { e.preventDefault(); weigeren.mutate() }}>
           <TekstVak label="Reden van de klant" value={reden} onChange={e => zetReden(e.target.value)} required />
@@ -431,6 +416,22 @@ export default function OfferteEditor() {
           </div>
         </form>
       </Modaal>
+      {/* Annuleren en Opslaan in een vaste balk onderaan, ook bij scrollen (Tom 6 dec). */}
+      {bewerkModus && (
+        <>
+          <div className="h-24" aria-hidden="true" />
+          <div className="fixed inset-x-0 bottom-0 z-40 border-t border-inkt/10 bg-vlak-surface/95 shadow-[0_-6px_20px_rgba(31,29,25,0.08)] backdrop-blur lg:left-[236px]">
+            <div className="mx-auto flex w-full max-w-[1800px] items-center justify-between gap-4 px-6 py-3 xl:px-10">
+              <span className="text-sm text-inkt-muted">Je bewerkt de offerte {offerte.nummer}</span>
+              <div className="flex gap-2">
+                <Knop variant="ghost" onClick={annuleerBewerken}>Annuleren</Knop>
+                <Knop variant="primair" onClick={() => bewaar.mutate()} disabled={bewaar.isPending}>
+                  {bewaar.isPending ? 'Bezig…' : 'Opslaan'}</Knop>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
     </>
   )
 }

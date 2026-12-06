@@ -481,7 +481,7 @@ Poortland organisatie en NOOIT een hergebruik van deze omgeving.
 
 - ConnectionStrings:Poortland naar de pooler van het productieproject.
 - Supabase:Url en Supabase:ServiceKey van het productieproject.
-- Email:Modus van console naar brevo plus BrevoApiKey en het echte afzenderadres.
+- Email:Modus van console naar brevo plus BrevoApiKey. Afzender en antwoordadres staan in Email:Afzender, standaard info@poortland.be (TS-05 L10); het domein poortland.be moet in Brevo geverifieerd zijn.
 - Frontend:Origin (CORS) van localhost naar het productiedomein.
 - Turnstile:Secret invullen zodat het publieke leadformulier beschermd is (zie het blok Turnstile hieronder).
 - Sentry DSN aanzetten (TS-15, EU regio).

@@ -310,8 +310,66 @@ public class OfferteService(
         return lijst;
     }
 
+    // Verzendwizard (TS-05 L10): voorstel voor aan, onderwerp, tekst en de handtekening.
+    public async Task<VerzendVoorstel> Voorstel(Guid id)
+    {
+        var offerte = await Laad(id);
+        var klant = await Ontvanger(offerte);
+        var lead = offerte.Lead;
+        var aan = StandaardEmail(klant, lead);
+        // Aanspreking: voornaam van een particulier, anders de naam.
+        var voornaam = klant is not null
+            ? (klant.Type == KlantType.Particulier && !string.IsNullOrWhiteSpace(klant.Voornaam) ? klant.Voornaam : klant.Naam)
+            : (lead?.Voornaam ?? lead?.Naam ?? lead?.Bedrijfsnaam);
+        var aanspreking = string.IsNullOrWhiteSpace(voornaam) ? "Beste" : $"Beste {voornaam!.Trim()}";
+        var geldig = offerte.GeldigTot is { } g ? $", geldig tot {g:dd/MM/yyyy}" : "";
+        var tekst = $"{aanspreking}\n\nBedankt voor uw aanvraag bij Poortland. In bijlage vindt u onze offerte {offerte.Nummer}{geldig}.\n\n"
+            + "Heeft u nog vragen of wilt u iets aanpassen? Laat het ons gerust weten, we bekijken het graag samen met u.\n\nMet vriendelijke groeten";
+        return new VerzendVoorstel(aan, await Kandidaten(offerte), $"Poortland offerte {offerte.Nummer}", tekst,
+            EmailHandtekening.Html, $"{offerte.Nummer}.pdf");
+    }
+
+    static string? StandaardEmail(Klant? klant, Lead? lead) =>
+        (string.IsNullOrWhiteSpace(klant?.FacturatieEmail) ? klant?.Email : klant!.FacturatieEmail)
+        ?? (klant is null ? lead?.Email : null);
+
+    // Wie je in de wizard kan kiezen: eindklant, opdrachtgever en hun contactpersonen.
+    async Task<List<VerzendKandidaat>> Kandidaten(Offerte offerte)
+    {
+        var lijst = new List<VerzendKandidaat>();
+        var lead = offerte.Lead;
+        var eindklantId = offerte.Project?.KlantId ?? lead?.KlantId;
+        var opdrachtgeverId = offerte.ProjectId is not null ? offerte.Project?.OpdrachtgeverKlantId : lead?.OpdrachtgeverKlantId;
+        var ids = new[] { eindklantId, opdrachtgeverId }.Where(i => i is not null).Select(i => i!.Value).Distinct().ToList();
+        var klanten = await db.Klanten.AsNoTracking().Where(k => ids.Contains(k.Id) && k.VerwijderdOp == null).ToListAsync();
+        foreach (var k in klanten)
+        {
+            var rol = k.Id == opdrachtgeverId && k.Id != eindklantId ? "Opdrachtgever" : "Klant";
+            var naam = string.Join(" ", new[] { k.Voornaam, k.Naam }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            if (!string.IsNullOrWhiteSpace(k.Email)) lijst.Add(new(naam, k.Email!, rol));
+            if (!string.IsNullOrWhiteSpace(k.FacturatieEmail)) lijst.Add(new(naam, k.FacturatieEmail!, $"{rol} · facturatie"));
+        }
+        if (eindklantId is null && lead is not null && !string.IsNullOrWhiteSpace(lead.Email))
+            lijst.Add(new(string.Join(" ", new[] { lead.Voornaam, lead.Naam }.Where(x => !string.IsNullOrWhiteSpace(x))), lead.Email!, "Klant"));
+        var leadId = offerte.LeadId;
+        var personen = await db.Contactpersonen.AsNoTracking()
+            .Where(c => c.VerwijderdOp == null && c.Email != null && c.Email != ""
+                && ((c.KlantId != null && ids.Contains(c.KlantId.Value)) || (leadId != null && c.LeadId == leadId)))
+            .ToListAsync();
+        foreach (var c in personen)
+        {
+            var bij = c.KlantId == opdrachtgeverId && opdrachtgeverId != eindklantId ? "opdrachtgever" : "klant";
+            var naam = string.Join(" ", new[] { c.Voornaam, c.Naam }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            lijst.Add(new(naam, c.Email!, string.IsNullOrWhiteSpace(c.Functie) ? $"Contactpersoon {bij}" : $"{c.Functie} · {bij}"));
+        }
+        return lijst.GroupBy(k => k.Email.Trim().ToLowerInvariant()).Select(g => g.First()).ToList();
+    }
+
+    static readonly System.Text.RegularExpressions.Regex EmailVorm = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$");
+
     // TS-05 sectie 5: verzenden per email en de communicatie bij het dossier bewaren.
-    public async Task<Offerte> Verzenden(Guid id)
+    // Met de wizard (L10) kiest de gebruiker aan, cc, onderwerp en tekst; zonder invoer het voorstel.
+    public async Task<Offerte> Verzenden(Guid id, VerzendInvoer? invoer = null)
     {
         var offerte = await Laad(id);
         if (!offerte.Regels.Any(r => r.VerwijderdOp is null))
@@ -319,9 +377,16 @@ public class OfferteService(
         // Ontvanger: de klant van het dossier, of de lead zolang er nog geen dossier is.
         // Met een opdrachtgever op het dossier kiest het project wie de offerte krijgt (0064).
         var klant = await Ontvanger(offerte);
-        var lead = offerte.Lead;
-        var ontvangerNaam = klant?.Naam ?? lead?.Naam ?? lead?.Bedrijfsnaam ?? "";
-        var ontvangerEmail = (string.IsNullOrWhiteSpace(klant?.FacturatieEmail) ? klant?.Email : klant!.FacturatieEmail) ?? lead?.Email;
+        var voorstel = await Voorstel(id);
+        var aan = (invoer?.Aan ?? (voorstel.Aan is null ? [] : [voorstel.Aan]))
+            .Select(e => e.Trim()).Where(e => e != "").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var cc = (invoer?.Cc ?? []).Select(e => e.Trim()).Where(e => e != "")
+            .Where(e => !aan.Contains(e, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (invoer is not null && aan.Count == 0) throw new DomeinFout("Vul minstens één ontvanger in.");
+        var fout = aan.Concat(cc).FirstOrDefault(e => !EmailVorm.IsMatch(e));
+        if (fout is not null) throw new DomeinFout($"{fout} is geen geldig e-mailadres.");
+        var onderwerpInvoer = string.IsNullOrWhiteSpace(invoer?.Onderwerp) ? voorstel.Onderwerp : invoer!.Onderwerp!.Trim();
+        var tekstInvoer = string.IsNullOrWhiteSpace(invoer?.Tekst) ? voorstel.Tekst : invoer!.Tekst!.Trim();
         offerte.Status = OfferteStatus.Verzonden;
         offerte.VerzondenOp = DateTimeOffset.UtcNow;
 
@@ -332,14 +397,17 @@ public class OfferteService(
         string? documentPad = $"offertes/{offerte.Nummer}-v{offerte.VersieOfferte}.pdf";
         try { await opslag.Upload("documenten", documentPad, pdfBytes, "application/pdf"); }
         catch { documentPad = null; } // dev zonder opslagsleutel: verzenden blijft werken
-        var onderwerp = $"Offerte {offerte.Nummer} van Poortland";
-        var tekst = $"Beste {ontvangerNaam}\n\nIn bijlage vindt u offerte {offerte.Nummer} (geldig tot {offerte.GeldigTot:dd/MM/yyyy}).\n\nMet vriendelijke groeten\nPoortland";
+        var onderwerp = onderwerpInvoer;
+        var tekst = $"{tekstInvoer}\n\n{EmailHandtekening.Tekst}";
         var status = CommunicatieStatus.Gelogd;
-        if (!string.IsNullOrWhiteSpace(ontvangerEmail))
+        if (aan.Count > 0)
         {
-            await email.Verzend(ontvangerEmail!, onderwerp, tekst, (pdfBytes, $"{offerte.Nummer}.pdf"));
+            await email.Verzend(aan[0], onderwerp, tekst, (pdfBytes, $"{offerte.Nummer}.pdf"),
+                aan.Skip(1).ToList(), cc, EmailHandtekening.Bericht(tekstInvoer));
             status = CommunicatieStatus.Verzonden;
         }
+        // Wie de mail kreeg, bewaard bij de communicatie (niet in de klantgegevens).
+        tekst = $"Aan: {string.Join(", ", aan)}{(cc.Count > 0 ? $"\nCc: {string.Join(", ", cc)}" : "")}\n\n{tekst}";
         db.Communicaties.Add(new Communicatie
         {
             KlantId = offerte.Project?.KlantId ?? klant?.Id, LeadId = offerte.LeadId, ProjectId = offerte.ProjectId, OfferteId = offerte.Id,
@@ -414,12 +482,17 @@ public class OfferteService(
     public async Task<Klant?> Ontvanger(Offerte offerte)
     {
         var project = offerte.Project;
-        if (project is null) return null;
+        // Offerte op de lead (0067): naar de opdrachtgever als de lead dat zo kiest.
+        if (project is null)
+        {
+            if (offerte.Lead is { OfferteAan: "opdrachtgever", OpdrachtgeverKlantId: { } log })
+                return await db.Klanten.AsNoTracking().FirstOrDefaultAsync(k => k.Id == log && k.VerwijderdOp == null);
+            return null;
+        }
         if (project.FactuurAan == "opdrachtgever")
         {
-            var ogId = await db.Dossiers.Where(d => d.Id == project.DossierId)
-                .Select(d => d.OpdrachtgeverKlantId).FirstOrDefaultAsync();
-            if (ogId is { } og)
+            // Opdrachtgever van het project (0069).
+            if (project.OpdrachtgeverKlantId is { } og)
             {
                 var opdrachtgever = await db.Klanten.AsNoTracking().FirstOrDefaultAsync(k => k.Id == og && k.VerwijderdOp == null);
                 if (opdrachtgever is not null) return opdrachtgever;
@@ -445,3 +518,8 @@ public class OfferteService(
         return (string)(await cmd.ExecuteScalarAsync())!;
     }
 }
+
+public record VerzendKandidaat(string Naam, string Email, string Rol);
+public record VerzendVoorstel(string? Aan, List<VerzendKandidaat> Kandidaten, string Onderwerp, string Tekst,
+    string HandtekeningHtml, string Bijlage);
+public record VerzendInvoer(List<string>? Aan, List<string>? Cc, string? Onderwerp, string? Tekst);

@@ -22,6 +22,9 @@ public class FoutFilter : IExceptionFilter
                     "42501" => (403, "De databank weigerde deze actie: onvoldoende rechten."),
                     "P0001" => (409, pi.MessageText),
                     "23505" => (409, "Dit bestaat al of botst met een unieke regel."),
+                    // Een geschonden controleregel is een invoerfout, geen serverfout (Tom 6 dec).
+                    "23514" when pi.ConstraintName == "klant_bedrijf_btw" => (400, "Een firma heeft een btw-nummer nodig."),
+                    "23514" => (400, "De invoer voldoet niet aan de validatieregels."),
                     _ => (500, "Er ging iets mis bij het bewaren.")
                 },
             _ => (500, "Er ging onverwacht iets mis.")

@@ -70,8 +70,10 @@ public class OffertePdfService
             : (!string.IsNullOrWhiteSpace(pBedrijf) ? pBedrijf : klantPersoon);
         var klantTav = !string.IsNullOrWhiteSpace(pBedrijf) && klantPersoon.Length > 0
             ? $"T.a.v. {klantPersoon}" : "";
-        var leadWerf = lead is null ? null : string.Join(", ", new[] { lead.Straat,
-            string.Join(" ", new[] { lead.Postcode, lead.Gemeente }.Where(x => !string.IsNullOrWhiteSpace(x))) }
+        // Het werfadres komt van de lead, ook als de opdrachtgever de offerte krijgt (0067).
+        var werfLead = offerte.Project is null ? offerte.Lead : null;
+        var leadWerf = werfLead is null ? null : string.Join(", ", new[] { werfLead.Straat,
+            string.Join(" ", new[] { werfLead.Postcode, werfLead.Gemeente }.Where(x => !string.IsNullOrWhiteSpace(x))) }
             .Where(x => !string.IsNullOrWhiteSpace(x)));
         var regels = offerte.Regels.Where(r => r.VerwijderdOp == null).OrderBy(r => r.Volgnummer).ToList();
         var producten = regels.Where(r => r.Soort == "product" || r.Soort == "vrij").ToList();
@@ -111,8 +113,6 @@ public class OffertePdfService
                         merk.RelativeItem().AlignMiddle().Column(tekst =>
                         {
                             tekst.Item().Text("POORTLAND").FontSize(12).SemiBold().LetterSpacing(0.28f).FontColor(Inkt);
-                            tekst.Item().PaddingTop(2).Text("POORTEN EN OVERKAPPINGEN").FontSize(5.5f).LetterSpacing(0.22f).FontColor(Gedempt);
-                            tekst.Item().PaddingTop(1).Text("OP MAAT").FontSize(5.5f).LetterSpacing(0.22f).FontColor(Gedempt);
                         });
                     });
                     rij.ConstantItem(170).AlignRight().Column(gegevens =>
@@ -124,7 +124,7 @@ public class OffertePdfService
                         gegevens.Item().AlignRight().Text($"Btw {bedrijf.Btw}").FontSize(7.5f).FontColor(Gedempt);
                     });
                 });
-                kop.Item().PaddingTop(14).LineHorizontal(1).LineColor(Hairline);
+                kop.Item().PaddingTop(14).LineHorizontal(0.5f).LineColor(Hairline);
             });
 
             pagina.Content().PaddingTop(12).Column(inhoud =>
@@ -133,34 +133,32 @@ public class OffertePdfService
 
                 inhoud.Item().Column(titel =>
                 {
-                    titel.Item().Text(isRaming ? "VRIJBLIJVENDE RAMING · NOG GEEN OPMETING" : "VRIJBLIJVENDE PRIJSOPGAVE")
-                        .FontSize(7.5f).Bold().LetterSpacing(0.22f).FontColor(BronsDiep);
-                    titel.Item().Text(isRaming ? "Prijsraming" : "Offerte").FontFamily(Serif).FontSize(26).Medium().FontColor(Inkt);
+                    titel.Item().Text(isRaming ? "Prijsraming" : "Offerte").FontFamily(Serif).FontSize(26).Medium().FontColor(BronsDiep);
                 });
 
-                inhoud.Item().Background(Vlak).Border(1).BorderColor(LijnZacht).Padding(10).Row(meta =>
+                inhoud.Item().Background(Vlak).Border(0.5f).BorderColor(LijnZacht).Padding(10).Row(meta =>
                 {
                     void MetaCel(QuestPDF.Infrastructure.IContainer cel, string label, string waarde)
                     {
                         cel.Column(k =>
                         {
-                            k.Item().Text(label).FontSize(6.5f).Bold().LetterSpacing(0.16f).FontColor(Gedempt);
+                            k.Item().Text(label).FontSize(6.5f).Bold().FontColor(Gedempt);
                             k.Item().PaddingTop(2).Text(waarde).FontSize(8.5f).SemiBold().FontColor(Inkt);
                         });
                     }
-                    MetaCel(meta.RelativeItem(), "NUMMER", offerte.Nummer);
-                    MetaCel(meta.RelativeItem(), "DATUM", $"{offerte.OfferteDatum:dd/MM/yyyy}");
-                    MetaCel(meta.RelativeItem(), "VERSIE", $"v{offerte.VersieOfferte}");
-                    MetaCel(meta.RelativeItem(), "GELDIG TOT", $"{offerte.GeldigTot:dd/MM/yyyy}");
+                    MetaCel(meta.RelativeItem(), "Nummer", offerte.Nummer);
+                    MetaCel(meta.RelativeItem(), "Datum", $"{offerte.OfferteDatum:dd/MM/yyyy}");
+                    MetaCel(meta.RelativeItem(), "Versie", $"v{offerte.VersieOfferte}");
+                    MetaCel(meta.RelativeItem(), "Geldig tot", $"{offerte.GeldigTot:dd/MM/yyyy}");
                 });
 
                 inhoud.Item().Row(partijen =>
                 {
                     void Partij(QuestPDF.Infrastructure.IContainer vak, string label, IEnumerable<string> regels)
                     {
-                        vak.Background(Vlak).Border(1).BorderColor(LijnZacht).Padding(11).Column(k =>
+                        vak.Background(Vlak).Border(0.5f).BorderColor(LijnZacht).Padding(11).Column(k =>
                         {
-                            k.Item().Text(label).FontSize(7.5f).Bold().LetterSpacing(0.22f).FontColor(BronsDiep);
+                            k.Item().Text(label).FontSize(7.5f).Bold().FontColor(BronsDiep);
                             k.Item().PaddingTop(5).Column(binnen =>
                             {
                                 foreach (var regel in regels.Where(r => !string.IsNullOrWhiteSpace(r)))
@@ -168,7 +166,7 @@ public class OffertePdfService
                             });
                         });
                     }
-                    Partij(partijen.RelativeItem(), "KLANT", new[]
+                    Partij(partijen.RelativeItem(), "Klant", new[]
                     {
                         klantNaam,
                         klantTav,
@@ -178,10 +176,10 @@ public class OffertePdfService
                         string.IsNullOrWhiteSpace(pBtw) ? "" : $"Btw {pBtw}"
                     });
                     partijen.ConstantItem(14);
-                    Partij(partijen.RelativeItem(), "WERF", new[]
+                    Partij(partijen.RelativeItem(), "Werf", new[]
                     {
                         offerte.Project?.Werfadres ?? (string.IsNullOrWhiteSpace(leadWerf) ? "—" : leadWerf),
-                        offerte.Project?.Omschrijving ?? lead?.EersteVraag ?? "",
+                        // De opmerking van de klant hoort niet op de offerte (Tom 6 dec).
                         // De klant miste een aanduiding van het model (feedback 2026-09-13).
                         string.IsNullOrWhiteSpace(offerte.Model) ? "" : $"Model: {offerte.Model}"
                     });
@@ -203,20 +201,20 @@ public class OffertePdfService
                     {
                         void Kop(string tekst, bool rechts = false, float links = 0)
                         {
-                            var cel = hoofd.Cell().BorderBottom(1.2f).BorderColor(Inkt).PaddingBottom(4).PaddingLeft(links);
+                            var cel = hoofd.Cell().BorderBottom(0.6f).BorderColor(Inkt).PaddingBottom(4).PaddingLeft(links);
                             (rechts ? cel.AlignRight() : cel)
-                                .Text(tekst).FontSize(6.8f).Bold().LetterSpacing(0.14f).FontColor(Gedempt);
+                                .Text(tekst).FontSize(6.8f).Bold().FontColor(Gedempt);
                         }
-                        Kop("NR"); Kop("OMSCHRIJVING"); Kop("AANTAL", true); Kop("EENHEID", links: 8);
-                        Kop("EENHEIDSPRIJS", true); Kop("BTW", true); Kop("TOTAAL", true);
+                        Kop("Nr"); Kop("Omschrijving"); Kop("Aantal", true); Kop("Eenheid", links: 8);
+                        Kop("Eenheidsprijs", true); Kop("Btw", true); Kop("Totaal", true);
                     });
 
                     var nummer = 1;
                     void Regel(Offerteregel r, string label)
                     {
-                        tabel.Cell().BorderBottom(1).BorderColor(LijnZacht).PaddingVertical(6)
+                        tabel.Cell().BorderBottom(0.4f).BorderColor(LijnZacht).PaddingVertical(6)
                             .Text(label).FontSize(8.5f);
-                        tabel.Cell().BorderBottom(1).BorderColor(LijnZacht).PaddingVertical(6).PaddingRight(8)
+                        tabel.Cell().BorderBottom(0.4f).BorderColor(LijnZacht).PaddingVertical(6).PaddingRight(8)
                             .Column(cel =>
                             {
                                 cel.Item().Text(r.Omschrijving).FontSize(8.5f);
@@ -231,23 +229,23 @@ public class OffertePdfService
                                             : $"Korting − € {r.KortingBedrag:N2}")
                                         .FontSize(7.5f).FontColor(BronsDiep);
                             });
-                        tabel.Cell().BorderBottom(1).BorderColor(LijnZacht).PaddingVertical(6).AlignRight()
+                        tabel.Cell().BorderBottom(0.4f).BorderColor(LijnZacht).PaddingVertical(6).AlignRight()
                             .Text($"{r.Aantal:0.##}").FontSize(8.5f);
-                        tabel.Cell().BorderBottom(1).BorderColor(LijnZacht).PaddingVertical(6).PaddingLeft(8)
+                        tabel.Cell().BorderBottom(0.4f).BorderColor(LijnZacht).PaddingVertical(6).PaddingLeft(8)
                             .Text(EenheidTekst(r.Eenheid)).FontSize(8.5f).FontColor(Gedempt);
-                        tabel.Cell().BorderBottom(1).BorderColor(LijnZacht).PaddingVertical(6).AlignRight()
+                        tabel.Cell().BorderBottom(0.4f).BorderColor(LijnZacht).PaddingVertical(6).AlignRight()
                             .Text($"€ {r.Eenheidsprijs:N2}").FontSize(8.5f);
-                        tabel.Cell().BorderBottom(1).BorderColor(LijnZacht).PaddingVertical(6).AlignRight()
+                        tabel.Cell().BorderBottom(0.4f).BorderColor(LijnZacht).PaddingVertical(6).AlignRight()
                             .Text(btwVerlegd ? "vl." : $"{Prijsmotor.Percentage(r.Btw):0}%")
                             .FontSize(8).FontColor(Gedempt);
-                        tabel.Cell().BorderBottom(1).BorderColor(LijnZacht).PaddingVertical(6).AlignRight()
+                        tabel.Cell().BorderBottom(0.4f).BorderColor(LijnZacht).PaddingVertical(6).AlignRight()
                             .Text($"€ {r.Totaal:N2}").FontSize(8.5f);
                     }
                     foreach (var r in producten) Regel(r, $"{nummer++}");
                     if (opties.Count > 0)
                     {
                         tabel.Cell().ColumnSpan(7).PaddingTop(10).PaddingBottom(2)
-                            .Text("OPTIES EN ALTERNATIEVEN").FontSize(7.5f).Bold().LetterSpacing(0.22f).FontColor(BronsDiep);
+                            .Text("Opties en alternatieven").FontSize(7.5f).Bold().FontColor(BronsDiep);
                         var letter = 'a';
                         foreach (var r in opties) Regel(r, $"{letter++}");
                     }
@@ -260,10 +258,10 @@ public class OffertePdfService
                         // Opmerking op offerteniveau (Tom 2026-12-06).
                         if (!string.IsNullOrWhiteSpace(offerte.Opmerking))
                         {
-                            vw.Item().Text("OPMERKING").FontSize(7.5f).Bold().LetterSpacing(0.22f).FontColor(BronsDiep);
+                            vw.Item().Text("Opmerking").FontSize(7.5f).Bold().FontColor(BronsDiep);
                             vw.Item().PaddingTop(5).PaddingBottom(10).Text(offerte.Opmerking).FontSize(8).FontColor(Body).LineHeight(1.5f);
                         }
-                        vw.Item().Text("VOORWAARDEN").FontSize(7.5f).Bold().LetterSpacing(0.22f).FontColor(BronsDiep);
+                        vw.Item().Text("Voorwaarden").FontSize(7.5f).Bold().FontColor(BronsDiep);
                         if (isRaming)
                             vw.Item().PaddingTop(5)
                                 .Text("Dit is een vrijblijvende raming zonder plaatsbezoek. De definitieve prijs volgt in een offerte na opmeting ter plaatse of op basis van het plan van de architect.")
@@ -275,7 +273,7 @@ public class OffertePdfService
                                 .FontSize(7).FontColor(Gedempt).LineHeight(1.4f);
                     });
                     onder.ConstantItem(14);
-                    onder.ConstantItem(180).Background(Vlak).Border(1).BorderColor(LijnZacht).Padding(11).Column(totalen =>
+                    onder.ConstantItem(180).Background(Vlak).Border(0.5f).BorderColor(LijnZacht).Padding(11).Column(totalen =>
                     {
                         void TotaalRij(string label, decimal bedrag)
                         {
@@ -294,9 +292,9 @@ public class OffertePdfService
                         else
                             foreach (var (tarief, bedragen) in perTarief.OrderBy(p => p.Key))
                                 TotaalRij($"Btw {Prijsmotor.Percentage(tarief):0}%", bedragen.btw);
-                        totalen.Item().PaddingTop(4).BorderTop(1.2f).BorderColor(Inkt).PaddingTop(5).Row(eind =>
+                        totalen.Item().PaddingTop(4).BorderTop(0.6f).BorderColor(Inkt).PaddingTop(5).Row(eind =>
                         {
-                            eind.RelativeItem().AlignMiddle().Text("TOTAAL INCL. BTW").FontSize(7.5f).Bold().LetterSpacing(0.1f).FontColor(Inkt);
+                            eind.RelativeItem().AlignMiddle().Text("Totaal incl. btw").FontSize(7.5f).Bold().FontColor(Inkt);
                             eind.ConstantItem(78).AlignRight().Text($"€ {offerte.TotaalInclBtw:N2}")
                                 .FontFamily(Serif).SemiBold().FontSize(14).FontColor(BronsDiep);
                         });
@@ -312,22 +310,22 @@ public class OffertePdfService
                 {
                     void Tekenvak(QuestPDF.Infrastructure.IContainer vak, string label)
                     {
-                        vak.Background(Vlak).Border(1).BorderColor("#24141C15").Padding(11).MinHeight(54).Column(k =>
+                        vak.Background(Vlak).Border(0.5f).BorderColor("#24141C15").Padding(11).MinHeight(54).Column(k =>
                         {
-                            k.Item().Text(label).FontSize(6.8f).Bold().LetterSpacing(0.14f).FontColor(Gedempt);
+                            k.Item().Text(label).FontSize(6.8f).Bold().FontColor(Gedempt);
                             // Vaste ruimte voor de handtekening. Extend() rekte het vak tot het einde
                             // van de pagina, waardoor het naar een tweede blad afbrak (audit 2026-12-06).
                             k.Item().Height(40);
-                            k.Item().BorderTop(1).BorderColor("#24141C15").PaddingTop(3).Row(r =>
+                            k.Item().BorderTop(0.5f).BorderColor("#24141C15").PaddingTop(3).Row(r =>
                             {
                                 r.RelativeItem().Text("Handtekening").FontSize(6.5f).FontColor(Vaag);
                                 r.RelativeItem().AlignRight().Text("Datum").FontSize(6.5f).FontColor(Vaag);
                             });
                         });
                     }
-                    Tekenvak(goedkeuring.RelativeItem(), "VOOR AKKOORD · DE KLANT");
+                    Tekenvak(goedkeuring.RelativeItem(), "Voor akkoord · de klant");
                     goedkeuring.ConstantItem(14);
-                    Tekenvak(goedkeuring.RelativeItem(), $"{bedrijf.Naam.ToUpperInvariant()} · DE ZAAKVOERDER");
+                    Tekenvak(goedkeuring.RelativeItem(), $"{bedrijf.Naam} · de zaakvoerder");
                 });
 
                 inhoud.Item().PaddingTop(6)
@@ -361,7 +359,7 @@ public class OffertePdfService
                 fp.Content().Column(k =>
                 {
                     k.Spacing(12);
-                    k.Item().Text("FOTO'S").FontSize(7.5f).Bold().LetterSpacing(0.22f).FontColor(BronsDiep);
+                    k.Item().Text("Foto's").FontSize(7.5f).Bold().FontColor(BronsDiep);
                     for (var i = 0; i < fotos.Count; i += 2)
                     {
                         var links = fotos[i];

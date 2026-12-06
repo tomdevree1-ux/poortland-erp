@@ -9,7 +9,7 @@ namespace Poortland.Api.Domein;
 // die al op de bon staat, komt er nooit een tweede keer op (migratie 0051).
 public static class SamenstellingService
 {
-    public static readonly string[] Rubrieken = ["accessoires", "afsluitingen", "automatisering", "hekwerk", "opdracht", "materialen"];
+    public static readonly string[] Rubrieken = ["accessoires", "afsluitingen", "automatisering", "hekwerk", "opdracht"];
     // Statussen per lijn (migratie 0053). Twee losse sets naargelang de rubriek.
     public static readonly string[] ArtikelStatussen = ["VER", "BES", "GEP", "PRO", "GAL", "COA", "MCP", "STO"];
     public static readonly string[] OpdrachtStatussen = ["OTP", "OGP", "OAW", "OOK", "OTF"];

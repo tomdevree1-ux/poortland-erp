@@ -198,8 +198,10 @@ public class LeadService(PoortlandDbContext db, ClaimsContext claims)
             db.Dossiers.Add(dossier);
         }
         // Optioneel een opdrachtgever die bestelt voor de eindklant (migratie 0064).
-        if (verzoek.OpdrachtgeverKlantId is { } og && og != verzoek.KlantId)
-            dossier!.OpdrachtgeverKlantId = og;
+        // Zonder keuze bij het omzetten gaat de opdrachtgever van de lead mee (0067).
+        var ogKeuze = verzoek.OpdrachtgeverKlantId ?? lead.OpdrachtgeverKlantId;
+        // De opdrachtgever hoort bij het project (0069), nooit de eindklant zelf.
+        var ogId = ogKeuze is { } og && og != verzoek.KlantId ? ogKeuze : null;
         var volgnummer = nieuwDossier ? 1
             : await db.Projecten.CountAsync(p => p.DossierId == dossier!.Id && p.VerwijderdOp == null) + 1;
 
@@ -211,6 +213,9 @@ public class LeadService(PoortlandDbContext db, ClaimsContext claims)
             Volgnummer = volgnummer,
             Werfadres = verzoek.Werfadres,
             Omschrijving = omschrijving,
+            // Wie de offerte krijgt, volgt de keuze op de lead (0067).
+            OpdrachtgeverKlantId = ogId,
+            FactuurAan = ogId is not null && lead.OfferteAan == "opdrachtgever" ? "opdrachtgever" : "eindklant",
             AangemaaktDoor = claims.MedewerkerId
         };
         db.Projecten.Add(project);

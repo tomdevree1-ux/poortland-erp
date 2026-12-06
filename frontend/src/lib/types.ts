@@ -32,6 +32,9 @@ export interface Lead {
   contactpersonen?: import('../paginas/ContactpersonenPaneel').ContactpersoonRij[]
   uploadToken?: string; uploadTokenGeldigTot?: string; uploadLinkVerstuurdOp?: string; uploadUrl?: string
   tokenActief?: boolean; fotoStatus?: 'nogGeenFotos' | 'linkVerstuurd' | 'fotosOntvangen'
+  // Opdrachtgever (migratie 0067): volledig in het detail, enkel de naam in de lijst.
+  opdrachtgeverKlantId?: string; opdrachtgeverNaam?: string
+  opdrachtgever?: Klant | null; offerteAan?: 'eindklant' | 'opdrachtgever'
 }
 export interface Klant {
   id: string; type: 'particulier' | 'bedrijf'; naam: string; voornaam?: string; bedrijfsnaam?: string; btwNummer?: string

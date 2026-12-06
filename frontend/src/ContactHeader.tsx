@@ -121,7 +121,8 @@ export default function ContactHeader({ gegevens, links, bewerkbaar, onBewaar }:
         {gegevens.uitgebreid && veld('Mobiel', 'mobiel')}
         {gegevens.uitgebreid && veld('Facturatie email', 'facturatieEmail')}
         {gegevens.bedrijf && veld('Btw nummer', 'btwNummer')}
-        {gegevens.uitgebreid && (
+        {/* Enkel bij een bedrijf: een particulier is nooit btw-plichtig (Tom 6 dec). */}
+        {gegevens.uitgebreid && gegevens.bedrijf && (
           <label className="flex items-end gap-2 pb-2 text-sm text-[#E7DFC9]">
             <input type="checkbox" disabled={!open} checked={vorm.btwPlichtig}
               onChange={e => zetVorm({ ...vorm, btwPlichtig: e.target.checked })} className="h-4 w-4 accent-[#B8935A]" />

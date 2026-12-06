@@ -6,6 +6,9 @@ namespace Poortland.Api.Data;
 public class Lead : BasisEntiteit
 {
     public Guid? KlantId { get; set; }
+    // Opdrachtgever (aannemer, architect, syndicus) en wie de offerte krijgt (migratie 0067).
+    public Guid? OpdrachtgeverKlantId { get; set; }
+    public string OfferteAan { get; set; } = "eindklant";
     public LeadKanaal Kanaal { get; set; }
     public LeadStatus Status { get; set; } = LeadStatus.Nieuw;
     // Waar: de kolom is manueel gekozen (slepen of verliezen) en wordt niet meer

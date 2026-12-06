@@ -12,7 +12,9 @@ public record LeadInvoer(LeadKanaal Kanaal, string? Naam, string? Voornaam, stri
     string? EersteVraag, Guid? EigenaarId, DateOnly? Opvolgdatum,
     string? TypeAanvraag, string? Gemeente, string? GewensteTiming,
     string? KlantType, string? Bedrijfsnaam, string? BtwNummer, string? Straat, string? Postcode,
-    List<ContactpersoonInvoer>? Contactpersonen = null);
+    List<ContactpersoonInvoer>? Contactpersonen = null, Guid? OpdrachtgeverKlantId = null);
+public record LeadOpdrachtgeverInvoer(Guid? KlantId);
+public record LeadOfferteAanInvoer(string OfferteAan);
 public record LeadWijziging(string? Naam, string? Voornaam, string? Email, string? Telefoon, string? EersteVraag,
     string? TypeAanvraag, string? KlantType, string? Bedrijfsnaam, string? BtwNummer,
     string? Straat, string? Postcode, string? Gemeente, string? GewensteTiming, DateOnly? Opvolgdatum,
@@ -46,16 +48,31 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
                 .SqlQuery<Guid>($@"select id as ""Value"" from zoek_leads({zoek}, {archief})")
                 .ToListAsync();
             var treffers = await query.Where(l => ids.Contains(l.Id)).ToListAsync();
+            var ogT = await OpdrachtgeverNamen(treffers);
             return Ok(ids.Select(i => treffers.FirstOrDefault(l => l.Id == i)).Where(l => l is not null)
-                .Select(l => Lijstrij(l!)).ToList());
+                .Select(l => Lijstrij(l!, ogT)).ToList());
         }
         var leads = await query.OrderByDescending(l => l.AangemaaktOp).Take(200).ToListAsync();
-        return Ok(leads.Select(Lijstrij));
+        var og = await OpdrachtgeverNamen(leads);
+        return Ok(leads.Select(l => Lijstrij(l, og)));
+    }
+
+    // Naam van de opdrachtgever per klant-id, voor het label op het leadbord (0067).
+    async Task<Dictionary<Guid, string>> OpdrachtgeverNamen(List<Lead> leads)
+    {
+        var ids = leads.Where(l => l.OpdrachtgeverKlantId != null).Select(l => l.OpdrachtgeverKlantId!.Value).Distinct().ToList();
+        if (ids.Count == 0) return [];
+        var klanten = await db.Klanten.AsNoTracking().Where(k => ids.Contains(k.Id))
+            .Select(k => new { k.Id, k.Bedrijfsnaam, k.Voornaam, k.Naam }).ToListAsync();
+        return klanten.ToDictionary(k => k.Id,
+            k => !string.IsNullOrWhiteSpace(k.Bedrijfsnaam) ? k.Bedrijfsnaam! : $"{k.Voornaam} {k.Naam}".Trim());
     }
 
     // Smalle lijstprojectie zonder de wizardblob en detailvelden (audit performantie 3).
-    static object Lijstrij(Lead l) => new
+    static object Lijstrij(Lead l, Dictionary<Guid, string> og) => new
     {
+        l.OpdrachtgeverKlantId,
+        OpdrachtgeverNaam = l.OpdrachtgeverKlantId is { } o && og.TryGetValue(o, out var n) ? n : null,
         l.Id, l.Kanaal, l.Status, l.StatusManueel, l.EigenaarId, l.Naam, l.Voornaam, l.Email, l.Telefoon,
         l.EersteVraag, l.Prijsindicatie, l.Opvolgdatum, l.TypeAanvraag, l.KlantType,
         l.Bedrijfsnaam, l.BtwNummer, l.Gemeente, l.GearchiveerdOp, l.OmgezetProjectId, l.AangemaaktOp
@@ -85,6 +102,11 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
             .OrderByDescending(o => o.AangemaaktOp)
             .Select(o => new { o.Id, o.Nummer, o.Soort, o.Status, o.VersieOfferte, o.TotaalInclBtw, o.ProjectId, o.AangemaaktOp })
             .ToListAsync();
+        var opdrachtgever = lead.OpdrachtgeverKlantId is { } og
+            ? await db.Klanten.AsNoTracking()
+                .Include(k => k.Contactpersonen.Where(c => c.VerwijderdOp == null))
+                .FirstOrDefaultAsync(k => k.Id == og && k.VerwijderdOp == null)
+            : null;
         var tokenActief = lead.UploadToken != null && lead.UploadTokenGeldigTot > DateTimeOffset.UtcNow;
         var fotoStatus = fotos.Length > 0 ? "fotosOntvangen" : tokenActief ? "linkVerstuurd" : "nogGeenFotos";
         return Ok(new
@@ -95,6 +117,7 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
             lead.KlantType, lead.Bedrijfsnaam, lead.BtwNummer, lead.Straat, lead.Postcode, lead.Gemeente,
             lead.GewensteTiming, lead.PrivacyAkkoord, lead.PrivacyAkkoordOp, lead.WizardGegevens,
             lead.GearchiveerdOp, lead.AangemaaktOp, fotos, contactpersonen, offertes,
+            opdrachtgever, lead.OfferteAan,
             lead.UploadToken, lead.UploadTokenGeldigTot, lead.UploadLinkVerstuurdOp, tokenActief, fotoStatus,
             uploadUrl = lead.UploadToken == null ? null :
                 $"{(config["Site:Origin"] ?? config["Frontend:Origin"] ?? "").TrimEnd('/')}/upload/{lead.UploadToken}"
@@ -203,6 +226,7 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
             Bedrijfsnaam = invoer.KlantType == "bedrijf" ? invoer.Bedrijfsnaam : null,
             BtwNummer = invoer.KlantType == "bedrijf" ? invoer.BtwNummer : null,
             Straat = invoer.Straat, Postcode = invoer.Postcode,
+            OpdrachtgeverKlantId = invoer.OpdrachtgeverKlantId,
             EigenaarId = invoer.EigenaarId ?? claims.MedewerkerId!.Value,
             AangemaaktDoor = claims.MedewerkerId
         };
@@ -452,6 +476,38 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
     }
 
     // Slepen op het leadbord (TS-04 sectie 3).
+    // Opdrachtgever kiezen of loskoppelen (0067). Loskoppelen zet de offerte terug naar de eindklant.
+    [HttpPut("{id:guid}/opdrachtgever")]
+    [VereistRol("verkoop")]
+    public async Task<IActionResult> ZetOpdrachtgever(Guid id, LeadOpdrachtgeverInvoer invoer)
+    {
+        var lead = await db.Leads.FirstOrDefaultAsync(l => l.Id == id && l.VerwijderdOp == null);
+        if (lead is null) return NotFound();
+        if (invoer.KlantId is { } kid)
+        {
+            if (kid == lead.KlantId) return BadRequest(new { fout = "De eindklant kan niet zijn eigen opdrachtgever zijn." });
+            if (!await db.Klanten.AnyAsync(k => k.Id == kid && k.VerwijderdOp == null)) return NotFound();
+        }
+        lead.OpdrachtgeverKlantId = invoer.KlantId;
+        if (invoer.KlantId is null) lead.OfferteAan = "eindklant";
+        await db.SaveChangesAsync();
+        return Ok(new { lead.Id, lead.OpdrachtgeverKlantId, lead.OfferteAan });
+    }
+
+    [HttpPut("{id:guid}/offerte-aan")]
+    [VereistRol("verkoop")]
+    public async Task<IActionResult> ZetOfferteAan(Guid id, LeadOfferteAanInvoer invoer)
+    {
+        if (invoer.OfferteAan is not ("eindklant" or "opdrachtgever")) return BadRequest(new { fout = "Kies eindklant of opdrachtgever." });
+        var lead = await db.Leads.FirstOrDefaultAsync(l => l.Id == id && l.VerwijderdOp == null);
+        if (lead is null) return NotFound();
+        if (invoer.OfferteAan == "opdrachtgever" && lead.OpdrachtgeverKlantId is null)
+            return BadRequest(new { fout = "Deze lead heeft nog geen opdrachtgever." });
+        lead.OfferteAan = invoer.OfferteAan;
+        await db.SaveChangesAsync();
+        return Ok(new { lead.Id, lead.OfferteAan });
+    }
+
     [HttpPost("{id:guid}/kolom")]
     [VereistRol("verkoop")]
     public async Task<IActionResult> ZetKolom(Guid id, KolomInvoer invoer) =>

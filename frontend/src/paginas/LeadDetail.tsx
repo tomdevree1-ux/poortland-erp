@@ -61,10 +61,10 @@ function RichtprijsBalk({ waarde, datum: bewaardeDag, bewerkbaar, onBewaar }:
         {/* Datum, bedrag en knop op gelijke hoogte en onderaan uitgelijnd (Tom 6 dec). */}
         {bewerkbaar ? (
           <div className="flex items-center gap-3">
-            {/* Label naast het datumveld, niet erboven (Tom 6 dec). */}
-            <label className="flex items-center gap-2.5 text-[11px] font-bold uppercase tracking-[0.1em] text-bronze-600">
-              Doorgegeven op
-              <input type="date" value={dag} onChange={e => zetDag(e.target.value || vandaag())}
+            {/* Geen zichtbaar label meer bij de datum (Tom 6 dec); enkel voor schermlezers. */}
+            <label className="flex items-center">
+              <span className="sr-only">Doorgegeven op</span>
+              <input type="date" value={dag} title="Doorgegeven op" onChange={e => zetDag(e.target.value || vandaag())}
                 className="h-12 rounded-control border border-bronze-300 bg-white px-3 text-sm font-semibold normal-case tracking-normal text-inkt outline-none focus:border-bronze-500" />
             </label>
             <div className="flex h-12 items-center gap-2 rounded-control border border-bronze-300 bg-white px-3.5">
@@ -338,8 +338,13 @@ export default function LeadDetail() {
           {/* De opmerking is de tekst van de klant zelf: niet te bewerken, en zonder de
               adresregel die de website ervoor zette (het adres staat in de kop). Tom 6 dec. */}
           <Paneel titel="Opmerking van de klant">
-            <p className="whitespace-pre-line text-sm leading-relaxed text-inkt-body">
-              {leeg((lead.eersteVraag ?? '').split('\n').filter(r => !/^\s*Adres:/i.test(r)).join('\n').trim() || null)}</p>
+            {(() => {
+              const opmerking = (lead.eersteVraag ?? '').split('\n').filter(r => !/^\s*Adres:/i.test(r)).join('\n').trim()
+              // Zonder opmerking een duidelijke zin in plaats van een streepje (Tom 6 dec).
+              return opmerking
+                ? <p className="whitespace-pre-line text-sm leading-relaxed text-inkt-body">{opmerking}</p>
+                : <p className="text-sm italic text-inkt-muted">Klant heeft geen opmerkingen gegeven.</p>
+            })()}
           </Paneel>
           {/* Prijsraming: bedrag en dag waarop ze doorgegeven werd */}
           <RichtprijsBalk waarde={lead.prijsindicatie ?? null} datum={lead.prijsindicatieDoorgegevenOp ?? null} bewerkbaar={bewerkbaar}

@@ -108,7 +108,7 @@ export default function ArtikelKiezer({ waarde, onKies, label = 'Artikel' }: {
 
   return (
     <div ref={wortel} className="relative">
-      <VeldLabel optioneel>{label}</VeldLabel>
+      {label && <VeldLabel optioneel>{label}</VeldLabel>}
       <div ref={veld} className="relative">
         <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-inkt-faint" />
         <input

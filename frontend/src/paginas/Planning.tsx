@@ -34,7 +34,7 @@ const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 const plusDagen = (d: Date, n: number) => { const k = new Date(d); k.setDate(k.getDate() + n); return k }
 
 // Projecten = kanban per status; Ploegen = rijen per ploeg op dag, week of maand (Tom 6 dec).
-type Weergave = 'projecten' | 'ploegen' | 'week' | 'maand' | 'dag'
+type Weergave = 'projecten' | 'ploegen'
 type Periode = 'dag' | 'week' | 'maand'
 
 export default function Planning() {
@@ -47,24 +47,12 @@ export default function Planning() {
   const [maand, zetMaand] = useState(() => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d })
   const dagen = [...Array(7)].map((_, i) => plusDagen(start, i))
 
-  // De periode volgt de weergave; alles leest dezelfde planningsdata. Het
-  // maandraster dekt ook de randdagen van de buurmaanden (zoals in een agenda-app).
-  const vandaag = new Date(); vandaag.setHours(0, 0, 0, 0)
-  const maandEerste = new Date(maand.getFullYear(), maand.getMonth(), 1)
   const maandEinde = new Date(maand.getFullYear(), maand.getMonth() + 1, 0)
-  const rasterStart = maandagVan(maandEerste)
-  const wekenNodig = Math.ceil((((maandEerste.getDay() + 6) % 7) + maandEinde.getDate()) / 7)
   // Kolommen van de ploegweergave volgen de gekozen periode.
   const ploegDagen = periode === 'dag' ? [dagSel]
     : periode === 'maand' ? [...Array(maandEinde.getDate())].map((_, i) => new Date(maand.getFullYear(), maand.getMonth(), i + 1))
       : dagen
-  const [van, tot] = weergave === 'ploegen'
-    ? [iso(ploegDagen[0]), iso(ploegDagen[ploegDagen.length - 1])]
-    : weergave === 'maand'
-    ? [iso(rasterStart), iso(plusDagen(rasterStart, wekenNodig * 7 - 1))]
-    : weergave === 'dag'
-      ? [iso(vandaag), iso(plusDagen(vandaag, 1))]
-      : [iso(dagen[0]), iso(dagen[6])]
+  const [van, tot] = [iso(ploegDagen[0]), iso(ploegDagen[ploegDagen.length - 1])]
 
   const { data: items } = useQuery({
     queryKey: ['planning', van, tot], enabled: weergave !== 'projecten',
@@ -175,16 +163,12 @@ export default function Planning() {
 
   return (
     <>
-      <PaginaKop eyebrow="Planning · centraal" titel="Planning"
-        actie={<div className="flex gap-2">
-          <Knop variant="ghost" onClick={openPloegNieuw}>Ploegen</Knop>
-          <Knop variant="primair" onClick={() => openNieuw()}>Inplannen ↗</Knop>
-        </div>} />
+      <PaginaKop titel="Planning" />
       {fout && <div className="mb-4"><Melding soort="fout">{fout}</Melding></div>}
 
       <div className="mb-4 flex items-center justify-between gap-4">
         <div className="flex gap-1 rounded-control border border-inkt/10 p-1">
-          {([['projecten', 'Projecten'], ['ploegen', 'Ploegen'], ['week', 'Week'], ['maand', 'Maand'], ['dag', 'Vandaag']] as [Weergave, string][]).map(([w, t]) => (
+          {([['projecten', 'Projecten'], ['ploegen', 'Ploegen']] as [Weergave, string][]).map(([w, t]) => (
             <button key={w} type="button" onClick={() => zetWeergave(w)}
               className={clsx('focusring rounded-[6px] px-3 py-1.5 text-sm font-semibold transition',
                 weergave === w ? 'bg-bronze-500 text-forest-950' : 'text-inkt-muted hover:text-inkt')}>
@@ -192,8 +176,10 @@ export default function Planning() {
             </button>
           ))}
         </div>
-        {weergave === 'projecten' ? <span /> : weergave === 'ploegen' ? (
+        {weergave === 'ploegen' && (
           <div className="flex items-center gap-3">
+            {/* Ploegen beheren hoort bij de ploegweergave; inplannen gaat via de + in een cel (Tom 6 dec). */}
+            <Knop variant="ghost" onClick={openPloegNieuw}>Ploegen beheren</Knop>
             <div className="flex gap-1 rounded-control border border-inkt/10 p-1">
               {([['dag', 'Dag'], ['week', 'Week'], ['maand', 'Maand']] as [Periode, string][]).map(([w, t]) => (
                 <button key={w} type="button" onClick={() => zetPeriode(w)}
@@ -210,42 +196,8 @@ export default function Planning() {
             <Knop variant="ghost" onClick={() => periode === 'dag' ? zetDagSel(d => plusDagen(d, 1))
               : periode === 'week' ? zetStart(s => plusDagen(s, 7)) : zetMaand(m => new Date(m.getFullYear(), m.getMonth() + 1, 1))}>→</Knop>
           </div>
-        ) : weergave === 'maand' ? (
-          <div className="flex items-center gap-2">
-            <Knop variant="ghost" onClick={() => zetMaand(m => new Date(m.getFullYear(), m.getMonth() - 1, 1))}>←</Knop>
-            <div className="w-44 text-center text-sm font-semibold capitalize text-inkt">{maandTekst}</div>
-            <Knop variant="ghost" onClick={() => zetMaand(m => new Date(m.getFullYear(), m.getMonth() + 1, 1))}>→</Knop>
-          </div>
-        ) : weergave !== 'dag' ? (
-          <div className="flex items-center gap-2">
-            <Knop variant="ghost" onClick={() => zetStart(s => plusDagen(s, -7))}>← Vorige</Knop>
-            <div className="text-sm font-semibold text-inkt">{weekTekst}</div>
-            <Knop variant="ghost" onClick={() => zetStart(s => plusDagen(s, 7))}>Volgende →</Knop>
-          </div>
-        ) : <div className="text-sm font-semibold text-inkt">Vandaag en morgen</div>}
+        )}
       </div>
-
-      {weergave === 'week' && (
-        <div className="grid grid-cols-7 gap-2">
-          {dagen.map(dag => {
-            const sleutel = iso(dag)
-            const isVandaag = sleutel === iso(new Date())
-            const dagItems = (items ?? []).filter(i => i.geplandeDatum === sleutel)
-            return (
-              <div key={sleutel} className={clsx('min-h-[180px] rounded-control border p-2',
-                isVandaag ? 'border-bronze-500/60 bg-bronze-500/[.06]' : 'border-inkt/10 bg-vlak-surface/60')}>
-                <button type="button" onClick={() => openNieuw(sleutel)}
-                  className="focusring mb-2 w-full rounded-control px-1 py-0.5 text-left text-xs font-bold uppercase tracking-[0.1em] text-inkt-muted hover:text-inkt">
-                  {new Intl.DateTimeFormat('nl-BE', { weekday: 'short', day: '2-digit', month: 'short' }).format(dag)}
-                </button>
-                <div className="space-y-1.5">
-                  {dagItems.map(item => <ItemKaart key={item.id} item={item} />)}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      )}
 
       {weergave === 'projecten' && <ProjectKanban />}
 
@@ -312,89 +264,6 @@ export default function Planning() {
               ))}
             </tbody>
           </table>
-        </div>
-      )}
-
-      {weergave === 'maand' && (() => {
-        // Naar het patroon van een agenda-app: elke dag toont de afspraken als
-        // compacte balkjes in statuskleur, met een "+N meer" bij overloop.
-        const cellen = [...Array(wekenNodig * 7)].map((_, i) => plusDagen(rasterStart, i))
-        const maxPerDag = 3
-        const statusBalk: Record<string, string> = {
-          gepland: 'border-inkt/10 bg-inkt/[.05] text-inkt-body',
-          bevestigd: 'border-bronze-500/30 bg-bronze-500/15 text-bronze-600',
-          uitgevoerd: 'border-olive-500/30 bg-olive-500/15 text-olive-600'
-        }
-        return (
-          <div className="overflow-hidden rounded-card border border-inkt/10 bg-vlak-surface/40">
-            <div className="grid grid-cols-7 border-b border-inkt/10 bg-vlak-surface/80">
-              {['maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag', 'zondag'].map(d => (
-                <div key={d} className="px-2 py-2 text-xs font-bold uppercase tracking-[0.1em] text-inkt-muted">{d}</div>
-              ))}
-            </div>
-            <div className="grid grid-cols-7">
-              {cellen.map((dag, i) => {
-                const sleutel = iso(dag)
-                const inMaand = dag.getMonth() === maand.getMonth()
-                const isVandaag = sleutel === iso(new Date())
-                const dagItems = (items ?? []).filter(it => it.geplandeDatum === sleutel)
-                const zichtbaar = dagItems.slice(0, maxPerDag)
-                const rest = dagItems.length - zichtbaar.length
-                return (
-                  <div key={sleutel}
-                    className={clsx('min-h-28 border-b border-inkt/[.07] p-1.5',
-                      i % 7 !== 0 && 'border-l',
-                      !inMaand && 'bg-vlak-sunken/30')}>
-                    <button type="button" onClick={() => openNieuw(sleutel)} aria-label={`Inplannen op ${sleutel}`}
-                      className={clsx('focusring cijfers mb-1 flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold transition',
-                        isVandaag ? 'bg-bronze-500 text-forest-950'
-                          : inMaand ? 'text-inkt hover:bg-bronze-500/15' : 'text-inkt-faint hover:bg-bronze-500/10')}>
-                      {dag.getDate()}
-                    </button>
-                    <div className="space-y-1">
-                      {zichtbaar.map(item => (
-                        <button key={item.id} type="button" onClick={() => openBewerk(item)}
-                          title={`${item.project.nummer ? `${item.project.nummer} · ` : ''}${weergaveNaam(item.project.klant)} · ${faseTekst[item.fase]} · ${item.toegewezene}${item.project.werfadres ? ` · ${item.project.werfadres}` : ''}`}
-                          className={clsx('focusring block w-full truncate rounded-[4px] border px-1.5 py-0.5 text-left text-[11px] font-medium transition hover:border-bronze-500',
-                            statusBalk[item.status], !inMaand && 'opacity-60')}>
-                          {item.project.nummer ? `${item.project.nummer} · ` : ''}{weergaveNaam(item.project.klant)} · {faseTekst[item.fase]}
-                        </button>
-                      ))}
-                      {rest > 0 && (
-                        <button type="button" onClick={() => { zetStart(maandagVan(dag)); zetWeergave('week') }}
-                          className="focusring block w-full rounded-[4px] px-1.5 py-0.5 text-left text-[11px] font-semibold text-bronze-600 transition hover:bg-bronze-500/10">
-                          +{rest} meer
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        )
-      })()}
-
-      {weergave === 'dag' && (
-        <div className="grid grid-cols-2 gap-6">
-          {[vandaag, plusDagen(vandaag, 1)].map((dag, i) => {
-            const sleutel = iso(dag)
-            const dagItems = (items ?? []).filter(it => it.geplandeDatum === sleutel)
-            return (
-              <div key={sleutel}>
-                <h2 className="mb-3 text-sm font-bold uppercase tracking-[0.14em] text-inkt-muted">
-                  {i === 0 ? 'Vandaag' : 'Morgen'} · {new Intl.DateTimeFormat('nl-BE', { weekday: 'long', day: '2-digit', month: 'long' }).format(dag)}
-                </h2>
-                {dagItems.length === 0 ? (
-                  <p className="text-sm text-inkt-muted">Niets ingepland.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {dagItems.map(item => <ItemKaart key={item.id} item={item} groot />)}
-                  </div>
-                )}
-              </div>
-            )
-          })}
         </div>
       )}
 
