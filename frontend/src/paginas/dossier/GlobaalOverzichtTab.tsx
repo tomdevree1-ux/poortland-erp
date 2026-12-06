@@ -6,6 +6,7 @@ import { api } from '../../lib/api'
 import { datum } from '../../lib/formaat'
 import ArtikelKiezer, { type ArtikelKeuze } from '../../ArtikelKiezer'
 import { type Kolom, type LsbType, kiesKolom, lsbKolommen, opKolom } from './lsb'
+import { RAL_KLEUREN, type RalKleur } from './ral'
 import { DOORZICHTIGHEDEN, GEWICHTEN, KENMERK_RUBRIEKEN, LAKKLASSEN, MATERIALEN, POORTMODELLEN, POORTTYPES, VOORBEHANDELINGEN, type Kenmerk } from './kenmerken'
 import { Badge, Invoer, Knop, Melding, Modaal, Paneel, PlusKnop, PotloodKnop, Selecteer, Th, Td, VuilbakKnop, Zwevend } from '../../ui'
 
@@ -291,8 +292,11 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
 
       {/* Werkkaarten Plaatsing, Herstelling en Onderhoud voor het gekozen subproject
           (of het hele project), voorstel A van Tom 6 dec, migratie 0061. */}
+      {/* Tabbladkaarten (Tom 6 dec): de gekozen werksoort hangt vast aan het vlak eronder. */}
+      <div>
       <WerkKaarten projectId={projectId} subprojectId={filter ? filter.slice(2) : null}
         bonnen={data.werkbonnen} onFout={bijFout} actief={werkTab} onKies={zetWerkTab} />
+      <div className="space-y-5 rounded-b-card border border-t-0 border-inkt/10 bg-[#F3EEE4] p-4">
 
       {/* Geen knoppen Plaatsing en Naar de LSB's zetten meer op de samenstelling (Tom 6 dec). */}
         {melding && <Melding soort="ok">{melding}</Melding>}
@@ -314,7 +318,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                 <table className="w-full border-separate border-spacing-0">
                   <thead><tr>
                     {/* Status vooraan (Tom 6 dec). */}
-                    <Th>Status</Th><Th>Code</Th><Th midden>Aantal</Th><Th>Omschrijving</Th>{toonHoortBij && <Th>Hoort bij</Th>}
+                    <Th>Status</Th><Th>Code</Th><Th midden>Aantal</Th><Th>Omschrijving</Th>{toonHoortBij && <Th>Hoort bij</Th>}{!opdracht && <Th>Behandeling</Th>}
                     {opdracht && <><Th>Soort</Th><Th>Gepland</Th></>}
                     {kolommenRb.map(k => (
                       <Th key={`${k.type}${k.nummer ?? ''}`}>
@@ -346,6 +350,8 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                             ? <Selecteer klein value={hoortBijWaarde(b)} onChange={e => zetBewerk({ ...b, ...hoortBijUit(e.target.value) })}>
                                 {hoortBijOpties.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}</Selecteer>
                             : [subNaam(r.subprojectId), onderdeelNaam(r)].filter(Boolean).join(' · ') || 'Algemeen'}</Td>}
+                          {/* De gekozen behandeling in een eigen kolom (Tom 6 dec). */}
+                          {!opdracht && <Td className="text-sm text-inkt-body">{behandelingTekst(r)}</Td>}
                           {opdracht && <>
                             <Td className="min-w-36">{b
                               ? <Selecteer klein value={b.opdrachtSoort ?? ''} onChange={e => zetBewerk({ ...b, opdrachtSoort: e.target.value || null })}>
@@ -409,6 +415,8 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
             </Paneel>
           )
         })}
+      </div>
+      </div>
 
       <Modaal open={!!subOpen} titel={subOpen?.id ? 'Subproject bewerken' : 'Subproject toevoegen'} onSluit={() => zetSubOpen(null)}>
         {subOpen && (
@@ -548,7 +556,7 @@ function StatusKiezer({ regel, opties, bezig, onKies }: {
 function KenmerkBand({ kenmerk, onWijzig }: { kenmerk: Kenmerk; onWijzig: (k: Kenmerk) => void }) {
   const zet = (veld: keyof Kenmerk, waarde: string) => onWijzig({ ...kenmerk, [veld]: waarde || null })
   const veld = (label: string, sleutelVeld: keyof Kenmerk, opties: { waarde: string; tekst: string }[], breedte: string) => (
-    <label className="flex items-center gap-1.5">
+    <label className="flex flex-none items-center gap-1.5">
       <span className="text-[11px] font-semibold uppercase tracking-wider text-inkt-faint">{label}</span>
       <Selecteer klein className={breedte} value={(kenmerk[sleutelVeld] as string | null | undefined) ?? ''}
         onChange={e => zet(sleutelVeld, e.target.value)}>
@@ -558,15 +566,24 @@ function KenmerkBand({ kenmerk, onWijzig }: { kenmerk: Kenmerk; onWijzig: (k: Ke
     </label>
   )
   return (
-    <div className="ml-6 flex flex-1 flex-wrap items-center gap-x-4 gap-y-2">
+    <div className="ml-6 flex flex-1 flex-wrap items-center gap-x-3 gap-y-2 xl:flex-nowrap">
       {/* Poorttype (EV, DV, ...) enkel bij Hekwerk (Tom 6 dec). */}
-      {kenmerk.rubriek === 'hekwerk' && veld('Type', 'poorttype', POORTTYPES, 'w-56')}
-      {veld('Model', 'model', POORTMODELLEN.map(m => ({ waarde: m, tekst: m })), 'w-40')}
-      {veld('Materiaal', 'materiaal', MATERIALEN, 'w-44')}
-      {veld('Doorzichtigheid', 'doorzichtigheid', DOORZICHTIGHEDEN, 'w-56')}
-      {veld('Gewicht', 'gewicht', GEWICHTEN, 'w-36')}
+      {kenmerk.rubriek === 'hekwerk' && veld('Type', 'poorttype', POORTTYPES, 'w-24')}
+      {veld('Model', 'model', POORTMODELLEN.map(m => ({ waarde: m, tekst: m })), 'w-36')}
+      {veld('Materiaal', 'materiaal', MATERIALEN, 'w-40')}
+      {veld('Doorzichtigheid', 'doorzichtigheid', DOORZICHTIGHEDEN, 'w-32')}
+      {veld('Gewicht', 'gewicht', GEWICHTEN, 'w-32')}
     </div>
   )
+}
+
+// Samenvatting van de behandeling van een lijn: voorbehandeling, RAL-code en lakklasse.
+function behandelingTekst(r: Projectregel) {
+  return [
+    VOORBEHANDELINGEN.find(o => o.waarde === r.voorbehandeling)?.tekst,
+    r.ralCode ? `RAL ${r.ralCode}` : null,
+    r.lakklasse ? `Lakklasse ${r.lakklasse}` : null
+  ].filter(Boolean).join(' · ')
 }
 
 /* Behandeling van één lijn (Tom 6 dec): icoontje in de rij, opent een popup met
@@ -577,11 +594,7 @@ function BehandelingKnop({ regel, onBewaar }: {
 }) {
   const [open, zetOpen] = useState(false)
   const [vorm, zetVorm] = useState({ voorbehandeling: '', ralCode: '', lakklasse: '' })
-  const samenvatting = [
-    VOORBEHANDELINGEN.find(o => o.waarde === regel.voorbehandeling)?.tekst,
-    regel.ralCode ? `RAL ${regel.ralCode}` : null,
-    regel.lakklasse ? `klasse ${regel.lakklasse}` : null
-  ].filter(Boolean).join(' · ')
+  const samenvatting = behandelingTekst(regel)
   return (
     <>
       <button type="button" aria-label="Behandeling" title={samenvatting || 'Behandeling'}
@@ -597,17 +610,22 @@ function BehandelingKnop({ regel, onBewaar }: {
           zetOpen(false)
         }}>
           <p className="text-sm font-semibold text-inkt">{regel.omschrijving}</p>
-          <Selecteer label="Voorbehandeling" value={vorm.voorbehandeling} onChange={e => zetVorm({ ...vorm, voorbehandeling: e.target.value })}>
-            <option value="">Kies</option>
-            {VOORBEHANDELINGEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
-          </Selecteer>
-          <div className="text-sm font-semibold text-inkt">Lakken</div>
-          <Invoer label="RAL-code" optioneel value={vorm.ralCode} maxLength={40}
-            onChange={e => zetVorm({ ...vorm, ralCode: e.target.value })} />
-          <Selecteer label="Lakklasse" value={vorm.lakklasse} onChange={e => zetVorm({ ...vorm, lakklasse: e.target.value })}>
-            <option value="">Kies</option>
-            {LAKKLASSEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
-          </Selecteer>
+          {/* Veldnaam naast het veld, niet erboven (Tom 6 dec). */}
+          <div className="grid grid-cols-[140px_1fr] items-center gap-x-4 gap-y-3">
+            <span className="text-sm font-semibold text-inkt-body">Voorbehandeling</span>
+            <Selecteer value={vorm.voorbehandeling} onChange={e => zetVorm({ ...vorm, voorbehandeling: e.target.value })}>
+              <option value="">Kies</option>
+              {VOORBEHANDELINGEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
+            </Selecteer>
+            <span className="col-span-2 pt-2 text-xs font-bold uppercase tracking-[0.1em] text-bronze-600">Lakken</span>
+            <span className="text-sm font-semibold text-inkt-body">RAL-code</span>
+            <RalKiezer waarde={vorm.ralCode} onKies={c => zetVorm({ ...vorm, ralCode: c })} />
+            <span className="text-sm font-semibold text-inkt-body">Lakklasse</span>
+            <Selecteer value={vorm.lakklasse} onChange={e => zetVorm({ ...vorm, lakklasse: e.target.value })}>
+              <option value="">Kies</option>
+              {LAKKLASSEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
+            </Selecteer>
+          </div>
           <div className="flex justify-end gap-2">
             <Knop type="button" variant="ghost" onClick={() => zetOpen(false)}>Annuleren</Knop>
             <Knop type="submit" variant="primair">Opslaan</Knop>
@@ -632,23 +650,28 @@ function WerkKaarten({ subprojectId, bonnen, actief, onKies }: {
   actief: LsbType; onKies: (t: LsbType) => void
 }) {
   return (
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+    <div role="tablist" className="flex items-end gap-1 border-b border-inkt/10">
       {WERK_SOORTEN.map(({ type, titel, icoon: Icoon }) => {
         const lijst = bonnen.filter(b => b.type === type && (b.subprojectId ?? null) === subprojectId)
           .sort((a, b) => (b.uitvoeringsdatum ?? '').localeCompare(a.uitvoeringsdatum ?? ''))
         const laatste = lijst[0]
         const aan = actief === type
         return (
-          <button key={type} type="button" aria-pressed={aan} onClick={() => onKies(type)}
-            className={clsx('focusring rounded-card border p-3 text-left shadow-sm transition',
-              aan ? 'border-bronze-500 bg-bronze-500/10' : 'border-inkt/[.07] bg-vlak-surface hover:border-bronze-500/50')}>
+          <button key={type} type="button" role="tab" aria-selected={aan} onClick={() => onKies(type)}
+            className={clsx('focusring relative flex-1 rounded-t-card border px-4 text-left transition',
+              aan
+                ? '-mb-px border-inkt/10 border-b-[#F3EEE4] border-t-[3px] border-t-bronze-500 bg-[#F3EEE4] pb-3 pt-3'
+                : 'border-transparent bg-transparent pb-2.5 pt-2.5 hover:bg-inkt/[.03]')}>
             <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-2 text-sm font-semibold text-inkt"><Icoon size={16} className="text-bronze-600" />{titel}</span>
-              {laatste ? <Badge status={laatste.status} /> : <span className="text-xs text-inkt-faint">Nog geen</span>}
+              <span className={clsx('flex items-center gap-2 text-sm font-semibold', aan ? 'text-inkt' : 'text-inkt-muted')}>
+                <Icoon size={16} className={aan ? 'text-bronze-600' : 'text-inkt-faint'} />{titel}</span>
+              {laatste ? <Badge status={laatste.status} /> : <span className="text-xs text-inkt-faint">Nog geen bon</span>}
             </div>
-            <div className="mt-2 text-xs text-inkt-muted">
-              {laatste ? <>{laatste.uitvoeringsdatum ? datum(laatste.uitvoeringsdatum) : 'Geen datum'}{lijst.length > 1 && ` · ${lijst.length} bonnen`}</> : 'Nog geen bon'}
-            </div>
+            {laatste && (
+              <div className="mt-1 text-xs text-inkt-muted">
+                {laatste.uitvoeringsdatum ? datum(laatste.uitvoeringsdatum) : 'Geen datum'}{lijst.length > 1 && ` · ${lijst.length} bonnen`}
+              </div>
+            )}
           </button>
         )
       })}
@@ -656,3 +679,62 @@ function WerkKaarten({ subprojectId, bonnen, actief, onKies }: {
   )
 }
 
+
+/* RAL-kiezer (Tom 6 dec): alle RAL Classic kleuren met staal en naam. Typ een code of
+   naam en klik aan. De vaakst gekozen codes (over alle dossiers) staan bovenaan. */
+function RalKiezer({ waarde, onKies }: { waarde: string; onKies: (code: string) => void }) {
+  const [term, zetTerm] = useState('')
+  const [open, zetOpen] = useState(false)
+  const veld = useRef<HTMLDivElement>(null)
+  const paneel = useRef<HTMLDivElement>(null)
+  const { data: populair } = useQuery({
+    queryKey: ['ral-populair'], queryFn: () => api.get<{ code: string; aantal: number }[]>('/samenstelling/ral-populair'),
+    staleTime: 5 * 60_000
+  })
+  useEffect(() => {
+    if (!open) return
+    const buiten = (e: MouseEvent) => {
+      const d = e.target as Node
+      if (veld.current?.contains(d) || paneel.current?.contains(d)) return
+      zetOpen(false)
+    }
+    document.addEventListener('mousedown', buiten)
+    return () => document.removeEventListener('mousedown', buiten)
+  }, [open])
+  const gekozen = RAL_KLEUREN.find(k => k.code === waarde)
+  const t = term.trim().toLowerCase().replace(/^ral\s*/, '')
+  const populairCodes = (populair ?? []).map(p => p.code)
+  const treffers = RAL_KLEUREN.filter(k => !t || k.code.startsWith(t) || k.naam.toLowerCase().includes(t))
+  const bovenaan = populairCodes.map(c => treffers.find(k => k.code === c)).filter((k): k is RalKleur => !!k)
+  const rest = treffers.filter(k => !populairCodes.includes(k.code))
+  const kies = (k: RalKleur) => { onKies(k.code); zetTerm(''); zetOpen(false) }
+  const rij = (k: RalKleur) => (
+    <button key={k.code} type="button" onClick={() => kies(k)}
+      className={clsx('flex w-full items-center gap-3 px-3 py-1.5 text-left text-sm hover:bg-bronze-500/10', k.code === waarde && 'font-semibold text-bronze-600')}>
+      <span className="h-5 w-8 flex-none rounded-[4px] border border-inkt/15" style={{ background: k.hex }} />
+      <span className="cijfers w-20 flex-none">RAL {k.code}</span>
+      <span className="truncate text-inkt-muted">{k.naam}</span>
+    </button>
+  )
+  return (
+    <div ref={veld} className="relative">
+      <div className="flex h-10 items-center gap-2 rounded-control border border-inkt/15 bg-vlak-surface px-3">
+        {gekozen && !open && <span className="h-5 w-8 flex-none rounded-[4px] border border-inkt/15" style={{ background: gekozen.hex }} />}
+        <input value={open ? term : (waarde ? `RAL ${waarde}${gekozen ? ` · ${gekozen.naam}` : ''}` : '')}
+          onFocus={() => { zetOpen(true); zetTerm('') }} onChange={e => { zetTerm(e.target.value); zetOpen(true) }}
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); const k = bovenaan[0] ?? rest[0]; if (k) kies(k) } if (e.key === 'Escape') zetOpen(false) }}
+          placeholder="Zoek op code of naam" className="h-full w-full bg-transparent text-[15px] text-inkt outline-none placeholder:text-inkt-faint" />
+        {waarde && <button type="button" aria-label="RAL-code wissen" onClick={() => onKies('')} className="text-inkt-muted hover:text-inkt">×</button>}
+      </div>
+      <Zwevend anker={veld} open={open} paneel={paneel} maxHoogte={320}>
+        {bovenaan.length > 0 && <>
+          <div className="px-3 pb-1 pt-2 text-[11px] font-bold uppercase tracking-[0.1em] text-bronze-600">Vaak gekozen</div>
+          {bovenaan.map(rij)}
+          <div className="mx-3 my-1 border-t border-inkt/10" />
+        </>}
+        {rest.map(rij)}
+        {treffers.length === 0 && <p className="px-3 py-2 text-sm text-inkt-muted">Geen RAL-kleur gevonden.</p>}
+      </Zwevend>
+    </div>
+  )
+}

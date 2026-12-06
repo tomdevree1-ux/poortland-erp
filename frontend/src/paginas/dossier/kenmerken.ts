@@ -123,11 +123,11 @@ export const POORTMODELLEN: string[] = [
 
 // Poorttypes waarop de prijslijst rekent (Poortland de bomen, Tom 6 dec).
 export const POORTTYPES = [
-  { waarde: 'EV', tekst: 'EV · Enkele vleugel' },
-  { waarde: 'DV', tekst: 'DV · Dubbele vleugel' },
-  { waarde: 'ESR', tekst: 'ESR · Schuifpoort op rail' },
-  { waarde: 'ESV', tekst: 'ESV · Schuifpoort vrijdragend' },
-  { waarde: 'VH', tekst: 'VH · Vast hekwerk' }
+  { waarde: 'EV', tekst: 'EV' },
+  { waarde: 'DV', tekst: 'DV' },
+  { waarde: 'ESR', tekst: 'ESR' },
+  { waarde: 'ESV', tekst: 'ESV' },
+  { waarde: 'VH', tekst: 'VH' }
 ]
 
 export const MATERIALEN = [
@@ -139,10 +139,10 @@ export const MATERIALEN = [
   { waarde: 'hout_massief', tekst: 'Hout massief' }
 ]
 export const DOORZICHTIGHEDEN = [
-  { waarde: 'd0', tekst: '0% ondoorzichtig' },
-  { waarde: 'd0_25', tekst: '0 tot 25% doorzichtig' },
-  { waarde: 'd25_80', tekst: '25 tot 80% doorzichtig' },
-  { waarde: 'd80_100', tekst: '80 tot 100% volledig doorzichtig' }
+  { waarde: 'd0', tekst: '0%' },
+  { waarde: 'd0_25', tekst: '0 tot 25%' },
+  { waarde: 'd25_80', tekst: '25 tot 80%' },
+  { waarde: 'd80_100', tekst: '80 tot 100%' }
 ]
 export const GEWICHTEN = [
   { waarde: 'lt20', tekst: '< 20 kg/m²' },
