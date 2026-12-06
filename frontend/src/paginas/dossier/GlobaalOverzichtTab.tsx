@@ -23,6 +23,8 @@ export type Projectregel = {
   opdrachtSoort?: string | null; geplandeDatum?: string | null
   lsbType?: LsbType | null; lsbPlaatsingNummer?: number | null
   status?: string | null
+  // Behandeling per lijn (migratie 0060).
+  voorbehandeling?: string | null; ralCode?: string | null; lakklasse?: string | null
 }
 type Samenstelling = {
   lsbPlaatsingen: number; subprojecten: Sub[]; regels: Projectregel[]
@@ -98,19 +100,24 @@ const hoortBijUit = (w: string) => {
   return { subprojectId: null, onderdeelId: null }
 }
 
-export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem }: {
+export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem, filter: filterVan, zetFilter: zetFilterVan }: {
   projectId: string; projectNaam?: string; onHernoem?: () => void
+  // Optioneel van buitenaf gestuurd (de projectenlijst links kiest het subproject).
+  filter?: string; zetFilter?: (f: string) => void
 }) {
   const qc = useQueryClient()
   const sleutel = ['samenstelling', projectId]
   const { data } = useQuery({ queryKey: sleutel, queryFn: () => api.get<Samenstelling>(`/samenstelling/projecten/${projectId}`) })
   const [fout, zetFout] = useState<string>()
   const [melding, zetMelding] = useState<string>()
-  const [filter, zetFilter] = useState<string>('')
+  const [filterEigen, zetFilterEigen] = useState<string>('')
+  const filter = filterVan ?? filterEigen
+  const zetFilter = zetFilterVan ?? zetFilterEigen
   // Bewerkmodus: standaard lezen, pas na activeren kan je wijzigen (Tom 26 nov).
   // Geen aparte bewerkmodus meer: alles is meteen bewerkbaar (Tom 6 dec).
   const bewerkModus = true
-  const ververs = () => { zetFout(undefined); qc.invalidateQueries({ queryKey: sleutel }) }
+  // Ook de projectenlijst links (subprojecten) mee verversen.
+  const ververs = () => { zetFout(undefined); qc.invalidateQueries({ queryKey: sleutel }); qc.invalidateQueries({ queryKey: ['dossier-shell'] }) }
   const bijFout = (f: unknown) => zetFout((f as Error).message)
 
   // ---- subprojecten en onderdelen ----
@@ -160,6 +167,14 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem 
   const zetStatus = useMutation({
     mutationFn: (p: { id: string; status: string | null }) => api.post(`/samenstelling/regels/${p.id}/status`, { status: p.status }),
     onMutate: p => pasRegelAan(p.id, x => ({ ...x, status: p.status ?? undefined } as Projectregel)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: sleutel }),
+    onError: f => { bijFout(f); qc.invalidateQueries({ queryKey: sleutel }) }
+  })
+  // Behandeling per lijn (migratie 0060), optimistisch zoals status en vinkjes.
+  const bewaarBehandeling = useMutation({
+    mutationFn: (v: { id: string; voorbehandeling: string | null; ralCode: string | null; lakklasse: string | null }) =>
+      api.put(`/samenstelling/regels/${v.id}/behandeling`, v),
+    onMutate: v => pasRegelAan(v.id, x => ({ ...x, voorbehandeling: v.voorbehandeling, ralCode: v.ralCode, lakklasse: v.lakklasse })),
     onSuccess: () => qc.invalidateQueries({ queryKey: sleutel }),
     onError: f => { bijFout(f); qc.invalidateQueries({ queryKey: sleutel }) }
   })
@@ -297,8 +312,8 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem 
         {RUBRIEKEN.map(rb => {
           const regels = zichtbaar.filter(r => r.rubriek === rb.sleutel)
           const opdracht = rb.sleutel === 'opdracht'
-          // Plaatsing enkel bij Opdracht; de eerste vier rubrieken krijgen enkel automatisatie, herstelling en onderhoud (Tom 26 nov).
-          const kolommenRb = opdracht ? kolommen : kolommen.filter(k => k.type !== 'plaatsing')
+          // LSB-vinkjes enkel nog bij Opdracht; de artikelrubrieken krijgen geen vinkjes meer (Tom 6 dec).
+          const kolommenRb = opdracht ? kolommen : []
           return (
             <Paneel key={rb.sleutel} titel={`${rb.titel} (${regels.length})`}
               actie={(KENMERK_RUBRIEKEN as readonly string[]).includes(rb.sleutel) ? (() => {
@@ -376,7 +391,8 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem 
                               </span>
                             ) : bewerkModus ? (
                               <span className="flex">
-                                <PotloodKnop onClick={() => zetBewerk(r)} />
+                                {/* Geen potlood: een lijn wijzig je door ze te verwijderen en opnieuw toe te voegen (Tom 6 dec). */}
+                                {!opdracht && <BehandelingKnop regel={r} onBewaar={v => bewaarBehandeling.mutate({ id: r.id, ...v })} />}
                                 <VuilbakKnop onClick={() => verwijderRegel.mutate(r.id)} />
                               </span>
                             ) : null}
@@ -516,9 +532,11 @@ function StatusKiezer({ regel, opties, bezig, onKies }: {
     <div ref={wortel} className="relative inline-block">
       <button type="button" disabled={bezig} onClick={() => zetOpen(!open)}
         title={huidig?.label ?? 'Status kiezen'}
-        className="focusring inline-flex h-7 min-w-[48px] items-center justify-center rounded-control border px-2 text-xs font-bold transition"
+        className={clsx('focusring inline-flex h-7 min-w-[48px] items-center justify-center rounded-control border px-2 text-xs font-bold transition',
+          !huidig && 'border-dashed border-corten-600/60 bg-corten-600/[.06] text-corten-600 hover:bg-corten-600/[.12]')}
         style={huidig ? { background: huidig.bg, color: huidig.text, borderColor: huidig.text + '33' } : undefined}>
-        {huidig ? huidig.code : '—'}
+        {/* Zonder status valt de knop op met een gestippelde roestkleur: hier moet nog iets gekozen worden (Tom 6 dec). */}
+        {huidig ? huidig.code : 'Kies'}
       </button>
       <Zwevend anker={wortel} open={open} paneel={paneel} uitlijning="links" breedte={224} maxHoogte={420}>
         <ul className="text-left">
@@ -543,11 +561,9 @@ function StatusKiezer({ regel, opties, bezig, onKies }: {
 }
 
 /* Band op de kop van Afsluitingen en Hekwerk (Tom 6 dec): model, materiaal,
-   doorzichtigheid en gewicht, plus de knop Behandeling met een popup. Geldt
-   voor het subproject dat bovenaan gekozen is (of Algemeen). */
+   doorzichtigheid en gewicht. Geldt voor het subproject dat bovenaan gekozen is
+   (of Algemeen). De behandeling staat per lijn (BehandelingKnop). */
 function KenmerkBand({ kenmerk, onWijzig }: { kenmerk: Kenmerk; onWijzig: (k: Kenmerk) => void }) {
-  const [behandelOpen, zetBehandelOpen] = useState(false)
-  const [vorm, zetVorm] = useState({ voorbehandeling: '', ralCode: '', lakklasse: '' })
   const zet = (veld: keyof Kenmerk, waarde: string) => onWijzig({ ...kenmerk, [veld]: waarde || null })
   const veld = (label: string, sleutelVeld: keyof Kenmerk, opties: { waarde: string; tekst: string }[], breedte: string) => (
     <label className="flex items-center gap-1.5">
@@ -559,29 +575,44 @@ function KenmerkBand({ kenmerk, onWijzig }: { kenmerk: Kenmerk; onWijzig: (k: Ke
       </Selecteer>
     </label>
   )
-  const behandeling = [
-    VOORBEHANDELINGEN.find(o => o.waarde === kenmerk.voorbehandeling)?.tekst,
-    kenmerk.ralCode ? `RAL ${kenmerk.ralCode}` : null,
-    kenmerk.lakklasse ? `klasse ${kenmerk.lakklasse}` : null
-  ].filter(Boolean).join(' · ')
   return (
     <div className="ml-6 flex flex-1 flex-wrap items-center gap-x-4 gap-y-2">
       {veld('Model', 'model', POORTMODELLEN.map(m => ({ waarde: m, tekst: m })), 'w-40')}
       {veld('Materiaal', 'materiaal', MATERIALEN, 'w-44')}
       {veld('Doorzichtigheid', 'doorzichtigheid', DOORZICHTIGHEDEN, 'w-56')}
       {veld('Gewicht', 'gewicht', GEWICHTEN, 'w-36')}
-      <button type="button" title="Behandeling: voorbehandeling, RAL-code en lakklasse"
-        onClick={() => { zetVorm({ voorbehandeling: kenmerk.voorbehandeling ?? '', ralCode: kenmerk.ralCode ?? '', lakklasse: kenmerk.lakklasse ?? '' }); zetBehandelOpen(true) }}
-        className={clsx('focusring ml-auto inline-flex h-8 items-center gap-1.5 rounded-control border px-2.5 text-xs font-semibold transition',
-          behandeling ? 'border-bronze-500/50 bg-bronze-500/10 text-bronze-600' : 'border-inkt/15 text-inkt-muted hover:border-bronze-500 hover:text-bronze-600')}>
-        <PaintBucket size={14} /> {behandeling || 'Behandeling'}
+    </div>
+  )
+}
+
+/* Behandeling van één lijn (Tom 6 dec): icoontje in de rij, opent een popup met
+   voorbehandeling en lakken (RAL-code, lakklasse). Brons als er iets gekozen is. */
+function BehandelingKnop({ regel, onBewaar }: {
+  regel: Projectregel
+  onBewaar: (v: { voorbehandeling: string | null; ralCode: string | null; lakklasse: string | null }) => void
+}) {
+  const [open, zetOpen] = useState(false)
+  const [vorm, zetVorm] = useState({ voorbehandeling: '', ralCode: '', lakklasse: '' })
+  const samenvatting = [
+    VOORBEHANDELINGEN.find(o => o.waarde === regel.voorbehandeling)?.tekst,
+    regel.ralCode ? `RAL ${regel.ralCode}` : null,
+    regel.lakklasse ? `klasse ${regel.lakklasse}` : null
+  ].filter(Boolean).join(' · ')
+  return (
+    <>
+      <button type="button" aria-label="Behandeling" title={samenvatting || 'Behandeling'}
+        onClick={() => { zetVorm({ voorbehandeling: regel.voorbehandeling ?? '', ralCode: regel.ralCode ?? '', lakklasse: regel.lakklasse ?? '' }); zetOpen(true) }}
+        className={clsx('focusring inline-flex h-8 w-8 items-center justify-center rounded-control transition',
+          samenvatting ? 'bg-bronze-500/15 text-bronze-600' : 'text-inkt-muted hover:text-bronze-600')}>
+        <PaintBucket size={16} />
       </button>
-      <Modaal open={behandelOpen} titel="Behandeling" onSluit={() => zetBehandelOpen(false)}>
+      <Modaal open={open} titel="Behandeling" onSluit={() => zetOpen(false)}>
         <form className="space-y-4" onSubmit={e => {
           e.preventDefault()
-          onWijzig({ ...kenmerk, voorbehandeling: vorm.voorbehandeling || null, ralCode: vorm.ralCode.trim() || null, lakklasse: vorm.lakklasse || null })
-          zetBehandelOpen(false)
+          onBewaar({ voorbehandeling: vorm.voorbehandeling || null, ralCode: vorm.ralCode.trim() || null, lakklasse: vorm.lakklasse || null })
+          zetOpen(false)
         }}>
+          <p className="text-sm font-semibold text-inkt">{regel.omschrijving}</p>
           <Selecteer label="Voorbehandeling" value={vorm.voorbehandeling} onChange={e => zetVorm({ ...vorm, voorbehandeling: e.target.value })}>
             <option value="">Kies</option>
             {VOORBEHANDELINGEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
@@ -594,11 +625,11 @@ function KenmerkBand({ kenmerk, onWijzig }: { kenmerk: Kenmerk; onWijzig: (k: Ke
             {LAKKLASSEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
           </Selecteer>
           <div className="flex justify-end gap-2">
-            <Knop type="button" variant="ghost" onClick={() => zetBehandelOpen(false)}>Annuleren</Knop>
+            <Knop type="button" variant="ghost" onClick={() => zetOpen(false)}>Annuleren</Knop>
             <Knop type="submit" variant="primair">Opslaan</Knop>
           </div>
         </form>
       </Modaal>
-    </div>
+    </>
   )
 }

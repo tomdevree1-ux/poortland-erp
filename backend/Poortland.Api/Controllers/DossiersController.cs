@@ -42,6 +42,10 @@ public class DossiersController(PoortlandDbContext db) : ControllerBase
             .Select(p => new
             {
                 p.Id, p.Nummer, p.Naam, p.Volgnummer, p.Werfadres, p.Status, p.AangemaaktOp,
+                // Subprojecten voor de projectenlijst links op het dossier (Tom 6 dec).
+                Subprojecten = db.Subprojecten.Where(s => s.ProjectId == p.Id && s.VerwijderdOp == null)
+                    .OrderBy(s => s.Volgnummer).ThenBy(s => s.AangemaaktOp)
+                    .Select(s => new { s.Id, s.Naam }).ToList(),
                 OfferteWaarde = p.Offertes.Where(o => o.VerwijderdOp == null)
                     .OrderByDescending(o => o.VersieOfferte)
                     .Select(o => (decimal?)o.TotaalExclBtw).FirstOrDefault()

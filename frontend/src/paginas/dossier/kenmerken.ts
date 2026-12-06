@@ -1,5 +1,5 @@
 /* Kenmerken per rubriek en subproject (migratie 0059, Tom 6 dec, TS-06 sectie 9.9).
-   Op de band van Afsluitingen en Hekwerk; de behandeling in een popup. */
+   Op de band van Afsluitingen en Hekwerk; de behandeling staat per lijn (0060). */
 
 // Poortmodellen van Poortland (lijst van Tom, 6 dec). Er komen er nog bij die niet
 // op de website staan; voorlopig deze vaste lijst.
@@ -155,6 +155,5 @@ export const LAKKLASSEN = [
 export type Kenmerk = {
   id?: string; subprojectId?: string | null; rubriek: 'afsluitingen' | 'hekwerk'
   model?: string | null; materiaal?: string | null; doorzichtigheid?: string | null; gewicht?: string | null
-  voorbehandeling?: string | null; ralCode?: string | null; lakklasse?: string | null
 }
 export const KENMERK_RUBRIEKEN = ['afsluitingen', 'hekwerk'] as const

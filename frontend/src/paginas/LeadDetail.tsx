@@ -57,21 +57,22 @@ function RichtprijsBalk({ waarde, datum: bewaardeDag, bewerkbaar, onBewaar }:
       <div className="flex flex-wrap items-center justify-between gap-4">
         {/* Dit is de prijsraming van de lead: bedrag plus de dag waarop ze doorgegeven werd (Tom 2026-12-06). */}
         <div className="text-xs font-bold uppercase tracking-[0.13em] text-bronze-600">Prijsraming</div>
+        {/* Datum, bedrag en knop op gelijke hoogte en onderaan uitgelijnd (Tom 6 dec). */}
         {bewerkbaar ? (
-          <div className="flex items-center gap-3">
+          <div className="flex items-end gap-3">
             <label className="flex flex-col text-[11px] font-bold uppercase tracking-[0.1em] text-bronze-600">
               Doorgegeven op
               <input type="date" value={dag} onChange={e => zetDag(e.target.value || vandaag())}
-                className="mt-1 rounded-control border border-bronze-300 bg-white px-3 py-2 text-sm font-semibold normal-case tracking-normal text-inkt outline-none focus:border-bronze-500" />
+                className="mt-1 h-12 rounded-control border border-bronze-300 bg-white px-3 text-sm font-semibold normal-case tracking-normal text-inkt outline-none focus:border-bronze-500" />
             </label>
-            <div className="flex items-center gap-2 rounded-control border border-bronze-300 bg-white px-3.5 py-2">
+            <div className="flex h-12 items-center gap-2 rounded-control border border-bronze-300 bg-white px-3.5">
               <span className="text-lg font-semibold text-inkt-muted">€</span>
               <input value={invoer} onChange={e => zetInvoer(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); bewaar() } }}
                 inputMode="decimal" aria-label="Prijsraming" placeholder="0"
                 className="cijfers w-28 border-none bg-transparent p-0 text-[22px] font-bold text-inkt outline-none placeholder:text-inkt-faint" />
             </div>
-            <Knop variant="primair" onClick={bewaar}>Opslaan</Knop>
+            <Knop variant="primair" className="h-12" onClick={bewaar}>Opslaan</Knop>
           </div>
         ) : (
           <div className="text-right">
@@ -330,8 +331,11 @@ export default function LeadDetail() {
           onBewaar={(v, dag) => wijzig.mutateAsync(v == null ? { wisPrijsindicatie: true }
             : { prijsindicatie: v, prijsindicatieDoorgegevenOp: dag })} />
 
-        <Paneel titel="Opmerking van de klant" actie={bewerkbaar && <PotloodKnop onClick={openBewerk} />}>
-          <p className="whitespace-pre-line text-sm leading-relaxed text-inkt-body">{leeg(lead.eersteVraag)}</p>
+        {/* De opmerking is de tekst van de klant zelf: niet te bewerken, en zonder de
+            adresregel die de website ervoor zette (het adres staat in de kop). Tom 6 dec. */}
+        <Paneel titel="Opmerking van de klant">
+          <p className="whitespace-pre-line text-sm leading-relaxed text-inkt-body">
+            {leeg((lead.eersteVraag ?? '').split('\n').filter(r => !/^\s*Adres:/i.test(r)).join('\n').trim() || null)}</p>
         </Paneel>
 
         <div className={clsx('items-start gap-6', wizard ? 'grid grid-cols-2' : 'space-y-6')}>

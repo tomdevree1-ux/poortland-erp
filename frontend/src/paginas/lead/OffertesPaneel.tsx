@@ -23,6 +23,8 @@ export default function OffertesPaneel({ leadId, offertes, magMaken, onFout }: {
     },
     onError: f => onFout((f as Error).message)
   })
+  // Enkel prijsoffertes; de prijsraming staat in de eigen balk erboven (Tom 6 dec).
+  const lijst = offertes.filter(o => o.soort !== 'prijsraming')
   const open = (id: string) => navigeer({ to: '/offertes/$offerteId', params: { offerteId: id } })
   return (
     <Paneel titel="Offertes" actie={magMaken && (
@@ -30,18 +32,18 @@ export default function OffertesPaneel({ leadId, offertes, magMaken, onFout }: {
         {maak.isPending ? 'Bezig…' : 'Prijsofferte maken ↗'}
       </Knop>
     )}>
-      {offertes.length === 0 ? (
+      {lijst.length === 0 ? (
         <p className="text-sm text-inkt-muted">
-          Nog geen offerte. Een prijsofferte zet de lead op Prijsofferte.
+          Nog geen offertes.
         </p>
       ) : (
         <ul className="divide-y divide-inkt/[.06]">
-          {offertes.map(o => (
+          {lijst.map(o => (
             <li key={o.id}>
               <button type="button" onClick={() => open(o.id)}
                 className="flex w-full items-center justify-between gap-3 py-2.5 text-left transition hover:bg-inkt/[.03]">
                 <span className="text-sm">
-                  <span className="font-semibold text-inkt">{o.soort === 'prijsraming' ? 'Prijsraming' : 'Offerte'} {o.nummer}</span>
+                  <span className="font-semibold text-inkt">Offerte {o.nummer}</span>
                   <span className="text-inkt-muted"> · versie {o.versieOfferte} · {datum(o.aangemaaktOp)}</span>
                 </span>
                 <span className="flex items-center gap-3">

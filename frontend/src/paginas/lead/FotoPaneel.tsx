@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { clsx } from 'clsx'
 import { useMutation } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 import { datum } from '../../lib/formaat'
@@ -80,17 +81,16 @@ Team Poortland`
 
   return (
         <Paneel titel="Foto's van de plek" actie={bewerkbaar && (
-          <>
+          <div className="flex items-center gap-2">
             <input ref={bestandRef} type="file" accept="image/jpeg,image/png,image/webp,image/heic" hidden
               onChange={e => e.target.files?.[0] && uploadFoto.mutate(e.target.files[0])} />
             <Knop variant="secundair" className="h-8 px-3 text-xs" onClick={() => bestandRef.current?.click()}
               disabled={uploadFoto.isPending}>{uploadFoto.isPending ? 'Bezig…' : 'Foto toevoegen'}</Knop>
             <Knop variant="primair" className="h-8 px-3 text-xs" onClick={() => vraagFotos.mutate()}
               disabled={vraagFotos.isPending}>{vraagFotos.isPending ? 'Bezig…' : "Vraag foto's aan ✉"}</Knop>
-          </>)}>
-          {!lead.fotos?.length ? (
-            <p className="text-sm text-inkt-muted">Nog geen foto's. Vanaf het webformulier komen ze hier automatisch binnen.</p>
-          ) : (
+          </div>)}>
+          {/* Geen uitleg en geen status 'Nog geen foto's' als er niets is (Tom 6 dec). */}
+          {!lead.fotos?.length ? null : (
             <div className="flex gap-3 overflow-x-auto pb-1">
               {lead.fotos.map(f => (
                 <figure key={f.id} className="group relative h-32 w-44 flex-none overflow-hidden rounded-control border border-inkt/10 bg-vlak-sunken">
@@ -105,8 +105,9 @@ Team Poortland`
               ))}
             </div>
           )}
-          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-inkt/[.07] pt-3 text-xs">
-            <Badge status={lead.fotoStatus ?? 'nogGeenFotos'} />
+          {(lead.fotos?.length || lead.tokenActief || (lead.fotoStatus && lead.fotoStatus !== 'nogGeenFotos')) ? (
+          <div className={clsx('flex flex-wrap items-center gap-2 text-xs', lead.fotos?.length && 'mt-3 border-t border-inkt/[.07] pt-3')}>
+            {lead.fotoStatus && lead.fotoStatus !== 'nogGeenFotos' && <Badge status={lead.fotoStatus} />}
             {lead.tokenActief && (
               <>
                 <span className="text-inkt-faint">· link geldig tot {lead.uploadTokenGeldigTot ? datum(lead.uploadTokenGeldigTot) : '—'}</span>
@@ -118,6 +119,7 @@ Team Poortland`
               </>
             )}
           </div>
+          ) : null}
       </Paneel>
   )
 }

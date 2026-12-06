@@ -32,7 +32,9 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
             .Select(p => new
             {
                 p.Id, p.Nummer, p.Werfadres, p.Omschrijving, p.Status, p.GarantieMaanden, p.VerwachteOpleverdatum,
-                p.AangemaaktOp,
+                p.AangemaaktOp, p.Naam, p.Volgnummer,
+                // Het dossier boven het project: de lijst toont één rij per dossier (Tom 6 dec).
+                p.DossierId, DossierNummer = p.Dossier!.Nummer,
                 Klant = new { p.Klant!.Id, p.Klant.Naam, p.Klant.Voornaam, p.Klant.Bedrijfsnaam, p.Klant.Gemeente, p.Klant.Telefoon },
                 OfferteWaarde = p.Offertes.Where(o => o.VerwijderdOp == null)
                     .OrderByDescending(o => o.VersieOfferte)

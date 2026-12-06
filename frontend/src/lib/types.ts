@@ -41,6 +41,7 @@ export interface Klant {
 export interface ProjectRij {
   id: string; nummer?: number; werfadres: string; omschrijving?: string; status: OrderStatus
   garantieMaanden: number; verwachteOpleverdatum?: string; aangemaaktOp: string
+  naam?: string; volgnummer?: number; dossierId?: string; dossierNummer?: number
   klant: { id: string; naam: string; voornaam?: string; bedrijfsnaam?: string; gemeente?: string; telefoon?: string }; offerteWaarde?: number
 }
 export interface Offerteregel {

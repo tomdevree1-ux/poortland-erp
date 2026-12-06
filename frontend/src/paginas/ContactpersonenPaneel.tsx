@@ -69,7 +69,7 @@ export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout }:
       <Knop variant="secundair" className="h-8 px-3 text-xs" onClick={openNieuw}>Toevoegen</Knop>}>
       {personen.length === 0 ? (
         <p className="text-sm text-inkt-muted">
-          Nog geen contactpersonen. Denk aan de tuinman, architect, elektricien of concierge die bij de werf hoort.
+          Nog geen contactpersonen.
         </p>
       ) : (
         <ul className="space-y-2 text-sm">

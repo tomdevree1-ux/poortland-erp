@@ -326,13 +326,22 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
         if (eigenaar == Guid.Empty)
             return StatusCode(503, new { fout = "Nog geen medewerkers ingericht." });
 
+        // De websitewizard zet een regel "Adres: ..." voor de opmerking. Het adres hoort in
+        // de contactgegevens, niet in de opmerking van de klant (Tom 6 dec).
+        var vraagRegels = (invoer.Vraag ?? "").Split('\n');
+        var adresRegel = vraagRegels.FirstOrDefault(r => r.TrimStart().StartsWith("Adres:", StringComparison.OrdinalIgnoreCase));
+        var vraag = string.Join('\n', vraagRegels.Where(r => r != adresRegel)).Trim();
+        var straat = invoer.Straat;
+        if (string.IsNullOrWhiteSpace(straat) && adresRegel is not null && string.IsNullOrWhiteSpace(invoer.Postcode))
+            straat = adresRegel.Trim()["Adres:".Length..].Trim() is { Length: > 0 } a ? a : null;
+
         var lead = new Lead
         {
             Kanaal = invoer.Soort == "offerteaanvraag" ? LeadKanaal.OfferteaanvraagWebsite : LeadKanaal.ContactWebsite,
             Naam = invoer.Naam, Voornaam = invoer.Voornaam, Email = invoer.Email, Telefoon = invoer.Telefoon,
-            Straat = invoer.Straat, Postcode = invoer.Postcode, Gemeente = invoer.Gemeente,
+            Straat = straat, Postcode = invoer.Postcode, Gemeente = invoer.Gemeente,
             KlantType = invoer.KlantType, Bedrijfsnaam = invoer.Bedrijfsnaam, BtwNummer = invoer.BtwNummer,
-            EersteVraag = invoer.Vraag,
+            EersteVraag = vraag.Length > 0 ? vraag : null,
             TypeAanvraag = invoer.TypeAanvraag, GewensteTiming = invoer.GewensteTiming,
             PrivacyAkkoord = true, PrivacyAkkoordOp = DateTimeOffset.UtcNow,
             WizardGegevens = string.IsNullOrWhiteSpace(invoer.WizardGegevens) ? null : invoer.WizardGegevens,

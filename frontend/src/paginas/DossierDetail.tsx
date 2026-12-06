@@ -14,7 +14,8 @@ import GlobaalOverzichtTab from './dossier/GlobaalOverzichtTab'
 import VoorstelDetail from './facturatie/VoorstelDetail'
 import { soortTekst } from './facturatie/gedeeld'
 
-interface ProjectKort { id: string; nummer?: number; naam?: string; volgnummer: number; werfadres: string; status: string }
+interface ProjectKort { id: string; nummer?: number; naam?: string; volgnummer: number; werfadres: string; status: string
+  subprojecten?: { id: string; naam: string }[] }
 interface DossierShell { dossier: { id: string; nummer: number; klant: Klant }; projecten: ProjectKort[] }
 // Offertes, orders en facturen van alle projecten samen (Tom 6 dec): het dossier is
 // de map van de klant, de data blijft per project, dit is de weergave erover.
@@ -42,6 +43,8 @@ export default function DossierDetail() {
   const qc = useQueryClient()
   const [tab, zetTab] = useState<'globaal' | 'overzicht' | 'productie' | 'offertes' | 'facturatie' | 'communicatie'>('globaal')
   const [openFactuur, zetOpenFactuur] = useState<string | null>(null)
+  // Gekozen subproject in de projectenlijst links (filtert de samenstelling).
+  const [subFilter, zetSubFilter] = useState('')
   const { data } = useQuery({ queryKey: ['dossier', projectId], queryFn: () => api.get<Dossier>(`/projecten/${projectId}`) })
   const { data: mij } = useQuery({ queryKey: ['mij'], queryFn: () => api.get<{ rollen: string[] }>('/medewerkers/mij'), staleTime: 5 * 60 * 1000 })
   const isBeheerder = mij?.rollen.includes('beheerder') ?? false
@@ -162,13 +165,11 @@ export default function DossierDetail() {
   const { project, offertes, order, communicatie, contactmomenten } = data
   // Klant en planning en Productie zijn hier bewust verborgen (Tom 28 nov); de
   // code blijft staan omdat we die velden later nog nodig hebben.
-  // Samenstelling en Communicatie gaan over het gekozen project; Offertes en
-  // Facturatie over het hele dossier (alle projecten, met per regel het project).
+  // Vier tabbladen op dossierniveau (Tom 6 dec): Projecten toont links de projecten
+  // met hun subprojecten en rechts de samenstelling; de andere drie gaan over het hele dossier.
   const tabs = [
-    ['globaal', 'Samenstelling'],
-    ['communicatie', 'Communicatie']
-  ] as const
-  const dossierTabs = [
+    ['globaal', 'Projecten'],
+    ['communicatie', 'Communicatie'],
     ['offertes', `Offertes (${fin?.offertes.length ?? offertes.length})`],
     ['facturatie', `Facturatie (${fin?.facturen.length ?? 0})`]
   ] as const
@@ -217,8 +218,17 @@ export default function DossierDetail() {
           <span>{project.klant.type === 'bedrijf' ? 'Bedrijf' : 'Particulier'}</span>
         </>} />
       {klantFout && <div className="mb-4"><Melding soort="fout">{klantFout}</Melding></div>}
+      <div className="mb-5 flex gap-1 border-b border-inkt/10">
+        {tabs.map(([sleutel, tekst]) => (
+          <button key={sleutel} onClick={() => zetTab(sleutel)}
+            className={clsx('focusring px-4 py-2 text-sm font-semibold',
+              tab === sleutel ? 'border-b-2 border-bronze-500 text-inkt' : 'text-inkt-muted hover:text-inkt')}>
+            {tekst}
+          </button>
+        ))}
+      </div>
       <div className="flex items-start gap-6">
-        <aside className="w-56 flex-none">
+        {tab === 'globaal' && <aside className="w-60 flex-none">
           <div className="rounded-card border border-inkt/[.07] bg-vlak-surface shadow-sm">
             <header className="flex items-center justify-between border-b border-inkt/[.07] px-4 py-3">
               <h2 className="font-sans text-base font-semibold text-inkt">Projecten</h2>
@@ -236,7 +246,7 @@ export default function DossierDetail() {
                   ) : (
                     <div className={clsx('group flex items-center justify-between gap-1 rounded-control px-2',
                       p.id === projectId ? 'bg-bronze-500/10' : 'hover:bg-bronze-500/[.06]')}>
-                      <button type="button" onClick={() => navigeer({ to: '/dossiers/$projectId', params: { projectId: p.id } })}
+                      <button type="button" onClick={() => { zetSubFilter(''); navigeer({ to: '/dossiers/$projectId', params: { projectId: p.id } }) }}
                         className={clsx('focusring flex-1 truncate py-1.5 text-left text-sm font-semibold',
                           p.id === projectId ? 'text-bronze-600' : 'text-inkt-body')}>
                         {p.naam || `Project ${p.volgnummer}`}
@@ -244,37 +254,34 @@ export default function DossierDetail() {
                       <PotloodKnop onClick={() => { zetHernoemId(p.id); zetHernoemNaam(p.naam || `Project ${p.volgnummer}`) }} label="Project hernoemen" />
                     </div>
                   )}
+                  {/* Subprojecten onder hun project. */}
+                  {!!p.subprojecten?.length && (
+                    <ul className="mb-1 ml-3 border-l border-inkt/10 pl-2">
+                      {p.subprojecten.map(sp => {
+                        const actief = p.id === projectId && subFilter === `s:${sp.id}`
+                        return (
+                          <li key={sp.id}>
+                            <button type="button"
+                              onClick={() => { zetSubFilter(`s:${sp.id}`); if (p.id !== projectId) navigeer({ to: '/dossiers/$projectId', params: { projectId: p.id } }) }}
+                              className={clsx('focusring w-full truncate rounded-control px-2 py-1 text-left text-[13px]',
+                                actief ? 'bg-bronze-500/10 font-semibold text-bronze-600' : 'text-inkt-muted hover:bg-bronze-500/[.06]')}>
+                              {sp.naam}</button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
                 </li>
               ))}
             </ul>
           </div>
-        </aside>
+        </aside>}
         <div className="min-w-0 flex-1">
-          <div className="mb-3 flex items-baseline gap-2">
+          {tab === 'globaal' && <div className="mb-3 flex items-baseline gap-2">
             <span className="text-lg font-semibold text-inkt">{project.naam || 'Project'}</span>
             {project.werfadres && <span className="text-sm text-inkt-muted">· {project.werfadres}</span>}
             <PotloodKnop label="Project bewerken" onClick={() => zetProjBewerk({ naam: project.naam ?? '', werfadres: project.werfadres ?? '' })} />
-          </div>
-      <div className="mb-5 flex gap-1 border-b border-inkt/10">
-        {tabs.map(([sleutel, tekst]) => (
-          <button key={sleutel} onClick={() => zetTab(sleutel)}
-            className={clsx('focusring px-4 py-2 text-sm font-semibold',
-              tab === sleutel ? 'border-b-2 border-bronze-500 text-inkt' : 'text-inkt-muted hover:text-inkt')}>
-            {tekst}
-          </button>
-        ))}
-        <span className="mx-3 my-2 w-px bg-inkt/15" aria-hidden />
-        <span className="self-center pr-1 text-[11px] font-semibold uppercase tracking-wider text-inkt-faint">
-          {shell?.dossier.nummer ? `Dossier ${shell.dossier.nummer}` : 'Dossier'}</span>
-        {dossierTabs.map(([sleutel, tekst]) => (
-          <button key={sleutel} onClick={() => zetTab(sleutel)}
-            className={clsx('focusring px-4 py-2 text-sm font-semibold',
-              tab === sleutel ? 'border-b-2 border-bronze-500 text-inkt' : 'text-inkt-muted hover:text-inkt')}>
-            {tekst}
-          </button>
-        ))}
-      </div>
-
+          </div>}
       {tab === 'overzicht' && (
         <div className="grid grid-cols-2 gap-6">
           <Paneel titel="Klantgegevens" actie={<PotloodKnop onClick={openKlantBewerk} />}>
@@ -364,6 +371,7 @@ export default function DossierDetail() {
       )}
 
       {tab === 'globaal' && <GlobaalOverzichtTab projectId={projectId} projectNaam={project.naam || 'Project'}
+        filter={subFilter} zetFilter={zetSubFilter}
         onHernoem={() => zetProjBewerk({ naam: project.naam ?? '', werfadres: project.werfadres ?? '' })} />}
 
       {tab === 'productie' && <ProductieTab projectId={projectId} />}

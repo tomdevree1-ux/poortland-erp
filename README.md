@@ -258,6 +258,10 @@ doorzichtigheid, gewicht, voorbehandeling, RAL-code en lakklasse per project, su
 Algemeen) en rubriek (afsluitingen of hekwerk), met RLS op het domein project. Endpoint
 `PUT /api/v1/samenstelling/projecten/{id}/kenmerken`. Toegepast op dev op 2026-12-06.
 
+**0060 behandeling per lijn (2026-12-06).** `projectregel.voorbehandeling`, `ral_code` en
+`lakklasse`; dezelfde kolommen gaan weg uit `rubriek_kenmerk`. Endpoint
+`PUT /api/v1/samenstelling/regels/{id}/behandeling`.
+
 ## Lokaal draaien
 
 1. **Databank.** De migraties staan al op het dev project (of speel ze af met de Supabase CLI:

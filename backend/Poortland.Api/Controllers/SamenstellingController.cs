@@ -22,7 +22,8 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         WerkbonType? LsbType, int? LsbPlaatsingNummer);
     public record StatusInvoer(string? Status);
     public record KenmerkInvoer(Guid? SubprojectId, string Rubriek, string? Model, string? Materiaal,
-        string? Doorzichtigheid, string? Gewicht, string? Voorbehandeling, string? RalCode, string? Lakklasse);
+        string? Doorzichtigheid, string? Gewicht);
+    public record BehandelingInvoer(string? Voorbehandeling, string? RalCode, string? Lakklasse);
     static readonly string[] KenmerkRubrieken = ["afsluitingen", "hekwerk"];
     static readonly string[] Materialen = ["staal", "aluminium", "inox", "metaal_hout", "metaal_andere", "hout_massief"];
     static readonly string[] Doorzichtigheden = ["d0", "d0_25", "d25_80", "d80_100"];
@@ -70,13 +71,13 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
             regels = regels.Select(r => new
             {
                 r.Id, r.Rubriek, r.SubprojectId, r.OnderdeelId, r.ArtikelId, r.ArtikelCode, r.Omschrijving,
-                r.Aantal, r.OpdrachtSoort, r.GeplandeDatum, r.LsbType, r.LsbPlaatsingNummer, r.Status
+                r.Aantal, r.OpdrachtSoort, r.GeplandeDatum, r.LsbType, r.LsbPlaatsingNummer, r.Status,
+                r.Voorbehandeling, r.RalCode, r.Lakklasse
             }),
             werkbonnen = bonnen,
             kenmerken = await db.RubriekKenmerken.AsNoTracking()
                 .Where(k => k.ProjectId == projectId && k.VerwijderdOp == null)
-                .Select(k => new { k.Id, k.SubprojectId, k.Rubriek, k.Model, k.Materiaal, k.Doorzichtigheid,
-                    k.Gewicht, k.Voorbehandeling, k.RalCode, k.Lakklasse })
+                .Select(k => new { k.Id, k.SubprojectId, k.Rubriek, k.Model, k.Materiaal, k.Doorzichtigheid, k.Gewicht })
                 .ToListAsync()
         });
     }
@@ -91,9 +92,6 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         if (Leeg(invoer.Materiaal) is { } m && !Materialen.Contains(m)) return Fout("Onbekend materiaal.");
         if (Leeg(invoer.Doorzichtigheid) is { } d && !Doorzichtigheden.Contains(d)) return Fout("Onbekende doorzichtigheid.");
         if (Leeg(invoer.Gewicht) is { } g && !Gewichten.Contains(g)) return Fout("Onbekende gewichtsklasse.");
-        if (Leeg(invoer.Voorbehandeling) is { } vb && !Voorbehandelingen.Contains(vb)) return Fout("Onbekende voorbehandeling.");
-        if (Leeg(invoer.Lakklasse) is { } lk && !Lakklassen.Contains(lk)) return Fout("Onbekende lakklasse.");
-        if (Leeg(invoer.RalCode) is { Length: > 40 }) return Fout("De RAL-code is te lang.");
         if (!await db.Projecten.AnyAsync(p => p.Id == projectId && p.VerwijderdOp == null)) return NotFound();
         if (invoer.SubprojectId is { } sid &&
             !await db.Subprojecten.AnyAsync(s => s.Id == sid && s.ProjectId == projectId && s.VerwijderdOp == null))
@@ -110,11 +108,25 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         k.Materiaal = Keuze(invoer.Materiaal, Materialen);
         k.Doorzichtigheid = Keuze(invoer.Doorzichtigheid, Doorzichtigheden);
         k.Gewicht = Keuze(invoer.Gewicht, Gewichten);
-        k.Voorbehandeling = Keuze(invoer.Voorbehandeling, Voorbehandelingen);
-        k.RalCode = Leeg(invoer.RalCode);
-        k.Lakklasse = Keuze(invoer.Lakklasse, Lakklassen);
         await db.SaveChangesAsync();
         return Ok(new { k.Id });
+    }
+
+    // Behandeling van één lijn (migratie 0060): voorbehandeling, RAL-code en lakklasse.
+    [HttpPut("regels/{id:guid}/behandeling")]
+    public async Task<IActionResult> ZetBehandeling(Guid id, BehandelingInvoer invoer)
+    {
+        if (Leeg(invoer.Voorbehandeling) is { } vb && !Voorbehandelingen.Contains(vb)) return Fout("Onbekende voorbehandeling.");
+        if (Leeg(invoer.Lakklasse) is { } lk && !Lakklassen.Contains(lk)) return Fout("Onbekende lakklasse.");
+        if (Leeg(invoer.RalCode) is { Length: > 40 }) return Fout("De RAL-code is te lang.");
+        var regel = await db.Projectregels.FirstOrDefaultAsync(r => r.Id == id && r.VerwijderdOp == null);
+        if (regel is null) return NotFound();
+        if (regel.Rubriek == "opdracht") return Fout("Een opdracht heeft geen behandeling.");
+        regel.Voorbehandeling = Leeg(invoer.Voorbehandeling);
+        regel.RalCode = Leeg(invoer.RalCode);
+        regel.Lakklasse = Leeg(invoer.Lakklasse);
+        await db.SaveChangesAsync();
+        return Ok(new { regel.Id });
     }
 
     // ---- Subprojecten ----

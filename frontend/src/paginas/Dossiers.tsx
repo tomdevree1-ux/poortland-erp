@@ -7,16 +7,17 @@ import { euro, leeg, weergaveNaam } from '../lib/formaat'
 import type { ProjectRij } from '../lib/types'
 import { Badge, Invoer, LegeStaat, PaginaKop, Th, Td, rijKlik } from '../ui'
 
-// Houdt de volgorde van de server aan (nieuwste of beste zoektreffer eerst) en
-// zet de projecten van dezelfde klant onder elkaar.
-function perKlant(projecten: ProjectRij[]) {
-  const groepen = new Map<string, { projecten: ProjectRij[] }>()
+// Eén rij per dossier (Tom 6 dec): een klant heeft één dossier, de projecten
+// staan erin. De volgorde van de server (nieuwste of beste zoektreffer eerst) blijft.
+function perDossier(projecten: ProjectRij[]) {
+  const groepen = new Map<string, ProjectRij[]>()
   for (const p of projecten) {
-    const g = groepen.get(p.klant.id) ?? { projecten: [] }
-    g.projecten.push(p)
-    groepen.set(p.klant.id, g)
+    const sleutel = p.dossierId ?? p.klant.id
+    groepen.set(sleutel, [...(groepen.get(sleutel) ?? []), p])
   }
-  return [...groepen.values()]
+  return [...groepen.entries()].map(([sleutel, lijst]) => ({
+    sleutel, projecten: [...lijst].sort((x, y) => (x.volgnummer ?? 0) - (y.volgnummer ?? 0))
+  }))
 }
 
 export default function Dossiers() {
@@ -44,21 +45,34 @@ export default function Dossiers() {
             <Th>Nr</Th><Th>Klant</Th><Th>Adres</Th><Th>Telefoon</Th><Th>Status</Th><Th rechts>Waarde</Th>
           </tr></thead>
           <tbody>
-            {/* Per klant gegroepeerd: een klantendossier kan meerdere projecten tellen. */}
-            {perKlant(projecten ?? []).map(groep => groep.projecten.map((p, i) => (
-              <tr key={p.id} className={rijKlik}
-                onClick={() => navigeer({ to: '/dossiers/$projectId', params: { projectId: p.id } })}>
-                <Td className="cijfers font-semibold text-bronze-600">{p.nummer ?? '—'}</Td>
-                <Td className={i === 0 ? 'font-semibold' : 'text-inkt-faint'}>
-                  {i === 0 ? weergaveNaam(p.klant) : '↳ zelfde klant'}
-                  {i === 0 && groep.projecten.length > 1 && <span className="ml-2 text-xs font-normal text-inkt-muted">{groep.projecten.length} projecten</span>}
-                </Td>
-                <Td className="text-inkt-muted">{p.werfadres}</Td>
-                <Td className="whitespace-nowrap text-inkt-muted">{leeg(p.klant.telefoon)}</Td>
-                <Td><Badge status={p.status} /></Td>
-                <Td rechts>{euro(p.offerteWaarde)}</Td>
-              </tr>
-            )))}
+            {perDossier(projecten ?? []).map(({ sleutel, projecten: lijst }) => {
+              const eerste = lijst[0]
+              const open = (id: string) => navigeer({ to: '/dossiers/$projectId', params: { projectId: id } })
+              const waarde = lijst.reduce((som, p) => som + (p.offerteWaarde ?? 0), 0)
+              const adres = lijst.map(p => p.werfadres).find(a => a?.trim())
+              return (
+                <tr key={sleutel} className={rijKlik} onClick={() => open(eerste.id)}>
+                  <Td className="cijfers font-semibold text-bronze-600">{eerste.dossierNummer ?? '—'}</Td>
+                  <Td>
+                    <div className="font-semibold">{weergaveNaam(eerste.klant)}</div>
+                    {lijst.length > 1 && (
+                      <div className="mt-1 flex flex-wrap gap-1.5">
+                        {lijst.map(p => (
+                          <button key={p.id} type="button"
+                            onClick={e => { e.stopPropagation(); open(p.id) }}
+                            className="focusring rounded-chip border border-inkt/15 px-2 py-0.5 text-xs text-inkt-muted hover:border-bronze-500 hover:text-bronze-600">
+                            {p.naam || `Project ${p.volgnummer ?? ''}`}</button>
+                        ))}
+                      </div>
+                    )}
+                  </Td>
+                  <Td className="text-inkt-muted">{leeg(adres)}</Td>
+                  <Td className="whitespace-nowrap text-inkt-muted">{leeg(eerste.klant.telefoon)}</Td>
+                  <Td><Badge status={eerste.status} /></Td>
+                  <Td rechts>{lijst.some(p => p.offerteWaarde != null) ? euro(waarde) : euro(undefined)}</Td>
+                </tr>
+              )
+            })}
           </tbody>
         </table>
       )}

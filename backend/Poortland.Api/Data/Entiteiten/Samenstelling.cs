@@ -29,6 +29,10 @@ public class SubprojectOnderdeel : BasisEntiteit
 
 public class Projectregel : BasisEntiteit
 {
+    // Behandeling per lijn (migratie 0060, Tom 6 dec).
+    public string? Voorbehandeling { get; set; }
+    public string? RalCode { get; set; }
+    public string? Lakklasse { get; set; }
     public Guid ProjectId { get; set; }
     public Guid? SubprojectId { get; set; }
     public Guid? OnderdeelId { get; set; }
@@ -60,7 +64,4 @@ public class RubriekKenmerk : BasisEntiteit
     public string? Materiaal { get; set; }
     public string? Doorzichtigheid { get; set; }
     public string? Gewicht { get; set; }
-    public string? Voorbehandeling { get; set; }
-    public string? RalCode { get; set; }
-    public string? Lakklasse { get; set; }
 }

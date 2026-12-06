@@ -11,7 +11,7 @@ export default function WizardPaneel({ groepen, bewerkbaar, onBewerk }: {
   onBewerk: () => void
 }) {
   return (
-          <Paneel titel="Offerteaanvraag (wizard van de website)" actie={bewerkbaar && <PotloodKnop onClick={onBewerk} />}>
+          <Paneel titel="Offerteaanvraag" actie={bewerkbaar && <PotloodKnop onClick={onBewerk} />}>
             {groepen.map(groep => (
               <section key={groep.titel} className="mb-4 last:mb-0">
                 <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-[.14em] text-bronze-600">{groep.titel}</h3>
