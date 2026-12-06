@@ -128,6 +128,20 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
         return Ok(new { project.Id, project.FactuurAan });
     }
 
+    // Projectkanban in de planning (Tom 6 dec): slepen naar een kolom wijzigt de
+    // status. Welke overgang welke rol mag, bewaakt de trigger uit 0005.
+    [HttpPost("{id:guid}/status")]
+    [VereistRol("verkoop", "planning", "productie", "montage", "boekhouding")]
+    public async Task<IActionResult> ZetStatus(Guid id, ProjectStatusInvoer invoer)
+    {
+        var project = await db.Projecten.FirstOrDefaultAsync(p => p.Id == id && p.VerwijderdOp == null);
+        if (project is null) return NotFound();
+        if (project.Status == invoer.Status) return Ok(new { project.Id, project.Status });
+        project.Status = invoer.Status;
+        await db.SaveChangesAsync();
+        return Ok(new { project.Id, project.Status });
+    }
+
     [HttpPatch("{id:guid}")]
     [VereistRol("verkoop")]
     public async Task<IActionResult> Wijzig(Guid id, ProjectWijziging invoer)
@@ -143,3 +157,4 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
 
 public record ProjectAanmaken(Guid DossierId, string? Naam, string? Werfadres);
 public record ProjectWijziging(string? Naam, string? Werfadres);
+public record ProjectStatusInvoer(OrderStatus Status);

@@ -5,6 +5,7 @@ import { api } from '../lib/api'
 import { datum, weergaveNaam } from '../lib/formaat'
 import type { MedewerkerKeuze, PlanningsItemRij, PloegRij, Projectfase } from '../lib/types'
 import { Invoer, Knop, Melding, Modaal, PaginaKop, Selecteer, Selectievak, TekstVak } from '../ui'
+import ProjectKanban from './planning/ProjectKanban'
 
 /* TS-08: de centrale planning per week. De planner plant fases in met een
    medewerker of ploeg; iedereen leest mee (FR-010). */
@@ -32,12 +33,16 @@ function maandagVan(d: Date) {
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const plusDagen = (d: Date, n: number) => { const k = new Date(d); k.setDate(k.getDate() + n); return k }
 
-type Weergave = 'week' | 'bord' | 'maand' | 'dag'
+// Projecten = kanban per status; Ploegen = rijen per ploeg op dag, week of maand (Tom 6 dec).
+type Weergave = 'projecten' | 'ploegen' | 'week' | 'maand' | 'dag'
+type Periode = 'dag' | 'week' | 'maand'
 
 export default function Planning() {
   const qc = useQueryClient()
   const [fout, zetFout] = useState<string>()
-  const [weergave, zetWeergave] = useState<Weergave>('week')
+  const [weergave, zetWeergave] = useState<Weergave>('projecten')
+  const [periode, zetPeriode] = useState<Periode>('week')
+  const [dagSel, zetDagSel] = useState(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d })
   const [start, zetStart] = useState(() => maandagVan(new Date()))
   const [maand, zetMaand] = useState(() => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d })
   const dagen = [...Array(7)].map((_, i) => plusDagen(start, i))
@@ -49,14 +54,20 @@ export default function Planning() {
   const maandEinde = new Date(maand.getFullYear(), maand.getMonth() + 1, 0)
   const rasterStart = maandagVan(maandEerste)
   const wekenNodig = Math.ceil((((maandEerste.getDay() + 6) % 7) + maandEinde.getDate()) / 7)
-  const [van, tot] = weergave === 'maand'
+  // Kolommen van de ploegweergave volgen de gekozen periode.
+  const ploegDagen = periode === 'dag' ? [dagSel]
+    : periode === 'maand' ? [...Array(maandEinde.getDate())].map((_, i) => new Date(maand.getFullYear(), maand.getMonth(), i + 1))
+      : dagen
+  const [van, tot] = weergave === 'ploegen'
+    ? [iso(ploegDagen[0]), iso(ploegDagen[ploegDagen.length - 1])]
+    : weergave === 'maand'
     ? [iso(rasterStart), iso(plusDagen(rasterStart, wekenNodig * 7 - 1))]
     : weergave === 'dag'
       ? [iso(vandaag), iso(plusDagen(vandaag, 1))]
       : [iso(dagen[0]), iso(dagen[6])]
 
   const { data: items } = useQuery({
-    queryKey: ['planning', van, tot],
+    queryKey: ['planning', van, tot], enabled: weergave !== 'projecten',
     queryFn: () => api.get<PlanningsItemRij[]>(`/planning?van=${van}&tot=${tot}`)
   })
   const { data: medewerkers } = useQuery({
@@ -127,7 +138,7 @@ export default function Planning() {
     onError: bijFout
   })
 
-  const weekTekst = `${datum(van)} tot ${datum(tot)}`
+  const weekTekst = `${datum(iso(dagen[0]))} tot ${datum(iso(dagen[6]))}`
   const maandTekst = new Intl.DateTimeFormat('nl-BE', { month: 'long', year: 'numeric' }).format(maand)
 
   function ItemKaart({ item, groot }: { item: PlanningsItemRij; groot?: boolean }) {
@@ -173,7 +184,7 @@ export default function Planning() {
 
       <div className="mb-4 flex items-center justify-between gap-4">
         <div className="flex gap-1 rounded-control border border-inkt/10 p-1">
-          {([['week', 'Week'], ['bord', 'Planbord'], ['maand', 'Maand'], ['dag', 'Vandaag']] as [Weergave, string][]).map(([w, t]) => (
+          {([['projecten', 'Projecten'], ['ploegen', 'Ploegen'], ['week', 'Week'], ['maand', 'Maand'], ['dag', 'Vandaag']] as [Weergave, string][]).map(([w, t]) => (
             <button key={w} type="button" onClick={() => zetWeergave(w)}
               className={clsx('focusring rounded-[6px] px-3 py-1.5 text-sm font-semibold transition',
                 weergave === w ? 'bg-bronze-500 text-forest-950' : 'text-inkt-muted hover:text-inkt')}>
@@ -181,7 +192,25 @@ export default function Planning() {
             </button>
           ))}
         </div>
-        {weergave === 'maand' ? (
+        {weergave === 'projecten' ? <span /> : weergave === 'ploegen' ? (
+          <div className="flex items-center gap-3">
+            <div className="flex gap-1 rounded-control border border-inkt/10 p-1">
+              {([['dag', 'Dag'], ['week', 'Week'], ['maand', 'Maand']] as [Periode, string][]).map(([w, t]) => (
+                <button key={w} type="button" onClick={() => zetPeriode(w)}
+                  className={clsx('focusring rounded-[6px] px-3 py-1 text-sm font-semibold transition',
+                    periode === w ? 'bg-bronze-500/20 text-bronze-600' : 'text-inkt-muted hover:text-inkt')}>{t}</button>
+              ))}
+            </div>
+            <Knop variant="ghost" onClick={() => periode === 'dag' ? zetDagSel(d => plusDagen(d, -1))
+              : periode === 'week' ? zetStart(s => plusDagen(s, -7)) : zetMaand(m => new Date(m.getFullYear(), m.getMonth() - 1, 1))}>←</Knop>
+            <div className="w-52 text-center text-sm font-semibold capitalize text-inkt">
+              {periode === 'dag' ? new Intl.DateTimeFormat('nl-BE', { weekday: 'long', day: '2-digit', month: 'long' }).format(dagSel)
+                : periode === 'week' ? weekTekst : maandTekst}
+            </div>
+            <Knop variant="ghost" onClick={() => periode === 'dag' ? zetDagSel(d => plusDagen(d, 1))
+              : periode === 'week' ? zetStart(s => plusDagen(s, 7)) : zetMaand(m => new Date(m.getFullYear(), m.getMonth() + 1, 1))}>→</Knop>
+          </div>
+        ) : weergave === 'maand' ? (
           <div className="flex items-center gap-2">
             <Knop variant="ghost" onClick={() => zetMaand(m => new Date(m.getFullYear(), m.getMonth() - 1, 1))}>←</Knop>
             <div className="w-44 text-center text-sm font-semibold capitalize text-inkt">{maandTekst}</div>
@@ -218,16 +247,21 @@ export default function Planning() {
         </div>
       )}
 
-      {weergave === 'bord' && (
+      {weergave === 'projecten' && <ProjectKanban />}
+
+      {weergave === 'ploegen' && (
         <div className="overflow-x-auto rounded-control border border-inkt/10">
           <table className="w-full border-separate border-spacing-0 text-sm">
             <thead>
               <tr>
                 <th className="sticky left-0 bg-vlak-canvas px-3 py-2 text-left text-xs font-bold uppercase tracking-[0.1em] text-inkt-muted">Wie</th>
-                {dagen.map(dag => (
+                {ploegDagen.map(dag => (
                   <th key={iso(dag)} className={clsx('px-2 py-2 text-left text-xs font-bold uppercase tracking-[0.1em]',
-                    iso(dag) === iso(new Date()) ? 'text-bronze-600' : 'text-inkt-muted')}>
-                    {new Intl.DateTimeFormat('nl-BE', { weekday: 'short', day: '2-digit' }).format(dag)}
+                    iso(dag) === iso(new Date()) ? 'text-bronze-600' : 'text-inkt-muted',
+                    periode === 'maand' && [0, 6].includes(dag.getDay()) && 'bg-inkt/[.03]')}>
+                    {periode === 'maand'
+                      ? <span className="flex flex-col items-center leading-tight"><span className="text-[10px]">{new Intl.DateTimeFormat('nl-BE', { weekday: 'narrow' }).format(dag)}</span>{dag.getDate()}</span>
+                      : new Intl.DateTimeFormat('nl-BE', { weekday: periode === 'dag' ? 'long' : 'short', day: '2-digit' }).format(dag)}
                   </th>
                 ))}
               </tr>
@@ -236,16 +270,36 @@ export default function Planning() {
               {bordRijen.map(rij => (
                 <tr key={rij.sleutel} className="border-t border-inkt/[.06]">
                   <td className="sticky left-0 whitespace-nowrap border-t border-inkt/[.06] bg-vlak-canvas px-3 py-2 font-semibold">{rij.naam}</td>
-                  {dagen.map(dag => {
+                  {ploegDagen.map(dag => {
                     const sleutel = iso(dag)
                     const celItems = (items ?? []).filter(i => i.geplandeDatum === sleutel && rij.vanItem(i))
                     const dubbel = celItems.length > 1
+                    // Maand: compacte blokjes met het dossiernummer, details in de tooltip.
+                    if (periode === 'maand') return (
+                      <td key={sleutel} className={clsx('min-w-9 border-l border-t border-inkt/[.06] p-0.5 align-top',
+                        [0, 6].includes(dag.getDay()) && 'bg-inkt/[.03]')}>
+                        <div className="space-y-0.5">
+                          {celItems.map(item => (
+                            <button key={item.id} type="button" onClick={() => openBewerk(item)}
+                              title={`${item.project.nummer ? `${item.project.nummer} · ` : ''}${weergaveNaam(item.project.klant)} · ${faseTekst[item.fase]}`}
+                              className={clsx('focusring cijfers block w-full truncate rounded-[4px] border px-0.5 py-0.5 text-center text-[10px] font-semibold hover:border-bronze-500',
+                                statusKleur[item.status], dubbel && 'border-corten-500/70')}>
+                              {item.project.nummer ?? '•'}
+                            </button>
+                          ))}
+                          {celItems.length === 0 && (
+                            <button type="button" onClick={() => openNieuw(sleutel, rij.sleutel)} aria-label="Inplannen"
+                              className="focusring h-7 w-full rounded-[4px] text-xs text-transparent transition hover:bg-bronze-500/[.08] hover:text-bronze-600">+</button>
+                          )}
+                        </div>
+                      </td>
+                    )
                     return (
                       <td key={sleutel} className="min-w-32 border-t border-inkt/[.06] p-1 align-top">
                         <div className={clsx('min-h-12 space-y-1 rounded-control p-1',
                           dubbel && 'border border-corten-500/60 bg-corten-500/[.07]')}
                           title={dubbel ? 'Dubbel geboekt op deze dag' : undefined}>
-                          {celItems.map(item => <ItemKaart key={item.id} item={item} />)}
+                          {celItems.map(item => <ItemKaart key={item.id} item={item} groot={periode === 'dag'} />)}
                           {celItems.length === 0 && (
                             <button type="button" onClick={() => openNieuw(sleutel, rij.sleutel)} aria-label="Inplannen"
                               className="focusring h-11 w-full rounded-control text-inkt-faint transition hover:bg-bronze-500/[.08] hover:text-bronze-600">+</button>
