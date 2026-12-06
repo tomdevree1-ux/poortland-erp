@@ -54,7 +54,7 @@ export const RUBRIEKEN: { sleutel: Rubriek; titel: string }[] = [
 // Statussen per lijn (migratie 0053). Artikellijnen en opdrachtlijnen hebben elk
 // hun eigen set, elk met een eigen kleur. Lichte tinten, nooit een zwarte achtergrond.
 type StatusDef = { code: string; label: string; bg: string; text: string }
-const ARTIKEL_STATUSSEN: StatusDef[] = [
+export const ARTIKEL_STATUSSEN: StatusDef[] = [
   { code: 'VER', label: 'Vervangen', bg: '#f3e6e3', text: '#8a3b2e' },
   { code: 'BES', label: 'Besteld', bg: '#f6ecd9', text: '#8a6a1f' },
   { code: 'PRO', label: 'Doorgegeven aan productie', bg: '#e4ecf4', text: '#2f5577' },
@@ -218,14 +218,24 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
   })
   const [nieuw, zetNieuw] = useState<null | { rubriek: Rubriek; artikel: ArtikelKeuze | null; omschrijving: string; aantal: string; opdrachtSoort: string; geplandeDatum: string; hoortBij: string }>(null)
   const maakRegel = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const v = nieuw!
+      // Opdracht is vrije tekst (Tom 6 dec): elke ingevulde lijn wordt een eigen regel.
+      if (v.rubriek === 'opdracht') {
+        const lijnen = v.omschrijving.split('\n').map(l => l.trim()).filter(Boolean)
+        for (const lijn of lijnen)
+          await api.post(`/samenstelling/projecten/${projectId}/regels`, {
+            rubriek: 'opdracht', ...hoortBijUit(v.hoortBij), artikelId: null, werksoort: werkTab,
+            omschrijving: lijn, aantal: 1, opdrachtSoort: v.opdrachtSoort || null, geplandeDatum: v.geplandeDatum || null,
+            lsbType: null, lsbPlaatsingNummer: null
+          })
+        return
+      }
       return api.post(`/samenstelling/projecten/${projectId}/regels`, {
         rubriek: v.rubriek, ...hoortBijUit(v.hoortBij), artikelId: v.artikel?.id ?? null,
         werksoort: werkTab,
         omschrijving: v.omschrijving || null, aantal: Number(v.aantal.replace(',', '.')) || 1,
-        opdrachtSoort: v.rubriek === 'opdracht' ? (v.opdrachtSoort || null) : null,
-        geplandeDatum: v.rubriek === 'opdracht' ? (v.geplandeDatum || null) : null,
+        opdrachtSoort: null, geplandeDatum: null,
         lsbType: null, lsbPlaatsingNummer: null
       })
     },
@@ -324,7 +334,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                 <table className="w-full border-separate border-spacing-0">
                   <thead><tr>
                     {/* Status vooraan (Tom 6 dec). */}
-                    <Th>Status</Th><Th>Code</Th><Th midden>Aantal</Th><Th>Omschrijving</Th>{toonHoortBij && <Th>Hoort bij</Th>}{!opdracht && <Th>Details</Th>}
+                    <Th>Status</Th>{!opdracht && <><Th>Code</Th><Th midden>Aantal</Th></>}<Th>Omschrijving</Th>{toonHoortBij && <Th>Hoort bij</Th>}{!opdracht && <Th>Details</Th>}
                     {opdracht && <><Th>Soort</Th><Th>Gepland</Th></>}
                     {kolommenRb.map(k => (
                       <Th key={`${k.type}${k.nummer ?? ''}`}>
@@ -343,11 +353,13 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                             <StatusKiezer regel={r} opties={opdracht ? OPDRACHT_STATUSSEN : ARTIKEL_STATUSSEN} bezig={!bewerkModus}
                               onKies={code => zetStatus.mutate({ id: r.id, status: code })} />
                           </Td>
+                          {!opdracht && <>
                           <Td className="whitespace-nowrap font-mono text-xs text-inkt-muted">{r.artikelCode ?? ''}</Td>
                           <Td className="cijfers text-center">{b
                             ? <input value={String(b.aantal)} onChange={e => zetBewerk({ ...b, aantal: Number(e.target.value.replace(',', '.')) || 0 })}
                                 className="focusring h-8 w-16 rounded-control border border-inkt/15 bg-vlak-surface px-2 text-center text-sm" />
                             : r.aantal}</Td>
+                          </>}
                           <Td className="min-w-56">{b
                             ? <input value={b.omschrijving} onChange={e => zetBewerk({ ...b, omschrijving: e.target.value })}
                                 className="focusring h-8 w-full rounded-control border border-inkt/15 bg-vlak-surface px-2 text-sm" />
@@ -404,7 +416,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                     {nieuw?.rubriek === rb.sleutel && (
                       <tr>
                         <td colSpan={99} className="border-b border-inkt/[.06] bg-bronze-500/[.04] px-3 py-2.5 text-sm">
-                          <NieuweRegel waarde={nieuw} zet={zetNieuw} opdracht={opdracht}
+                          <NieuweRegel waarde={nieuw} zet={zetNieuw} opdracht={opdracht} werksoort={werkTab}
                             bezig={maakRegel.isPending} onBewaar={() => maakRegel.mutate()} onAnnuleer={() => zetNieuw(null)} />
                         </td>
                       </tr>
@@ -414,7 +426,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
               </div>
               {bewerkModus && nieuw?.rubriek !== rb.sleutel && (
                 <button type="button"
-                  onClick={() => zetNieuw({ rubriek: rb.sleutel, artikel: null, omschrijving: '', aantal: '1', opdrachtSoort: '', geplandeDatum: '', hoortBij: filter })}
+                  onClick={() => zetNieuw({ rubriek: rb.sleutel, artikel: null, omschrijving: '', aantal: '1', opdrachtSoort: rb.sleutel === 'opdracht' && werkTab !== 'onderhoud' ? werkTab : '', geplandeDatum: '', hoortBij: filter })}
                   className="focusring mt-3 flex w-full items-center justify-center gap-1.5 rounded-control border border-dashed border-inkt/25 py-2 text-sm font-semibold text-inkt-muted hover:border-bronze-500 hover:text-bronze-600">
                   <Plus size={15} /> Toevoegen</button>
               )}
@@ -474,11 +486,43 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
 }
 
 type NieuwVorm = { rubriek: Rubriek; artikel: ArtikelKeuze | null; omschrijving: string; aantal: string; opdrachtSoort: string; geplandeDatum: string; hoortBij: string }
-function NieuweRegel({ waarde, zet, opdracht, bezig, onBewaar, onAnnuleer }: {
-  waarde: NieuwVorm; zet: (v: NieuwVorm) => void; opdracht: boolean
+// Voorbeeldtekst volgens het gekozen tabblad (Tom 6 dec).
+const OPDRACHT_VOORBEELD: Record<string, string> = {
+  plaatsing: 'Plaatsen hekwerk\nAfvoer oude poort',
+  herstelling: 'Herstellen scharnier poort\nVervangen fotocel',
+  onderhoud: 'Onderhoud motor\nSmeren scharnieren'
+}
+function NieuweRegel({ waarde, zet, opdracht, werksoort, bezig, onBewaar, onAnnuleer }: {
+  waarde: NieuwVorm; zet: (v: NieuwVorm) => void; opdracht: boolean; werksoort: string
   bezig: boolean; onBewaar: () => void; onAnnuleer: () => void
 }) {
-  const kanBewaren = opdracht ? !!(waarde.artikel || waarde.omschrijving.trim()) : !!waarde.artikel
+  const kanBewaren = opdracht ? !!waarde.omschrijving.trim() : !!waarde.artikel
+  // Opdracht: enkel vrije tekst, elke lijn een eigen regel (Tom 6 dec).
+  if (opdracht) {
+    const aantal = waarde.omschrijving.split('\n').filter(l => l.trim()).length
+    return (
+      <form className="grid grid-cols-1 gap-3 py-1 md:grid-cols-6" onSubmit={e => { e.preventDefault(); if (kanBewaren) onBewaar() }}>
+        <label className="md:col-span-4">
+          <span className="mb-1.5 block text-sm font-semibold text-inkt-body">Opdracht</span>
+          <textarea autoFocus rows={3} value={waarde.omschrijving} placeholder={OPDRACHT_VOORBEELD[werksoort] ?? ''}
+            onChange={e => zet({ ...waarde, omschrijving: e.target.value })}
+            className="focusring w-full rounded-control border border-inkt/15 bg-vlak-surface px-3 py-2 text-sm" />
+        </label>
+        <div className="space-y-3 md:col-span-2">
+          <Selecteer label="Soort" value={waarde.opdrachtSoort} onChange={e => zet({ ...waarde, opdrachtSoort: e.target.value })}>
+            <option value="">Geen</option>
+            {OPDRACHTSOORTEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
+          </Selecteer>
+          <Invoer label="Gepland" optioneel type="date" value={waarde.geplandeDatum} onChange={e => zet({ ...waarde, geplandeDatum: e.target.value })} />
+        </div>
+        <div className="flex justify-end gap-2 md:col-span-6">
+          <Knop type="button" variant="ghost" onClick={onAnnuleer}>Annuleren</Knop>
+          <Knop type="submit" variant="primair" disabled={bezig || !kanBewaren}>
+            {aantal > 1 ? `${aantal} regels toevoegen` : 'Toevoegen'}</Knop>
+        </div>
+      </form>
+    )
+  }
   return (
     <form className="grid grid-cols-1 gap-3 py-1 md:grid-cols-6" onSubmit={e => { e.preventDefault(); if (kanBewaren) onBewaar() }}>
       <div className="md:col-span-2">
@@ -486,7 +530,6 @@ function NieuweRegel({ waarde, zet, opdracht, bezig, onBewaar, onAnnuleer }: {
           onKies={a => zet({ ...waarde, artikel: a, omschrijving: a && !waarde.omschrijving ? a.naam : waarde.omschrijving })} />
       </div>
       <Invoer label="Omschrijving" className="md:col-span-2" value={waarde.omschrijving}
-        placeholder={opdracht ? 'Plaatsen hekwerk' : undefined}
         onChange={e => zet({ ...waarde, omschrijving: e.target.value })} />
       <Invoer label="Aantal" className={opdracht ? undefined : 'md:col-span-2'} inputMode="decimal" value={waarde.aantal} onChange={e => zet({ ...waarde, aantal: e.target.value })} />
       {/* Geen Hoort bij: een nieuwe regel komt bij het subproject dat bovenaan gekozen is (Tom 6 dec). */}
@@ -709,20 +752,21 @@ function WerkKaarten({ subprojectId, bonnen, actief, onKies }: {
         const aan = actief === type
         return (
           <button key={type} type="button" role="tab" aria-selected={aan} onClick={() => onKies(type)}
-            className={clsx('focusring relative flex-1 rounded-t-card border px-4 text-left transition',
+            className={clsx('focusring relative flex h-[68px] flex-1 flex-col justify-center rounded-t-card border border-t-[3px] px-4 text-left transition',
               aan
-                ? '-mb-px border-inkt/10 border-b-[#F3EEE4] border-t-[3px] border-t-bronze-500 bg-[#F3EEE4] pb-3 pt-3'
-                : 'border-transparent bg-transparent pb-2.5 pt-2.5 hover:bg-inkt/[.03]')}>
+                ? '-mb-px border-inkt/10 border-b-[#F3EEE4] border-t-bronze-500 bg-[#F3EEE4]'
+                : 'border-transparent bg-transparent hover:bg-inkt/[.03]')}>
+            {/* Vaste hoogte (Tom 6 dec): altijd twee regels, ook zonder bon. */}
             <div className="flex items-center justify-between gap-2">
               <span className={clsx('flex items-center gap-2 text-sm font-semibold', aan ? 'text-inkt' : 'text-inkt-muted')}>
                 <Icoon size={16} className={aan ? 'text-bronze-600' : 'text-inkt-faint'} />{titel}</span>
-              {laatste ? <Badge status={laatste.status} /> : <span className="text-xs text-inkt-faint">Nog geen bon</span>}
+              {laatste && <Badge status={laatste.status} />}
             </div>
-            {laatste && (
-              <div className="mt-1 text-xs text-inkt-muted">
-                {laatste.uitvoeringsdatum ? datum(laatste.uitvoeringsdatum) : 'Geen datum'}{lijst.length > 1 && ` · ${lijst.length} bonnen`}
-              </div>
-            )}
+            <div className="mt-1 text-xs text-inkt-muted">
+              {laatste
+                ? <>{laatste.uitvoeringsdatum ? datum(laatste.uitvoeringsdatum) : 'Geen datum'}{lijst.length > 1 && ` · ${lijst.length} bonnen`}</>
+                : <span className="text-inkt-faint">Nog geen bon</span>}
+            </div>
           </button>
         )
       })}
