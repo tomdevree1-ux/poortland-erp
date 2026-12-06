@@ -180,24 +180,10 @@ export default function DossierDetail() {
   const magBoekhouden = (mij?.rollen ?? []).some(r => ['boekhouding', 'beheerder'].includes(r))
   return (
     <>
-      <PaginaKop
-        titel={weergaveNaam(project.klant)}
-        actie={<div className="flex items-center gap-2">
-          {isBeheerder && <Knop variant="destructief" onClick={() => zetVerwijderOpen(true)}>Verwijderen</Knop>}
-          {/* TS-06 sectie 9.7: ramingen en offertes maak je op de lead. Een project
-              zonder lead (bv. extra project in het dossier) houdt de knoppen. */}
-          {data.leadId ? (
-            <Knop variant="primair" onClick={() => navigeer({ to: '/leads/$leadId', params: { leadId: data.leadId! } })}>
-              Offerte</Knop>
-          ) : (
-            <>
-              <Knop variant="secundair" onClick={() => maakOfferte.mutate('prijsraming')} disabled={maakOfferte.isPending}>
-                Prijsraming maken ↗</Knop>
-              <Knop variant="primair" onClick={() => maakOfferte.mutate('offerte')} disabled={maakOfferte.isPending}>
-                {offertes.length ? 'Nieuwe offerteversie ↗' : 'Offerte maken ↗'}</Knop>
-            </>
-          )}
-        </div>} />
+      {/* Geen paginatitel en geen knoppen Verwijderen en Offerte bovenaan meer: de contactkop
+          toont de klant, offertes staan in het tabblad Offertes (Tom 6 dec). Een project
+          verwijderen kan nog in Project bewerken (beheerder). */}
+      <div className="h-2" />
       <Modaal open={verwijderOpen} titel="Project verwijderen?" onSluit={() => zetVerwijderOpen(false)}>
         <p className="text-sm text-inkt-body">Dit verwijdert project {project.naam || ''} van {weergaveNaam(project.klant)} uit de werking. De audit trail bewaart de historiek.</p>
         <div className="mt-6 flex justify-end gap-2">
@@ -227,7 +213,9 @@ export default function DossierDetail() {
           </button>
         ))}
       </div>
-      <div className="flex items-start gap-6">
+      {/* Minstens een schermhoogte, zodat een korter tabblad (Communicatie) de pagina
+          niet laat terugspringen naar boven (Tom 6 dec). */}
+      <div className="flex min-h-[100vh] items-start gap-6">
         {tab === 'globaal' && <aside className="w-60 flex-none">
           <div className="rounded-card border border-inkt/[.07] bg-vlak-surface shadow-sm">
             <header className="flex items-center justify-between border-b border-inkt/[.07] px-4 py-3">
@@ -494,7 +482,9 @@ export default function DossierDetail() {
           <form className="space-y-4" onSubmit={e => { e.preventDefault(); bewerkProject.mutate() }}>
             <Invoer label="Naam" value={projBewerk.naam} onChange={e => zetProjBewerk({ ...projBewerk, naam: e.target.value })} required />
             <Invoer label="Werfadres" optioneel value={projBewerk.werfadres} onChange={e => zetProjBewerk({ ...projBewerk, werfadres: e.target.value })} />
-            <div className="flex justify-end gap-2">
+            <div className="flex items-center justify-end gap-2">
+              {isBeheerder && <Knop type="button" variant="ghost" className="mr-auto text-corten-600"
+                onClick={() => { zetProjBewerk(null); zetVerwijderOpen(true) }}>Project verwijderen</Knop>}
               <Knop type="button" variant="ghost" onClick={() => zetProjBewerk(null)}>Annuleren</Knop>
               <Knop variant="primair" disabled={bewerkProject.isPending || !projBewerk.naam.trim()}>{bewerkProject.isPending ? 'Bezig…' : 'Opslaan'}</Knop>
             </div>
