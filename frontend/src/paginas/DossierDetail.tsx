@@ -218,7 +218,7 @@ export default function DossierDetail() {
       {/* Minstens een schermhoogte, zodat een korter tabblad (Communicatie) de pagina
           niet laat terugspringen naar boven (Tom 6 dec). */}
       <div className="flex min-h-[100vh] items-start gap-6">
-        {tab === 'globaal' && <aside className="w-60 flex-none">
+        {tab === 'globaal' && <aside className="w-72 flex-none">
           <div className="rounded-card border border-inkt/[.07] bg-vlak-surface shadow-sm">
             <header className="flex items-center justify-between border-b border-inkt/[.07] px-4 py-3">
               <h2 className="font-sans text-base font-semibold text-inkt">Projecten</h2>
@@ -241,6 +241,7 @@ export default function DossierDetail() {
                           p.id === projectId ? 'text-bronze-600' : 'text-inkt-body')}>
                         {p.naam || `Project ${p.volgnummer}`}
                       </button>
+                      <span className="flex-none whitespace-nowrap"><Badge status={p.status} /></span>
                       <PotloodKnop onClick={() => { zetHernoemId(p.id); zetHernoemNaam(p.naam || `Project ${p.volgnummer}`) }} label="Project hernoemen" />
                     </div>
                   )}
