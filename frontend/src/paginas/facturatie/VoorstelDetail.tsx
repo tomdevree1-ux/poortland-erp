@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { KlantKop, KopChip } from '../../ContactHeader'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Download } from 'lucide-react'
@@ -85,13 +86,10 @@ export default function VoorstelDetail({ id, magBoekhouden, onSluit, onWijzig }:
     <Modaal open titel={`${soortTekst[v.soort]} · dossier ${v.project.nummer ?? '—'}`} onSluit={onSluit}>
       <div className="space-y-4">
         <div className="flex items-start justify-between gap-2">
-          <div>
-            <p className="font-semibold text-inkt">{weergaveNaam(v.klant)}</p>
-            {v.klant.bedrijfsnaam && (v.klant.voornaam || v.klant.naam) && (
-              <p className="text-xs text-inkt-muted">t.a.v. {persoon(v.klant.voornaam, v.klant.naam)}</p>
-            )}
-            <p className="text-xs text-inkt-muted">{v.project.werfadres}</p>
-            {v.klant.btwNummer && <p className="text-xs text-inkt-faint">Btw {v.klant.btwNummer}</p>}
+          {/* Dezelfde contactkop als op het dossier (SSOT); het werfadres eronder. */}
+          <div className="min-w-0 flex-1">
+            <KlantKop projectId={v.project.id} links={<KopChip>Dossier {v.project.nummer ?? '—'}</KopChip>} />
+            <p className="-mt-3 text-xs text-inkt-muted">Werf: {v.project.werfadres}</p>
           </div>
           <Badge status={v.status} />
         </div>

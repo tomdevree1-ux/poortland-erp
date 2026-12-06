@@ -59,6 +59,20 @@ public class ArtikelenController(PoortlandDbContext db, ClaimsContext claims) : 
         return Ok(new { aantal, pagina, paginaGrootte = PaginaGrootte, rijen });
     }
 
+    // De volledige actieve catalogus in een lichte vorm voor het zoekveld (Tom 6 dec:
+    // zoeken moet sneller). Met ± 900 artikelen is dat een kleine download die de
+    // browser bewaart en lokaal filtert, zodat elke toetsaanslag meteen treffers geeft.
+    [HttpGet("keuzelijst")]
+    public async Task<IActionResult> Keuzelijst()
+    {
+        var rijen = await db.Artikelen.AsNoTracking()
+            .Where(a => a.VerwijderdOp == null && a.IsActief)
+            .OrderBy(a => a.Code)
+            .Select(a => new { a.Id, a.Code, a.Naam, a.Eenheid, a.Merk, a.Categorie2 })
+            .ToListAsync();
+        return Ok(rijen);
+    }
+
     // De keuzelijsten van de filters, rechtstreeks uit de gegevens zodat ze
     // meegroeien wanneer Poortland een categorie of leverancier toevoegt.
     [HttpGet("filters")]

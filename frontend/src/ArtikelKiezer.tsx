@@ -1,20 +1,22 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Search, X } from 'lucide-react'
 import { api } from './lib/api'
 import { VeldLabel } from './ui'
 
-/* Zoekveld dat een artikel uit de catalogus oplevert. De catalogus telt 910
-   regels, dus de lijst komt uit de databank en niet uit het geheugen van de
-   browser. Op de werf telt elke tik, dus het veld zoekt vanzelf na 300 ms en
-   toont hoogstens tien treffers. */
+/* Zoekveld dat een artikel uit de catalogus oplevert. De catalogus (± 900
+   artikelen) wordt één keer licht opgehaald en in de browser gefilterd, zodat
+   elke toetsaanslag meteen treffers geeft (Tom 6 dec: zoeken moet sneller).
+   Elk woord moet voorkomen in code, naam, merk of categorie. De lijst hangt
+   via een portaal boven de pagina, zodat een kader ze niet afknipt. */
 
 export type ArtikelKeuze = {
   id: string; code: string; naam: string
   eenheid: 'stuk' | 'lopende_meter' | 'vierkante_meter'
   merk?: string; categorie2?: string
 }
-type Antwoord = { aantal: number; rijen: ArtikelKeuze[] }
+const MAX_TREFFERS = 40
 
 export const eenheidKort: Record<ArtikelKeuze['eenheid'], string> = {
   stuk: 'stuk', lopende_meter: 'm', vierkante_meter: 'm2'
@@ -26,32 +28,67 @@ export default function ArtikelKiezer({ waarde, onKies, label = 'Artikel' }: {
   label?: string
 }) {
   const [term, zetTerm] = useState('')
-  const [traag, zetTraag] = useState('')
   const [open, zetOpen] = useState(false)
+  const [actief, zetActief] = useState(0)
   const wortel = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const t = setTimeout(() => zetTraag(term.trim()), 300)
-    return () => clearTimeout(t)
-  }, [term])
+  const veld = useRef<HTMLDivElement>(null)
+  const lijst = useRef<HTMLDivElement>(null)
+  const [plek, zetPlek] = useState<{ links: number; boven: number; breedte: number; hoogte: number } | null>(null)
 
   // Klik naast de lijst sluit ze, net als bij de andere keuzevelden.
   useEffect(() => {
     if (!open) return
     const buiten = (e: MouseEvent) => {
-      if (wortel.current && !wortel.current.contains(e.target as Node)) zetOpen(false)
+      const doel = e.target as Node
+      if (wortel.current?.contains(doel) || lijst.current?.contains(doel)) return
+      zetOpen(false)
     }
     document.addEventListener('mousedown', buiten)
     return () => document.removeEventListener('mousedown', buiten)
   }, [open])
 
-  const { data, isFetching } = useQuery({
-    queryKey: ['artikel-zoek', traag],
-    queryFn: () => api.get<Antwoord>(`/artikelen?zoek=${encodeURIComponent(traag)}&pagina=0`),
-    enabled: traag.length >= 2,
-    staleTime: 60_000
+  const { data: catalogus, isLoading } = useQuery({
+    queryKey: ['artikel-keuzelijst'],
+    queryFn: () => api.get<ArtikelKeuze[]>('/artikelen/keuzelijst'),
+    staleTime: 10 * 60_000
   })
-  const treffers = (data?.rijen ?? []).slice(0, 10)
+  const zoekterm = term.trim().toLowerCase()
+  const treffers = useMemo(() => {
+    if (!catalogus || zoekterm.length < 1) return [] as ArtikelKeuze[]
+    const woorden = zoekterm.split(/\s+/)
+    const uit: ArtikelKeuze[] = []
+    let totaal = 0
+    for (const a of catalogus) {
+      const tekst = `${a.code} ${a.naam} ${a.merk ?? ''} ${a.categorie2 ?? ''}`.toLowerCase()
+      if (woorden.every(w => tekst.includes(w))) { totaal++; if (uit.length < MAX_TREFFERS) uit.push(a) }
+    }
+    // Een code die exact begint met de zoekterm eerst.
+    uit.sort((x, y) => Number(!x.code.toLowerCase().startsWith(zoekterm)) - Number(!y.code.toLowerCase().startsWith(zoekterm)))
+    return Object.assign(uit, { totaal })
+  }, [catalogus, zoekterm])
+  const totaal = (treffers as ArtikelKeuze[] & { totaal?: number }).totaal ?? treffers.length
+  useEffect(() => { zetActief(0) }, [zoekterm])
+
+  // De lijst onder het veld plaatsen, of erboven als er onderaan te weinig plaats is.
+  const toon = open && zoekterm.length >= 1
+  useLayoutEffect(() => {
+    if (!toon) return
+    const meet = () => {
+      const r = veld.current?.getBoundingClientRect()
+      if (!r) return
+      const onder = window.innerHeight - r.bottom - 12
+      const boven = r.top - 12
+      const hoogte = Math.min(448, Math.max(onder, boven))
+      zetPlek({ links: r.left, breedte: r.width, hoogte,
+        boven: onder >= Math.min(448, boven) ? r.bottom + 4 : r.top - 4 - Math.min(hoogte, 448) })
+    }
+    meet()
+    window.addEventListener('scroll', meet, true)
+    window.addEventListener('resize', meet)
+    return () => { window.removeEventListener('scroll', meet, true); window.removeEventListener('resize', meet) }
+  }, [toon])
+
+  const kies = (a: ArtikelKeuze) => { onKies(a); zetOpen(false); zetTerm('') }
 
   if (waarde) {
     return (
@@ -61,7 +98,7 @@ export default function ArtikelKiezer({ waarde, onKies, label = 'Artikel' }: {
           <span className="font-mono text-xs text-inkt-muted">{waarde.code}</span>
           <span className="truncate text-sm text-inkt">{waarde.naam}</span>
           <button type="button" aria-label="Artikel loslaten" className="focusring ml-auto text-inkt-muted"
-            onClick={() => { onKies(null); zetTerm(''); zetTraag('') }}>
+            onClick={() => { onKies(null); zetTerm('') }}>
             <X size={15} />
           </button>
         </div>
@@ -72,28 +109,35 @@ export default function ArtikelKiezer({ waarde, onKies, label = 'Artikel' }: {
   return (
     <div ref={wortel} className="relative">
       <VeldLabel optioneel>{label}</VeldLabel>
-      <div className="relative">
+      <div ref={veld} className="relative">
         <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-inkt-faint" />
         <input
           value={term}
           onChange={e => { zetTerm(e.target.value); zetOpen(true) }}
           onFocus={() => zetOpen(true)}
+          onKeyDown={e => {
+            if (!toon || !treffers.length) return
+            if (e.key === 'ArrowDown') { e.preventDefault(); zetActief(i => Math.min(i + 1, treffers.length - 1)) }
+            if (e.key === 'ArrowUp') { e.preventDefault(); zetActief(i => Math.max(i - 1, 0)) }
+            if (e.key === 'Enter') { e.preventDefault(); kies(treffers[actief]) }
+            if (e.key === 'Escape') zetOpen(false)
+          }}
           placeholder="Zoek op naam, code of merk"
           className="focusring h-10 w-full rounded-control border border-inkt/15 bg-vlak-surface pl-9 pr-3 text-[15px] text-inkt placeholder:text-inkt-faint"
         />
       </div>
-      {open && term.trim().length >= 2 && (
-        <div className="absolute z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-control border border-inkt/15 bg-stone2-50 shadow-lg">
-          {isFetching && !treffers.length && (
-            <p className="px-3 py-2 text-sm text-inkt-muted">Bezig met zoeken…</p>
-          )}
-          {!isFetching && !treffers.length && (
+      {toon && plek && createPortal(
+        <div ref={lijst} style={{ position: 'fixed', left: plek.links, top: plek.boven, width: plek.breedte, maxHeight: plek.hoogte }}
+          className="z-50 overflow-y-auto rounded-control border border-inkt/15 bg-stone2-50 shadow-lg">
+          {isLoading && <p className="px-3 py-2 text-sm text-inkt-muted">Catalogus laden…</p>}
+          {!isLoading && !treffers.length && (
             <p className="px-3 py-2 text-sm text-inkt-muted">Niets gevonden. Typ gewoon een omschrijving.</p>
           )}
-          {treffers.map(a => (
-            <button key={a.id} type="button"
-              className="focusring flex w-full items-baseline gap-2 border-b border-inkt/[.06] px-3 py-2 text-left last:border-0 hover:bg-vlak-surface"
-              onClick={() => { onKies(a); zetOpen(false); zetTerm('') }}>
+          {treffers.map((a, i) => (
+            <button key={a.id} type="button" onMouseEnter={() => zetActief(i)}
+              className={`focusring flex w-full items-baseline gap-2 border-b border-inkt/[.06] px-3 py-2 text-left last:border-0 ${i === actief ? 'bg-vlak-surface' : ''}`}
+              onMouseDown={e => e.preventDefault()}
+              onClick={() => kies(a)}>
               <span className="font-mono text-xs text-inkt-muted">{a.code}</span>
               <span className="truncate text-sm text-inkt">{a.naam}</span>
               <span className="ml-auto whitespace-nowrap text-xs text-inkt-faint">
@@ -101,12 +145,13 @@ export default function ArtikelKiezer({ waarde, onKies, label = 'Artikel' }: {
               </span>
             </button>
           ))}
-          {(data?.aantal ?? 0) > treffers.length && (
+          {totaal > treffers.length && (
             <p className="px-3 py-1.5 text-xs text-inkt-faint">
-              {data!.aantal} treffers, verfijn je zoekterm.
+              {totaal} treffers, de eerste {treffers.length} getoond. Verfijn je zoekterm.
             </p>
           )}
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )

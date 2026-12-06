@@ -78,7 +78,10 @@ const klantenRoute = createRoute({ getParentRoute: () => appRoute, path: '/klant
 const klantDetailRoute = createRoute({ getParentRoute: () => appRoute, path: '/klanten/$klantId', component: KlantDetail })
 const dossiersRoute = createRoute({ getParentRoute: () => appRoute, path: '/dossiers', component: Dossiers })
 const dossierDetailRoute = createRoute({ getParentRoute: () => appRoute, path: '/dossiers/$projectId', component: DossierDetail })
-const offerteRoute = createRoute({ getParentRoute: () => appRoute, path: '/offertes/$offerteId', component: OfferteEditor })
+// ?bewerk=1: een net aangemaakte offerte opent meteen in bewerkmodus (Tom 2026-12-06).
+const offerteRoute = createRoute({ getParentRoute: () => appRoute, path: '/offertes/$offerteId', component: OfferteEditor,
+  validateSearch: (s: Record<string, unknown>): { bewerk?: boolean } =>
+    (s.bewerk === true || s.bewerk === 'true' || s.bewerk === 1 || s.bewerk === '1' ? { bewerk: true } : {}) })
 const werkschemaRoute = createRoute({ getParentRoute: () => appRoute, path: '/werkschema', component: Werkschema })
 const planningRoute = createRoute({ getParentRoute: () => appRoute, path: '/planning', component: Planning })
 // De planner opent een bon rechtstreeks vanuit het dossier met ?bon=<id>.

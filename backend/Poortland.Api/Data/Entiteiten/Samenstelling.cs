@@ -49,3 +49,18 @@ public class Projectregel : BasisEntiteit
     // dan opdrachtlijnen (migratie 0053). Leeg tot er een status gekozen is.
     public string? Status { get; set; }
 }
+
+// Kenmerken per rubriek (afsluitingen, hekwerk) en subproject (migratie 0059, Tom 6 dec).
+public class RubriekKenmerk : BasisEntiteit
+{
+    public Guid ProjectId { get; set; }
+    public Guid? SubprojectId { get; set; }
+    public string Rubriek { get; set; } = "hekwerk";
+    public string? Model { get; set; }
+    public string? Materiaal { get; set; }
+    public string? Doorzichtigheid { get; set; }
+    public string? Gewicht { get; set; }
+    public string? Voorbehandeling { get; set; }
+    public string? RalCode { get; set; }
+    public string? Lakklasse { get; set; }
+}

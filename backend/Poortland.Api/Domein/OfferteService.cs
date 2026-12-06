@@ -6,9 +6,12 @@ using Poortland.Api.Data;
 namespace Poortland.Api.Domein;
 
 public record RegelInvoer(string Soort, Guid? ArtikelId, string Omschrijving, decimal Aantal,
-    ArtikelEenheid Eenheid, decimal Eenheidsprijs, decimal KortingBedrag, BtwTarief Btw, string? Detail = null);
+    ArtikelEenheid Eenheid, decimal Eenheidsprijs, decimal KortingBedrag, BtwTarief Btw, string? Detail = null,
+    string? KortingSoort = null, decimal? KortingWaarde = null);
 public record OfferteInvoer(List<RegelInvoer> Regels, decimal KortingPercentage, decimal KortingBedrag,
-    DateOnly? GeldigTot, OfferteSoort? Soort = null, bool? BtwVerlegd = null, string? Model = null);
+    DateOnly? GeldigTot, OfferteSoort? Soort = null, bool? BtwVerlegd = null, string? Model = null,
+    DateOnly? OfferteDatum = null, int? GeldigheidDagen = null, string? Opmerking = null);
+public record OfferteFoto(Guid Id, string Bestandsnaam, string Url);
 
 public class OfferteService(
     PoortlandDbContext db, ClaimsContext claims, InstellingenService instellingen,
@@ -63,6 +66,7 @@ public class OfferteService(
             Nummer = nummer,
             VersieOfferte = versie,
             Taal = taal ?? project?.Klant?.Communicatietaal ?? Taal.Nl,
+            OfferteDatum = DateOnly.FromDateTime(DateTime.Today),
             GeldigTot = DateOnly.FromDateTime(DateTime.Today.AddDays(dagen)),
             Soort = soort,
             BtwVerlegd = btwVerlegd,
@@ -76,7 +80,7 @@ public class OfferteService(
     // TS-05 sectie 9: wijziging na verzending betekent een nieuwe versie.
     public async Task<Offerte> NieuweVersie(Guid offerteId)
     {
-        var bron = await db.Offertes.Include(o => o.Regels).FirstOrDefaultAsync(o => o.Id == offerteId)
+        var bron = await db.Offertes.Include(o => o.Regels).Include(o => o.Bijlagen).FirstOrDefaultAsync(o => o.Id == offerteId)
             ?? throw new DomeinFout("Offerte niet gevonden.");
         var nieuw = await MaakIntern(bron.ProjectId, bron.LeadId, bron.Taal, bron.Soort);
         nieuw.KortingPercentage = bron.KortingPercentage;
@@ -84,6 +88,8 @@ public class OfferteService(
         nieuw.BtwVerlegd = bron.BtwVerlegd;
         nieuw.Model = bron.Model;
         nieuw.UitRamingId = bron.UitRamingId;
+        nieuw.Opmerking = bron.Opmerking;
+        KopieerFotos(bron, nieuw);
         foreach (var r in bron.Regels.Where(r => r.VerwijderdOp is null).OrderBy(r => r.Volgnummer))
         {
             db.Offerteregels.Add(new Offerteregel
@@ -91,6 +97,7 @@ public class OfferteService(
                 OfferteId = nieuw.Id, Volgnummer = r.Volgnummer, Soort = r.Soort, ArtikelId = r.ArtikelId,
                 Omschrijving = r.Omschrijving, Detail = r.Detail, Aantal = r.Aantal, Eenheid = r.Eenheid,
                 Eenheidsprijs = r.Eenheidsprijs, KortingBedrag = r.KortingBedrag, Btw = r.Btw, Totaal = r.Totaal,
+                KortingSoort = r.KortingSoort, KortingWaarde = r.KortingWaarde,
                 AangemaaktDoor = claims.MedewerkerId
             });
         }
@@ -104,7 +111,7 @@ public class OfferteService(
        een offerte, met behoud van de inhoud en een verwijzing naar de raming. */
     public async Task<Offerte> ZetOmNaarOfferte(Guid ramingId)
     {
-        var raming = await db.Offertes.Include(o => o.Regels).FirstOrDefaultAsync(o => o.Id == ramingId)
+        var raming = await db.Offertes.Include(o => o.Regels).Include(o => o.Bijlagen).FirstOrDefaultAsync(o => o.Id == ramingId)
             ?? throw new DomeinFout("Prijsraming niet gevonden.");
         if (raming.Soort != OfferteSoort.Prijsraming)
             throw new DomeinFout("Dit document is al een offerte.");
@@ -115,6 +122,8 @@ public class OfferteService(
         nieuw.BtwVerlegd = raming.BtwVerlegd;
         nieuw.Model = raming.Model;
         nieuw.UitRamingId = raming.Id;
+        nieuw.Opmerking = raming.Opmerking;
+        KopieerFotos(raming, nieuw);
         foreach (var r in raming.Regels.Where(r => r.VerwijderdOp is null).OrderBy(r => r.Volgnummer))
         {
             db.Offerteregels.Add(new Offerteregel
@@ -122,6 +131,7 @@ public class OfferteService(
                 OfferteId = nieuw.Id, Volgnummer = r.Volgnummer, Soort = r.Soort, ArtikelId = r.ArtikelId,
                 Omschrijving = r.Omschrijving, Detail = r.Detail, Aantal = r.Aantal, Eenheid = r.Eenheid,
                 Eenheidsprijs = r.Eenheidsprijs, KortingBedrag = r.KortingBedrag, Btw = r.Btw, Totaal = r.Totaal,
+                KortingSoort = r.KortingSoort, KortingWaarde = r.KortingWaarde,
                 AangemaaktDoor = claims.MedewerkerId
             });
         }
@@ -143,19 +153,35 @@ public class OfferteService(
         var regelTotalen = new List<(decimal totaal, BtwTarief btw)>();
         foreach (var r in invoer.Regels)
         {
-            var totaal = Prijsmotor.RegelTotaal(r.Aantal, r.Eenheidsprijs, r.KortingBedrag);
+            // Korting per lijn als procent of bedrag (Tom 2026-12-06); de motor rekent met het bedrag.
+            var kortingSoort = r.KortingSoort == "procent" ? "procent" : "bedrag";
+            var kortingWaarde = r.KortingWaarde ?? r.KortingBedrag;
+            if (kortingWaarde < 0) throw new DomeinFout("Een korting mag niet negatief zijn.");
+            if (kortingSoort == "procent" && kortingWaarde > 100) throw new DomeinFout("Een kortingspercentage ligt tussen 0 en 100.");
+            var kortingBedrag = kortingSoort == "procent"
+                ? Prijsmotor.Rond(Prijsmotor.Rond(r.Aantal * r.Eenheidsprijs) * kortingWaarde / 100m)
+                : kortingWaarde;
+            var totaal = Prijsmotor.RegelTotaal(r.Aantal, r.Eenheidsprijs, kortingBedrag);
             regelTotalen.Add((totaal, r.Btw));
             db.Offerteregels.Add(new Offerteregel
             {
                 OfferteId = offerte.Id, Volgnummer = volgnummer++, Soort = r.Soort, ArtikelId = r.ArtikelId,
                 Omschrijving = r.Omschrijving, Detail = r.Detail, Aantal = r.Aantal, Eenheid = r.Eenheid,
-                Eenheidsprijs = r.Eenheidsprijs, KortingBedrag = r.KortingBedrag, Btw = r.Btw, Totaal = totaal,
+                Eenheidsprijs = r.Eenheidsprijs, KortingBedrag = kortingBedrag, Btw = r.Btw, Totaal = totaal,
+                KortingSoort = kortingSoort, KortingWaarde = kortingWaarde,
                 AangemaaktDoor = claims.MedewerkerId
             });
         }
         offerte.KortingPercentage = invoer.KortingPercentage;
         offerte.KortingBedrag = invoer.KortingBedrag;
-        if (invoer.GeldigTot is { } tot) offerte.GeldigTot = tot;
+        if (invoer.OfferteDatum is { } dag) offerte.OfferteDatum = dag;
+        if (invoer.GeldigheidDagen is { } dagen)
+        {
+            if (dagen is < 1 or > 365) throw new DomeinFout("De geldigheid ligt tussen 1 en 365 dagen.");
+            offerte.GeldigTot = offerte.OfferteDatum.AddDays(dagen);
+        }
+        else if (invoer.GeldigTot is { } tot) offerte.GeldigTot = tot;
+        if (invoer.Opmerking is not null) offerte.Opmerking = invoer.Opmerking.Trim() is { Length: > 0 } o ? o : null;
         if (invoer.Soort is { } soort) offerte.Soort = soort;
         if (invoer.BtwVerlegd is { } verlegd) offerte.BtwVerlegd = verlegd;
         if (invoer.Model is not null) offerte.Model = invoer.Model.Trim() is { Length: > 0 } m ? m : null;
@@ -205,7 +231,83 @@ public class OfferteService(
     {
         var offerte = await Laad(id);
         var (bedrijf, voorwaarden, voorschotPct) = await LaadSjabloonGegevens();
-        return (pdf.Genereer(offerte, bedrijf, voorwaarden, voorschotPct), offerte);
+        return (pdf.Genereer(offerte, bedrijf, voorwaarden, voorschotPct, await FotoBytes(offerte.Id)), offerte);
+    }
+
+    /* Foto's op offerteniveau (Tom 2026-12-06). Ze komen mee op de pdf. Bij een nieuwe
+       versie of een omzetting wijst de kopie naar dezelfde bestanden in de opslag. */
+    const string FotoBucket = "documenten";
+    static readonly string[] FotoTypes = ["image/jpeg", "image/png", "image/webp"];
+
+    void KopieerFotos(Offerte bron, Offerte doel)
+    {
+        foreach (var b in bron.Bijlagen.Where(b => b.VerwijderdOp == null).OrderBy(b => b.Volgnummer))
+            db.OfferteBijlagen.Add(new OfferteBijlage
+            {
+                OfferteId = doel.Id, Volgnummer = b.Volgnummer, Bestandsnaam = b.Bestandsnaam,
+                ContentType = b.ContentType, BestandPad = b.BestandPad, AangemaaktDoor = claims.MedewerkerId
+            });
+    }
+
+    public async Task<List<OfferteFoto>> Fotos(Guid offerteId)
+    {
+        var bijlagen = await db.OfferteBijlagen.AsNoTracking()
+            .Where(b => b.OfferteId == offerteId && b.VerwijderdOp == null)
+            .OrderBy(b => b.Volgnummer).ThenBy(b => b.AangemaaktOp).ToListAsync();
+        var lijst = new List<OfferteFoto>();
+        foreach (var b in bijlagen)
+            lijst.Add(new OfferteFoto(b.Id, b.Bestandsnaam, await opslag.SignedUrl(FotoBucket, b.BestandPad, 600)));
+        return lijst;
+    }
+
+    public async Task VoegFotoToe(Guid offerteId, string bestandsnaam, string contentType, byte[] bytes)
+    {
+        var offerte = await db.Offertes.FirstOrDefaultAsync(o => o.Id == offerteId && o.VerwijderdOp == null)
+            ?? throw new DomeinFout("Offerte niet gevonden.");
+        if (offerte.Status != OfferteStatus.Nieuw)
+            throw new DomeinFout("Foto's toevoegen kan enkel bij een offerte met status nieuw. Maak een nieuwe versie.");
+        // HEIC kan de pdf niet tonen, dus enkel jpeg, png en webp.
+        if (!FotoTypes.Contains(contentType)) throw new DomeinFout("Toegelaten formaten: jpeg, png of webp.");
+        if (!Bestandsvalidatie.IsGeldigeAfbeelding(bytes)) throw new DomeinFout("Dit bestand is geen geldige afbeelding.");
+        var extensie = Path.GetExtension(bestandsnaam);
+        if (string.IsNullOrWhiteSpace(extensie)) extensie = ".jpg";
+        var pad = $"offertes/{offerteId}/fotos/{Guid.NewGuid()}{extensie}";
+        await opslag.Upload(FotoBucket, pad, bytes, contentType);
+        var volgnummer = (await db.OfferteBijlagen.Where(b => b.OfferteId == offerteId)
+            .MaxAsync(b => (int?)b.Volgnummer) ?? 0) + 1;
+        db.OfferteBijlagen.Add(new OfferteBijlage
+        {
+            OfferteId = offerteId, Volgnummer = volgnummer, Bestandsnaam = bestandsnaam,
+            ContentType = contentType, BestandPad = pad, AangemaaktDoor = claims.MedewerkerId
+        });
+        await db.SaveChangesAsync();
+    }
+
+    public async Task VerwijderFoto(Guid offerteId, Guid fotoId)
+    {
+        var offerte = await db.Offertes.FirstOrDefaultAsync(o => o.Id == offerteId && o.VerwijderdOp == null)
+            ?? throw new DomeinFout("Offerte niet gevonden.");
+        if (offerte.Status != OfferteStatus.Nieuw)
+            throw new DomeinFout("Foto's verwijderen kan enkel bij een offerte met status nieuw.");
+        var foto = await db.OfferteBijlagen.FirstOrDefaultAsync(b => b.Id == fotoId && b.OfferteId == offerteId && b.VerwijderdOp == null)
+            ?? throw new DomeinFout("Foto niet gevonden.");
+        // Zacht verwijderen: oudere versies kunnen hetzelfde bestand gebruiken.
+        foto.VerwijderdOp = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync();
+    }
+
+    async Task<List<byte[]>> FotoBytes(Guid offerteId)
+    {
+        var paden = await db.OfferteBijlagen.AsNoTracking()
+            .Where(b => b.OfferteId == offerteId && b.VerwijderdOp == null)
+            .OrderBy(b => b.Volgnummer).Select(b => b.BestandPad).ToListAsync();
+        var lijst = new List<byte[]>();
+        foreach (var pad in paden)
+        {
+            try { lijst.Add(await opslag.Download(FotoBucket, pad)); }
+            catch { /* een ontbrekend bestand mag de pdf niet blokkeren */ }
+        }
+        return lijst;
     }
 
     // TS-05 sectie 5: verzenden per email en de communicatie bij het dossier bewaren.
@@ -223,7 +325,7 @@ public class OfferteService(
         offerte.VerzondenOp = DateTimeOffset.UtcNow;
 
         var (bedrijf, voorwaarden, voorschotPct) = await LaadSjabloonGegevens();
-        var pdfBytes = pdf.Genereer(offerte, bedrijf, voorwaarden, voorschotPct);
+        var pdfBytes = pdf.Genereer(offerte, bedrijf, voorwaarden, voorschotPct, await FotoBytes(offerte.Id));
         // SSOT nuance: het verzonden document wordt bevroren bewaard zodat het
         // niet mee verandert wanneer klantgegevens later wijzigen.
         string? documentPad = $"offertes/{offerte.Nummer}-v{offerte.VersieOfferte}.pdf";

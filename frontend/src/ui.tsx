@@ -1,4 +1,5 @@
-import { Children, isValidElement, useEffect, useId, useRef, useState } from 'react'
+import { Children, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { clsx } from 'clsx'
 import type { ReactNode, ButtonHTMLAttributes, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react'
@@ -92,6 +93,45 @@ export function TekstVak({ label, optioneel, className, id, ...rest }:
   )
 }
 
+/* Zwevend paneel voor elke keuzelijst (Tom 6 dec: lijsten zaten vast achter het
+   kader). Het hangt via een portaal boven de pagina op een vaste plek onder het
+   anker, of erboven als er onderaan te weinig plaats is, en volgt bij scrollen. */
+export function Zwevend({ anker, open, paneel, uitlijning = 'links', breedte, maxHoogte = 320, className, children }: {
+  anker: React.RefObject<HTMLElement | null>; open: boolean; paneel?: React.Ref<HTMLDivElement>
+  uitlijning?: 'links' | 'rechts'; breedte?: number; maxHoogte?: number; className?: string; children: ReactNode
+}) {
+  const [plek, zetPlek] = useState<React.CSSProperties | null>(null)
+  useLayoutEffect(() => {
+    if (!open) { zetPlek(null); return }
+    const meet = () => {
+      const r = anker.current?.getBoundingClientRect()
+      if (!r) return
+      const w = breedte ?? r.width
+      const onder = window.innerHeight - r.bottom - 12
+      const boven = r.top - 12
+      const naarBoven = onder < Math.min(maxHoogte, 200) && boven > onder
+      const hoogte = Math.min(maxHoogte, naarBoven ? boven : onder)
+      const links = uitlijning === 'rechts' ? r.right - w : r.left
+      zetPlek({
+        position: 'fixed', width: w, maxHeight: hoogte,
+        left: Math.max(8, Math.min(links, window.innerWidth - w - 8)),
+        ...(naarBoven ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 })
+      })
+    }
+    meet()
+    window.addEventListener('scroll', meet, true)
+    window.addEventListener('resize', meet)
+    return () => { window.removeEventListener('scroll', meet, true); window.removeEventListener('resize', meet) }
+  }, [open, anker, uitlijning, breedte, maxHoogte])
+  if (!open || !plek) return null
+  return createPortal(
+    <div ref={paneel} style={plek} className={clsx('z-50 overflow-y-auto rounded-control border border-inkt/10 bg-vlak-surface py-1 shadow-lg', className)}>
+      {children}
+    </div>,
+    document.body
+  )
+}
+
 /* Platformdropdown: nooit de browseropmaak (interfaceregel Poortland).
    Zelfde API als een native select zodat bestaande schermen niets merken. */
 export function Selecteer({ label, optioneel, children, className, value, onChange, disabled, klein }:
@@ -100,6 +140,8 @@ export function Selecteer({ label, optioneel, children, className, value, onChan
   const [actief, zetActief] = useState(-1)
   const lijstId = useId()
   const wortel = useRef<HTMLDivElement>(null)
+  const knop = useRef<HTMLButtonElement>(null)
+  const paneel = useRef<HTMLDivElement>(null)
   const opties: { waarde: string; tekst: string }[] = []
   Children.forEach(children, kind => {
     if (isValidElement(kind) && kind.type === 'option') {
@@ -110,7 +152,9 @@ export function Selecteer({ label, optioneel, children, className, value, onChan
   useEffect(() => {
     if (!open) return
     const sluitBuiten = (e: MouseEvent) => {
-      if (wortel.current && !wortel.current.contains(e.target as Node)) zetOpen(false)
+      const doel = e.target as Node
+      if (wortel.current?.contains(doel) || paneel.current?.contains(doel)) return
+      zetOpen(false)
     }
     const sluitToets = (e: KeyboardEvent) => { if (e.key === 'Escape') zetOpen(false) }
     document.addEventListener('mousedown', sluitBuiten)
@@ -146,7 +190,7 @@ export function Selecteer({ label, optioneel, children, className, value, onChan
     <div className={className} ref={wortel}>
       {label && <VeldLabel optioneel={optioneel}>{label}</VeldLabel>}
       <div className="relative">
-        <button type="button" disabled={disabled}
+        <button ref={knop} type="button" disabled={disabled}
           onClick={() => { zetActief(opties.findIndex(o => o.waarde === String(value ?? ''))); zetOpen(!open) }}
           onKeyDown={toets} aria-haspopup="listbox" aria-expanded={open}
           aria-activedescendant={open && actief >= 0 ? `${lijstId}-opt-${actief}` : undefined}
@@ -157,8 +201,8 @@ export function Selecteer({ label, optioneel, children, className, value, onChan
           </span>
           <span aria-hidden="true" className="text-[10px] text-bronze-600">▾</span>
         </button>
-        {open && (
-          <ul role="listbox" className="absolute z-30 mt-1 max-h-64 w-full min-w-44 overflow-auto rounded-control border border-inkt/10 bg-vlak-surface py-1 shadow-lg">
+        <Zwevend anker={knop} open={open} paneel={paneel} breedte={Math.max(176, knop.current?.offsetWidth ?? 0)}>
+          <ul role="listbox">
             {opties.map((o, i) => {
               const gekozen = o.waarde === String(value ?? '')
               const gemarkeerd = i === actief
@@ -176,7 +220,7 @@ export function Selecteer({ label, optioneel, children, className, value, onChan
               )
             })}
           </ul>
-        )}
+        </Zwevend>
       </div>
     </div>
   )
@@ -337,8 +381,8 @@ export function Melding({ soort, children }: { soort: 'ok' | 'info' | 'fout'; ch
   return <div className={clsx('rounded-control border px-3 py-2 text-sm', stijl[soort])}>{children}</div>
 }
 
-export function Th({ children, rechts }: { children?: ReactNode; rechts?: boolean }) {
-  return <th className={clsx('bg-vlak-raised px-3 py-2 text-left text-[12px] font-bold uppercase tracking-[0.06em] text-stone2-700 first:rounded-l-control last:rounded-r-control', rechts && 'text-right')}>{children}</th>
+export function Th({ children, rechts, midden }: { children?: ReactNode; rechts?: boolean; midden?: boolean }) {
+  return <th className={clsx('bg-vlak-raised px-3 py-2 text-left text-[12px] font-bold uppercase tracking-[0.06em] text-stone2-700 first:rounded-l-control last:rounded-r-control', rechts && 'text-right', midden && 'text-center')}>{children}</th>
 }
 export function Td({ children, rechts, className }: { children?: ReactNode; rechts?: boolean; className?: string }) {
   return <td className={clsx('border-b border-inkt/[.06] px-3 py-2.5 text-sm', rechts && 'cijfers text-right', className)}>{children}</td>

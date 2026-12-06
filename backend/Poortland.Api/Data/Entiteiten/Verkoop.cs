@@ -89,7 +89,21 @@ public class Offerte : BasisEntiteit
     public Project? Project { get; set; }
     // Niet serialiseren: de lead bevat o.a. het uploadtoken. De frontend gebruikt LeadId.
     [JsonIgnore] public Lead? Lead { get; set; }
+    // Algemeen (migratie 0058): offertedatum en een opmerking voor de klant.
+    public DateOnly OfferteDatum { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+    public string? Opmerking { get; set; }
     public List<Offerteregel> Regels { get; set; } = new();
+    [JsonIgnore] public List<OfferteBijlage> Bijlagen { get; set; } = new();
+}
+
+// Foto's op offerteniveau; ze komen mee op de pdf (migratie 0058).
+public class OfferteBijlage : BasisEntiteit
+{
+    public Guid OfferteId { get; set; }
+    public int Volgnummer { get; set; }
+    public string Bestandsnaam { get; set; } = "";
+    public string ContentType { get; set; } = "";
+    public string BestandPad { get; set; } = "";
 }
 
 public class Offerteregel : BasisEntiteit
@@ -104,6 +118,10 @@ public class Offerteregel : BasisEntiteit
     public ArtikelEenheid Eenheid { get; set; } = ArtikelEenheid.Stuk;
     public decimal Eenheidsprijs { get; set; }
     public decimal KortingBedrag { get; set; }
+    // De korting zoals ingegeven: procent of bedrag (migratie 0058). KortingBedrag is
+    // het toegepaste bedrag waarmee de prijsmotor rekent.
+    public string KortingSoort { get; set; } = "bedrag";
+    public decimal KortingWaarde { get; set; }
     public BtwTarief Btw { get; set; } = BtwTarief.P21;
     public decimal Totaal { get; set; }
 }

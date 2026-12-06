@@ -253,9 +253,9 @@ export default function Leads() {
                         )}
                         <div className="mt-2 flex items-center justify-between gap-2">
                           <span className="text-2xs uppercase tracking-[0.12em] text-inkt-faint">
-                            {kanaalTekst[lead.kanaal] ?? lead.kanaal}{lead.gemeente ? ` · ${lead.gemeente}` : ''}
+                            {/* Kanaal en gemeente staan niet meer op de kaart (Tom 2026-12-06). */}
                             {lead.statusManueel && lead.status !== 'verloren' && (
-                              <span title="Manueel in deze kolom gezet; ze volgt niet meer automatisch."> · manueel</span>
+                              <span title="Manueel in deze kolom gezet; ze volgt niet meer automatisch.">manueel</span>
                             )}
                           </span>
                           <Acties lead={lead} />

@@ -243,6 +243,20 @@ elk met een check dat er minstens een eigenaar is. Bestaande leads krijgen hun a
 kolom en de statusovergangen voor lead laten elke kolom naar elke andere toe. Eerst deze
 migratie toepassen en meteen daarna de backend uitrollen: de oude backend kent de nieuwe
 enum niet. Specificatie: TS-04 secties 3 en 11, TS-05 sectie 12, TS-06 sectie 9.7, TS-01.
+Toegepast op dev op 2026-12-06.
+
+**0057 datum van de richtprijs (2026-12-06).** `lead.prijsindicatie_doorgegeven_op`: de dag
+waarop de richtprijs doorgegeven werd, standaard vandaag. Toegepast op dev op 2026-12-06.
+
+**0058 opbouw van de offerte (2026-12-06).** `offerte.offerte_datum` en `offerte.opmerking`,
+`offerteregel.korting_soort` (bedrag of procent) en `korting_waarde` (korting_bedrag blijft het
+toegepaste bedrag), en de tabel `offerte_bijlage` voor foto's die mee op de pdf komen (bucket
+`documenten`, pad `offertes/{id}/fotos/`). Toegepast op dev op 2026-12-06.
+
+**0059 kenmerken per rubriek (2026-12-06).** Tabel `rubriek_kenmerk`: model, materiaal,
+doorzichtigheid, gewicht, voorbehandeling, RAL-code en lakklasse per project, subproject (leeg =
+Algemeen) en rubriek (afsluitingen of hekwerk), met RLS op het domein project. Endpoint
+`PUT /api/v1/samenstelling/projecten/{id}/kenmerken`. Toegepast op dev op 2026-12-06.
 
 ## Lokaal draaien
 

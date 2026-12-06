@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { KlantKop, KopChip } from '../ContactHeader'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearch } from '@tanstack/react-router'
 import { api } from '../lib/api'
@@ -206,6 +207,9 @@ export default function Veld() {
             </div>
           </div>
 
+          {/* Dezelfde contactkop als op het dossier (SSOT). */}
+          {bon.project?.id && <KlantKop projectId={bon.project.id}
+            links={<KopChip>{bon.project.nummer ? `Dossier ${bon.project.nummer}` : 'Dossier'}</KopChip>} />}
           <Paneel titel={`${bon.project?.nummer ? `Dossier ${bon.project.nummer} · ` : ''}${weergaveNaam(bon.project?.klant)} · ${werkbonTitel(bon)}`}>
             <dl className="grid grid-cols-2 gap-x-8 gap-y-2 text-sm">
               <div className="flex justify-between"><dt className="text-inkt-muted">Werfadres</dt><dd className="font-semibold">{bon.project?.werfadres}</dd></div>

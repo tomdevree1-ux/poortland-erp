@@ -107,6 +107,17 @@ public class KlantenController(PoortlandDbContext db, ClaimsContext claims, Supa
         // Niet meegestuurd betekent behouden: geen enkel scherm bewerkt de
         // voorkeur vandaag en een volledige vervanging zou ze anders wissen.
         if (invoer.Communicatievoorkeur is not null) klant.Communicatievoorkeur = invoer.Communicatievoorkeur;
+        // SSOT (Tom 2026-12-06): de contactkop is overal dezelfde. De leads van deze klant
+        // volgen de klant, zodat lijst, bord en leadfiche dezelfde gegevens tonen.
+        var leads = await db.Leads.Where(l => l.KlantId == id && l.VerwijderdOp == null).ToListAsync();
+        foreach (var l in leads)
+        {
+            l.KlantType = klant.Type == KlantType.Bedrijf ? "bedrijf" : "particulier";
+            l.Voornaam = klant.Voornaam; l.Naam = klant.Naam;
+            l.Bedrijfsnaam = klant.Bedrijfsnaam; l.BtwNummer = klant.BtwNummer;
+            l.Straat = klant.Straat; l.Postcode = klant.Postcode; l.Gemeente = klant.Gemeente;
+            l.Email = klant.Email; l.Telefoon = klant.Telefoon;
+        }
         await db.SaveChangesAsync();
         return Ok(klant);
     }

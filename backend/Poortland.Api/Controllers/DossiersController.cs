@@ -49,4 +49,45 @@ public class DossiersController(PoortlandDbContext db) : ControllerBase
             .ToListAsync();
         return Ok(new { dossier, projecten });
     }
+
+    // Offertes, orders en factuurvoorstellen op dossierniveau (Tom 6 dec): alles van
+    // alle projecten samen, met per regel het project. De data blijft op het project
+    // hangen (planning en werkbonnen hebben dat nodig); dit is enkel de weergave.
+    // Ramingen en offertes die nog op een lead van deze klant hangen, komen er ook bij.
+    // RLS filtert wat de gebruiker niet mag zien (bv. facturatie voor montage).
+    [HttpGet("{id:guid}/financieel")]
+    public async Task<IActionResult> Financieel(Guid id)
+    {
+        var dossier = await db.Dossiers.AsNoTracking()
+            .FirstOrDefaultAsync(d => d.Id == id && d.VerwijderdOp == null);
+        if (dossier is null) return NotFound();
+        var projecten = await db.Projecten.AsNoTracking()
+            .Where(p => p.DossierId == id && p.VerwijderdOp == null)
+            .Select(p => new { p.Id, p.Nummer, p.Naam, p.Volgnummer }).ToListAsync();
+        var projectIds = projecten.Select(p => p.Id).ToList();
+
+        var offertes = await db.Offertes.AsNoTracking()
+            .Where(o => o.VerwijderdOp == null && (
+                (o.ProjectId != null && projectIds.Contains(o.ProjectId.Value)) ||
+                (o.ProjectId == null && o.Lead != null && o.Lead.KlantId == dossier.KlantId)))
+            .OrderByDescending(o => o.OfferteDatum).ThenByDescending(o => o.VersieOfferte)
+            .Select(o => new
+            {
+                o.Id, o.Nummer, o.VersieOfferte, o.Soort, o.Status, o.OfferteDatum, o.GeldigTot,
+                o.TotaalExclBtw, o.ProjectId, o.LeadId
+            }).ToListAsync();
+        var offerteIds = offertes.Select(o => o.Id).ToList();
+        var orders = await db.Orders.AsNoTracking()
+            .Where(o => offerteIds.Contains(o.OfferteId) && o.VerwijderdOp == null)
+            .Select(o => new { o.Id, o.OfferteId, o.DatumGoedkeuring, o.Status }).ToListAsync();
+        var facturen = await db.Factuurvoorstellen.AsNoTracking()
+            .Where(f => projectIds.Contains(f.ProjectId) && f.VerwijderdOp == null)
+            .OrderByDescending(f => f.AangemaaktOp)
+            .Select(f => new
+            {
+                f.Id, f.Soort, f.Status, f.TotaalExclBtw, f.TotaalInclBtw, f.ExactNummer,
+                f.AangemaaktOp, f.GefactureerdOp, f.ProjectId
+            }).ToListAsync();
+        return Ok(new { projecten, offertes, orders, facturen });
+    }
 }

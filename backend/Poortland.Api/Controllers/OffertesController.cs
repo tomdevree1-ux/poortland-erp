@@ -65,6 +65,29 @@ public class OffertesController(OfferteService service) : ControllerBase
     public async Task<IActionResult> Heractiveren(Guid id, HeractiveerInvoer invoer) =>
         Ok(await service.Heractiveren(id, invoer.NieuweGeldigheid));
 
+    // Foto's op offerteniveau; ze komen mee op de pdf (Tom 2026-12-06).
+    [HttpGet("offertes/{id:guid}/fotos")]
+    public async Task<IActionResult> Fotos(Guid id) => Ok(await service.Fotos(id));
+
+    [HttpPost("offertes/{id:guid}/fotos")]
+    [VereistRol("verkoop")]
+    [RequestSizeLimit(20 * 1024 * 1024)]
+    public async Task<IActionResult> UploadFoto(Guid id, [FromForm] IFormFile bestand)
+    {
+        using var geheugen = new MemoryStream();
+        await bestand.CopyToAsync(geheugen);
+        await service.VoegFotoToe(id, bestand.FileName, bestand.ContentType, geheugen.ToArray());
+        return Ok(await service.Fotos(id));
+    }
+
+    [HttpDelete("offertes/{id:guid}/fotos/{fotoId:guid}")]
+    [VereistRol("verkoop")]
+    public async Task<IActionResult> VerwijderFoto(Guid id, Guid fotoId)
+    {
+        await service.VerwijderFoto(id, fotoId);
+        return Ok(await service.Fotos(id));
+    }
+
     [HttpGet("offertes/{id:guid}/pdf")]
     public async Task<IActionResult> Pdf(Guid id)
     {

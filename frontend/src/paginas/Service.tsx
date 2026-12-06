@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { KlantKop, KopChip } from '../ContactHeader'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ShieldCheck, ShieldOff } from 'lucide-react'
@@ -228,12 +229,9 @@ function MeldingDetail({ dossier, medewerkers, rollen, fout, zetFout, onSluit, o
     <Modaal open titel="Servicemelding" onSluit={onSluit}>
       <div className="space-y-4">
         <div className="flex items-start justify-between gap-2">
-          <div>
-            <p className="font-semibold text-inkt">{weergaveNaam(dossier.klant)}</p>
-            {dossier.klant.bedrijfsnaam && (dossier.klant.voornaam || dossier.klant.naam) && (
-              <p className="text-xs text-inkt-muted">{persoon(dossier.klant.voornaam, dossier.klant.naam)}</p>
-            )}
-            <p className="text-xs text-inkt-faint">{leeg(dossier.klant.telefoon)}</p>
+          {/* Dezelfde contactkop als op het dossier (SSOT). */}
+          <div className="min-w-0 flex-1">
+            <KlantKop klantId={dossier.klant.id} links={<KopChip>Servicemelding</KopChip>} />
           </div>
           <Badge status={dossier.status} />
         </div>

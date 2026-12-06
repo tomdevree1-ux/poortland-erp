@@ -21,6 +21,14 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         string? Omschrijving, decimal? Aantal, string? OpdrachtSoort, DateOnly? GeplandeDatum,
         WerkbonType? LsbType, int? LsbPlaatsingNummer);
     public record StatusInvoer(string? Status);
+    public record KenmerkInvoer(Guid? SubprojectId, string Rubriek, string? Model, string? Materiaal,
+        string? Doorzichtigheid, string? Gewicht, string? Voorbehandeling, string? RalCode, string? Lakklasse);
+    static readonly string[] KenmerkRubrieken = ["afsluitingen", "hekwerk"];
+    static readonly string[] Materialen = ["staal", "aluminium", "inox", "metaal_hout", "metaal_andere", "hout_massief"];
+    static readonly string[] Doorzichtigheden = ["d0", "d0_25", "d25_80", "d80_100"];
+    static readonly string[] Gewichten = ["lt20", "g20_40", "gt40"];
+    static readonly string[] Voorbehandelingen = ["galvaniseren", "metaliseren", "beitsen", "nvt"];
+    static readonly string[] Lakklassen = ["A", "B", "C"];
 
     static string? Leeg(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
     static BadRequestObjectResult Fout(string tekst) => new(new { fout = tekst });
@@ -64,8 +72,49 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
                 r.Id, r.Rubriek, r.SubprojectId, r.OnderdeelId, r.ArtikelId, r.ArtikelCode, r.Omschrijving,
                 r.Aantal, r.OpdrachtSoort, r.GeplandeDatum, r.LsbType, r.LsbPlaatsingNummer, r.Status
             }),
-            werkbonnen = bonnen
+            werkbonnen = bonnen,
+            kenmerken = await db.RubriekKenmerken.AsNoTracking()
+                .Where(k => k.ProjectId == projectId && k.VerwijderdOp == null)
+                .Select(k => new { k.Id, k.SubprojectId, k.Rubriek, k.Model, k.Materiaal, k.Doorzichtigheid,
+                    k.Gewicht, k.Voorbehandeling, k.RalCode, k.Lakklasse })
+                .ToListAsync()
         });
+    }
+
+    // Kenmerken van een rubriek bewaren (migratie 0059): één rij per project,
+    // subproject (leeg = Algemeen) en rubriek, aangemaakt bij de eerste keuze.
+    [HttpPut("projecten/{projectId:guid}/kenmerken")]
+    public async Task<IActionResult> BewaarKenmerk(Guid projectId, KenmerkInvoer invoer)
+    {
+        if (!KenmerkRubrieken.Contains(invoer.Rubriek)) return Fout("Kenmerken horen enkel bij afsluitingen en hekwerk.");
+        string? Keuze(string? w, string[] lijst) => Leeg(w) is { } v && lijst.Contains(v) ? v : null;
+        if (Leeg(invoer.Materiaal) is { } m && !Materialen.Contains(m)) return Fout("Onbekend materiaal.");
+        if (Leeg(invoer.Doorzichtigheid) is { } d && !Doorzichtigheden.Contains(d)) return Fout("Onbekende doorzichtigheid.");
+        if (Leeg(invoer.Gewicht) is { } g && !Gewichten.Contains(g)) return Fout("Onbekende gewichtsklasse.");
+        if (Leeg(invoer.Voorbehandeling) is { } vb && !Voorbehandelingen.Contains(vb)) return Fout("Onbekende voorbehandeling.");
+        if (Leeg(invoer.Lakklasse) is { } lk && !Lakklassen.Contains(lk)) return Fout("Onbekende lakklasse.");
+        if (Leeg(invoer.RalCode) is { Length: > 40 }) return Fout("De RAL-code is te lang.");
+        if (!await db.Projecten.AnyAsync(p => p.Id == projectId && p.VerwijderdOp == null)) return NotFound();
+        if (invoer.SubprojectId is { } sid &&
+            !await db.Subprojecten.AnyAsync(s => s.Id == sid && s.ProjectId == projectId && s.VerwijderdOp == null))
+            return Fout("Dit subproject hoort niet bij het project.");
+
+        var k = await db.RubriekKenmerken.FirstOrDefaultAsync(x => x.ProjectId == projectId &&
+            x.SubprojectId == invoer.SubprojectId && x.Rubriek == invoer.Rubriek && x.VerwijderdOp == null);
+        if (k is null)
+        {
+            k = new RubriekKenmerk { ProjectId = projectId, SubprojectId = invoer.SubprojectId, Rubriek = invoer.Rubriek };
+            db.RubriekKenmerken.Add(k);
+        }
+        k.Model = Leeg(invoer.Model);
+        k.Materiaal = Keuze(invoer.Materiaal, Materialen);
+        k.Doorzichtigheid = Keuze(invoer.Doorzichtigheid, Doorzichtigheden);
+        k.Gewicht = Keuze(invoer.Gewicht, Gewichten);
+        k.Voorbehandeling = Keuze(invoer.Voorbehandeling, Voorbehandelingen);
+        k.RalCode = Leeg(invoer.RalCode);
+        k.Lakklasse = Keuze(invoer.Lakklasse, Lakklassen);
+        await db.SaveChangesAsync();
+        return Ok(new { k.Id });
     }
 
     // ---- Subprojecten ----

@@ -17,10 +17,11 @@ export interface LeadOfferte {
 }
 export interface Lead {
   id: string; kanaal: LeadKanaal; status: LeadStatus; eigenaarId: string
+  klantId?: string
   // Manueel versleept: de kolom volgt dan niet meer automatisch.
   statusManueel?: boolean
   naam?: string; voornaam?: string; email?: string; telefoon?: string; eersteVraag?: string
-  prijsindicatie?: number; opvolgdatum?: string; verliesReden?: string
+  prijsindicatie?: number; prijsindicatieDoorgegevenOp?: string; opvolgdatum?: string; verliesReden?: string
   omgezetProjectId?: string; aangemaaktOp: string
   typeAanvraag?: string; klantType?: string; bedrijfsnaam?: string; btwNummer?: string
   straat?: string; postcode?: string; gemeente?: string; gewensteTiming?: string
@@ -45,6 +46,8 @@ export interface ProjectRij {
 export interface Offerteregel {
   id?: string; volgnummer?: number; soort: string; artikelId?: string; omschrijving: string; detail?: string
   aantal: number; eenheid: Eenheid; eenheidsprijs: number; kortingBedrag: number
+  // Korting zoals ingegeven (migratie 0058); kortingBedrag is het toegepaste bedrag.
+  kortingSoort?: 'bedrag' | 'procent'; kortingWaarde?: number
   btw: BtwTarief; totaal?: number
 }
 export interface Offerte {
@@ -55,6 +58,9 @@ export interface Offerte {
   totaalExclBtw: number; totaalBtw: number; totaalInclBtw: number
   verzondenOp?: string; beslistOp?: string; weigerReden?: string
   regels: Offerteregel[]; aangemaaktOp: string; gewijzigdOp?: string
+  offerteDatum?: string; opmerking?: string
+  // Het project met zijn klant, als de offerte al onder een dossier hangt.
+  project?: { id: string; klant?: Klant }
 }
 export interface Artikel {
   id: string; code: string; naam: string; omschrijving: string; eenheid: Eenheid

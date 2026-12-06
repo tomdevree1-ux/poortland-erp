@@ -1,12 +1,13 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { Plus } from 'lucide-react'
+import { PaintBucket, Plus } from 'lucide-react'
 import { api } from '../../lib/api'
 import { datum } from '../../lib/formaat'
 import ArtikelKiezer, { type ArtikelKeuze } from '../../ArtikelKiezer'
 import { type Kolom, type LsbType, kiesKolom, lsbKolommen, opKolom } from './lsb'
-import { Invoer, Knop, Melding, Modaal, Paneel, PlusKnop, PotloodKnop, Selecteer, Th, Td, VuilbakKnop } from '../../ui'
+import { DOORZICHTIGHEDEN, GEWICHTEN, KENMERK_RUBRIEKEN, LAKKLASSEN, MATERIALEN, POORTMODELLEN, VOORBEHANDELINGEN, type Kenmerk } from './kenmerken'
+import { Invoer, Knop, Melding, Modaal, Paneel, PlusKnop, PotloodKnop, Selecteer, Th, Td, VuilbakKnop, Zwevend } from '../../ui'
 
 /* Samenstelling van een dossier (migratie 0051, Tom 2026-11-18).
    Links de subprojecten met hun onderdelen en vleugelmaten, rechts het globaal
@@ -26,6 +27,7 @@ export type Projectregel = {
 type Samenstelling = {
   lsbPlaatsingen: number; subprojecten: Sub[]; regels: Projectregel[]
   werkbonnen: { id: string; type: LsbType; plaatsingNummer?: number | null; status: string }[]
+  kenmerken?: Kenmerk[]
 }
 type Rubriek = 'accessoires' | 'afsluitingen' | 'automatisering' | 'hekwerk' | 'opdracht'
 
@@ -96,7 +98,9 @@ const hoortBijUit = (w: string) => {
   return { subprojectId: null, onderdeelId: null }
 }
 
-export default function GlobaalOverzichtTab({ projectId }: { projectId: string }) {
+export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem }: {
+  projectId: string; projectNaam?: string; onHernoem?: () => void
+}) {
   const qc = useQueryClient()
   const sleutel = ['samenstelling', projectId]
   const { data } = useQuery({ queryKey: sleutel, queryFn: () => api.get<Samenstelling>(`/samenstelling/projecten/${projectId}`) })
@@ -104,7 +108,8 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
   const [melding, zetMelding] = useState<string>()
   const [filter, zetFilter] = useState<string>('')
   // Bewerkmodus: standaard lezen, pas na activeren kan je wijzigen (Tom 26 nov).
-  const [bewerkModus, zetBewerkModus] = useState(false)
+  // Geen aparte bewerkmodus meer: alles is meteen bewerkbaar (Tom 6 dec).
+  const bewerkModus = true
   const ververs = () => { zetFout(undefined); qc.invalidateQueries({ queryKey: sleutel }) }
   const bijFout = (f: unknown) => zetFout((f as Error).message)
 
@@ -136,16 +141,40 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
   })
 
   // ---- regels ----
+  // Optimistisch: een vinkje of status staat meteen goed op het scherm, de server
+  // volgt op de achtergrond; bij een fout halen we de echte stand terug (Tom 6 dec).
+  const pasRegelAan = (id: string, wijzig: (r: Projectregel) => Projectregel) => {
+    // Een lopende verversing mag het vinkje niet even terugzetten.
+    qc.cancelQueries({ queryKey: sleutel })
+    qc.setQueryData<Samenstelling>(sleutel, oud => oud && { ...oud, regels: oud.regels.map(x => x.id === id ? wijzig(x) : x) })
+  }
   const wijzigRegel = useMutation({
     mutationFn: (r: Projectregel) => api.patch(`/samenstelling/regels/${r.id}`, invoerVan(r)),
-    onSuccess: () => { zetBewerk(null); ververs() }, onError: bijFout
+    onMutate: r => { pasRegelAan(r.id, () => r); zetBewerk(null) },
+    onSuccess: () => qc.invalidateQueries({ queryKey: sleutel }),
+    onError: f => { bijFout(f); qc.invalidateQueries({ queryKey: sleutel }) }
   })
   const verwijderRegel = useMutation({
     mutationFn: (id: string) => api.del(`/samenstelling/regels/${id}`), onSuccess: ververs, onError: bijFout
   })
   const zetStatus = useMutation({
     mutationFn: (p: { id: string; status: string | null }) => api.post(`/samenstelling/regels/${p.id}/status`, { status: p.status }),
-    onSuccess: ververs, onError: bijFout
+    onMutate: p => pasRegelAan(p.id, x => ({ ...x, status: p.status ?? undefined } as Projectregel)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: sleutel }),
+    onError: f => { bijFout(f); qc.invalidateQueries({ queryKey: sleutel }) }
+  })
+  // Kenmerken per rubriek en subproject (migratie 0059): meteen op het scherm, dan bewaren.
+  const bewaarKenmerk = useMutation({
+    mutationFn: (k: Kenmerk) => api.put(`/samenstelling/projecten/${projectId}/kenmerken`, k),
+    onMutate: k => {
+      qc.cancelQueries({ queryKey: sleutel })
+      qc.setQueryData<Samenstelling>(sleutel, oud => oud && {
+        ...oud,
+        kenmerken: [...(oud.kenmerken ?? []).filter(x => !(x.rubriek === k.rubriek && (x.subprojectId ?? null) === (k.subprojectId ?? null))), k]
+      })
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: sleutel }),
+    onError: f => { bijFout(f); qc.invalidateQueries({ queryKey: sleutel }) }
   })
   const plaatsingErbij = useMutation({
     mutationFn: () => api.post(`/samenstelling/projecten/${projectId}/plaatsingen`, {}), onSuccess: ververs, onError: bijFout
@@ -183,7 +212,7 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
   const onderdeelNaam = (r: Projectregel) =>
     data.subprojecten.flatMap(s => s.onderdelen).find(o => o.id === r.onderdeelId)?.naam
   const hoortBijOpties = [
-    { waarde: '', tekst: 'Hele project' },
+    { waarde: '', tekst: 'Algemeen' },
     ...data.subprojecten.flatMap(s => [
       { waarde: `s:${s.id}`, tekst: s.naam },
       ...boom(s.onderdelen).map(({ o }) => ({ waarde: `o:${s.id}:${o.id}`, tekst: `${s.naam} · ${o.naam}` }))
@@ -198,12 +227,15 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
 
       {/* Subprojecten als kaarten boven de rubrieken; klikken filtert (voorstel 2, Tom 28 nov). */}
       <div className="flex flex-wrap gap-3">
-        <button type="button" onClick={() => zetFilter('')}
-          className={clsx('focusring w-44 self-start rounded-card border p-3 text-left transition',
-            filter === '' ? 'border-bronze-500 bg-bronze-500/10' : 'border-inkt/15 bg-vlak-surface hover:border-bronze-500/50')}>
-          <div className="text-sm font-semibold text-inkt">Hele project</div>
-          <div className="mt-1 text-xs text-inkt-muted">{data.regels.length} {data.regels.length === 1 ? 'regel' : 'regels'}</div>
-        </button>
+        {/* De kaart van het hele project draagt de projectnaam, met een potlood om die te wijzigen (Tom 6 dec). */}
+        <div className={clsx('flex w-44 items-start gap-1 self-start rounded-card border p-3 transition',
+          filter === '' ? 'border-bronze-500 bg-bronze-500/10' : 'border-inkt/15 bg-vlak-surface hover:border-bronze-500/50')}>
+          <button type="button" onClick={() => zetFilter('')} className="focusring min-w-0 flex-1 text-left">
+            <div className="truncate text-sm font-semibold text-inkt">{projectNaam || 'Project'}</div>
+            <div className="mt-1 text-xs text-inkt-muted">Alle regels · {data.regels.length}</div>
+          </button>
+          {onHernoem && <PotloodKnop label="Naam wijzigen" onClick={onHernoem} />}
+        </div>
         {data.subprojecten.map(s => {
           const actiefKaart = filter === `s:${s.id}`
           return (
@@ -246,22 +278,14 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
             </div>
           )
         })}
-        {bewerkModus && (
-          <button type="button" onClick={() => zetSubOpen({ naam: '', locatie: '', soort: 'poort', type: '', vleugels: '0', werfadres: '' })}
-            className="focusring flex w-44 flex-col items-center justify-center gap-1 self-start rounded-card border border-dashed border-inkt/25 p-3 text-sm font-semibold text-inkt-muted hover:border-bronze-500 hover:text-bronze-600">
-            <Plus size={16} /> Subproject</button>
-        )}
-        {data.subprojecten.length === 0 && !bewerkModus && (
-          <div className="flex max-w-md items-center rounded-card border border-dashed border-inkt/15 p-3 text-xs text-inkt-muted">
-            Nog geen subprojecten. Zet Bewerken aan om er toe te voegen, bijvoorbeeld poort oprit en poort tuin.
-          </div>
-        )}
+        {/* Een subproject toevoegen kan altijd, zonder eerst Bewerken aan te zetten (Tom 6 dec). */}
+        <button type="button" onClick={() => zetSubOpen({ naam: '', locatie: '', soort: 'poort', type: '', vleugels: '0', werfadres: '' })}
+          className="focusring flex w-44 flex-col items-center justify-center gap-1 self-start rounded-card border border-dashed border-inkt/25 p-3 text-sm font-semibold text-inkt-muted hover:border-bronze-500 hover:text-bronze-600">
+          <Plus size={16} /> Subproject</button>
       </div>
 
       <div className="flex items-center gap-2">
         <span className="ml-auto flex gap-2">
-            <Knop variant="neutraal" className="h-8 px-3 text-xs" onClick={() => zetBewerkModus(b => !b)}>
-              {bewerkModus ? 'Klaar met bewerken' : 'Bewerken'}</Knop>
             {bewerkModus && <Knop variant="secundair" className="h-8 px-3 text-xs" onClick={() => plaatsingErbij.mutate()} disabled={plaatsingErbij.isPending}>
               <Plus size={14} /> Plaatsing</Knop>}
             <Knop variant="primair" className="h-8 px-3 text-xs" onClick={() => naarLsb.mutate()} disabled={naarLsb.isPending}>
@@ -276,13 +300,19 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
           // Plaatsing enkel bij Opdracht; de eerste vier rubrieken krijgen enkel automatisatie, herstelling en onderhoud (Tom 26 nov).
           const kolommenRb = opdracht ? kolommen : kolommen.filter(k => k.type !== 'plaatsing')
           return (
-            <Paneel key={rb.sleutel} titel={`${rb.titel} (${regels.length})`}>
+            <Paneel key={rb.sleutel} titel={`${rb.titel} (${regels.length})`}
+              actie={(KENMERK_RUBRIEKEN as readonly string[]).includes(rb.sleutel) ? (() => {
+                const subId = filter ? filter.slice(2) : null
+                const k: Kenmerk = data.kenmerken?.find(x => x.rubriek === rb.sleutel && (x.subprojectId ?? null) === subId)
+                  ?? { rubriek: rb.sleutel as Kenmerk['rubriek'], subprojectId: subId }
+                return <KenmerkBand kenmerk={{ ...k, subprojectId: subId }} onWijzig={v => bewaarKenmerk.mutate(v)} />
+              })() : undefined}>
               <div className="overflow-x-auto">
                 <table className="w-full border-separate border-spacing-0">
                   <thead><tr>
-                    <Th>Code</Th><Th rechts>Aantal</Th><Th>Omschrijving</Th><Th>Hoort bij</Th>
+                    {/* Status vooraan (Tom 6 dec). */}
+                    <Th>Status</Th><Th>Code</Th><Th midden>Aantal</Th><Th>Omschrijving</Th><Th>Hoort bij</Th>
                     {opdracht && <><Th>Soort</Th><Th>Gepland</Th></>}
-                    <Th>Status</Th>
                     {kolommenRb.map(k => (
                       <Th key={`${k.type}${k.nummer ?? ''}`}>
                         <span title={bonBestaat(k) ? 'Deze LSB bestaat al' : 'Deze LSB is nog niet aangemaakt'}
@@ -296,10 +326,14 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
                       const b = bewerk?.id === r.id ? bewerk : null
                       return (
                         <tr key={r.id} style={opdracht && r.status ? { background: opdrachtTint(r.status) } : undefined}>
+                          <Td className="w-16">
+                            <StatusKiezer regel={r} opties={opdracht ? OPDRACHT_STATUSSEN : ARTIKEL_STATUSSEN} bezig={!bewerkModus}
+                              onKies={code => zetStatus.mutate({ id: r.id, status: code })} />
+                          </Td>
                           <Td className="whitespace-nowrap font-mono text-xs text-inkt-muted">{r.artikelCode ?? ''}</Td>
-                          <Td rechts>{b
+                          <Td className="cijfers text-center">{b
                             ? <input value={String(b.aantal)} onChange={e => zetBewerk({ ...b, aantal: Number(e.target.value.replace(',', '.')) || 0 })}
-                                className="focusring h-8 w-16 rounded-control border border-inkt/15 bg-vlak-surface px-2 text-right text-sm" />
+                                className="focusring h-8 w-16 rounded-control border border-inkt/15 bg-vlak-surface px-2 text-center text-sm" />
                             : r.aantal}</Td>
                           <Td className="min-w-56">{b
                             ? <input value={b.omschrijving} onChange={e => zetBewerk({ ...b, omschrijving: e.target.value })}
@@ -308,7 +342,7 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
                           <Td className="min-w-40 text-inkt-muted">{b
                             ? <Selecteer klein value={hoortBijWaarde(b)} onChange={e => zetBewerk({ ...b, ...hoortBijUit(e.target.value) })}>
                                 {hoortBijOpties.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}</Selecteer>
-                            : [subNaam(r.subprojectId), onderdeelNaam(r)].filter(Boolean).join(' · ') || 'Hele project'}</Td>
+                            : [subNaam(r.subprojectId), onderdeelNaam(r)].filter(Boolean).join(' · ') || 'Algemeen'}</Td>
                           {opdracht && <>
                             <Td className="min-w-36">{b
                               ? <Selecteer klein value={b.opdrachtSoort ?? ''} onChange={e => zetBewerk({ ...b, opdrachtSoort: e.target.value || null })}>
@@ -320,16 +354,12 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
                                   className="focusring h-8 rounded-control border border-inkt/15 bg-vlak-surface px-2 text-sm" />
                               : r.geplandeDatum ? datum(r.geplandeDatum) : 'Geen datum'}</Td>
                           </>}
-                          <Td className="text-center">
-                            <StatusKiezer regel={r} opties={opdracht ? OPDRACHT_STATUSSEN : ARTIKEL_STATUSSEN} bezig={!bewerkModus || zetStatus.isPending}
-                              onKies={code => zetStatus.mutate({ id: r.id, status: code })} />
-                          </Td>
                           {kolommenRb.map(k => {
                             const aan = opKolom(r, k)
                             return (
                               <Td key={`${k.type}${k.nummer ?? ''}`} className="text-center">
                                 <button type="button" aria-pressed={aan} aria-label={`${r.omschrijving} op LSB ${k.titel}`}
-                                  disabled={!bewerkModus || wijzigRegel.isPending}
+                                  disabled={!bewerkModus}
                                   onClick={() => wijzigRegel.mutate({ ...r, ...kiesKolom(r, k) })}
                                   className={clsx('focusring inline-flex h-[18px] w-[18px] items-center justify-center rounded-[4px] border text-[11px] font-bold transition',
                                     aan ? 'border-bronze-500 bg-bronze-500 text-stone2-50' : 'border-inkt/25 text-transparent hover:border-bronze-500')}>
@@ -357,7 +387,7 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
                     {nieuw?.rubriek === rb.sleutel && (
                       <tr>
                         <td colSpan={99} className="border-b border-inkt/[.06] bg-bronze-500/[.04] px-3 py-2.5 text-sm">
-                          <NieuweRegel waarde={nieuw} zet={zetNieuw} opdracht={opdracht} hoortBijOpties={hoortBijOpties}
+                          <NieuweRegel waarde={nieuw} zet={zetNieuw} opdracht={opdracht}
                             bezig={maakRegel.isPending} onBewaar={() => maakRegel.mutate()} onAnnuleer={() => zetNieuw(null)} />
                         </td>
                       </tr>
@@ -432,9 +462,9 @@ export default function GlobaalOverzichtTab({ projectId }: { projectId: string }
 }
 
 type NieuwVorm = { rubriek: Rubriek; artikel: ArtikelKeuze | null; omschrijving: string; aantal: string; opdrachtSoort: string; geplandeDatum: string; hoortBij: string }
-function NieuweRegel({ waarde, zet, opdracht, hoortBijOpties, bezig, onBewaar, onAnnuleer }: {
+function NieuweRegel({ waarde, zet, opdracht, bezig, onBewaar, onAnnuleer }: {
   waarde: NieuwVorm; zet: (v: NieuwVorm) => void; opdracht: boolean
-  hoortBijOpties: { waarde: string; tekst: string }[]; bezig: boolean; onBewaar: () => void; onAnnuleer: () => void
+  bezig: boolean; onBewaar: () => void; onAnnuleer: () => void
 }) {
   const kanBewaren = opdracht ? !!(waarde.artikel || waarde.omschrijving.trim()) : !!waarde.artikel
   return (
@@ -444,12 +474,10 @@ function NieuweRegel({ waarde, zet, opdracht, hoortBijOpties, bezig, onBewaar, o
           onKies={a => zet({ ...waarde, artikel: a, omschrijving: a && !waarde.omschrijving ? a.naam : waarde.omschrijving })} />
       </div>
       <Invoer label="Omschrijving" className="md:col-span-2" value={waarde.omschrijving}
-        placeholder={opdracht ? 'Plaatsen hekwerk' : 'Naam van het artikel, aan te vullen'}
+        placeholder={opdracht ? 'Plaatsen hekwerk' : undefined}
         onChange={e => zet({ ...waarde, omschrijving: e.target.value })} />
-      <Invoer label="Aantal" inputMode="decimal" value={waarde.aantal} onChange={e => zet({ ...waarde, aantal: e.target.value })} />
-      <Selecteer label="Hoort bij" value={waarde.hoortBij} onChange={e => zet({ ...waarde, hoortBij: e.target.value })}>
-        {hoortBijOpties.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
-      </Selecteer>
+      <Invoer label="Aantal" className={opdracht ? undefined : 'md:col-span-2'} inputMode="decimal" value={waarde.aantal} onChange={e => zet({ ...waarde, aantal: e.target.value })} />
+      {/* Geen Hoort bij: een nieuwe regel komt bij het subproject dat bovenaan gekozen is (Tom 6 dec). */}
       {opdracht && <Fragment>
         <Selecteer label="Soort" value={waarde.opdrachtSoort} onChange={e => zet({ ...waarde, opdrachtSoort: e.target.value })}>
           <option value="">Geen</option>
@@ -457,7 +485,6 @@ function NieuweRegel({ waarde, zet, opdracht, hoortBijOpties, bezig, onBewaar, o
         </Selecteer>
         <Invoer label="Gepland" optioneel type="date" value={waarde.geplandeDatum} onChange={e => zet({ ...waarde, geplandeDatum: e.target.value })} />
       </Fragment>}
-      <p className="text-xs text-inkt-faint md:col-span-6">De omschrijving geldt enkel voor dit dossier. Het artikel in de artikeldatabase blijft ongewijzigd.</p>
       <div className="flex justify-end gap-2 md:col-span-6">
         <Knop type="button" variant="ghost" onClick={onAnnuleer}>Annuleren</Knop>
         <Knop type="submit" variant="primair" disabled={bezig || !kanBewaren}>Toevoegen</Knop>
@@ -473,9 +500,14 @@ function StatusKiezer({ regel, opties, bezig, onKies }: {
 }) {
   const [open, zetOpen] = useState(false)
   const wortel = useRef<HTMLDivElement>(null)
+  const paneel = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
-    const buiten = (e: MouseEvent) => { if (wortel.current && !wortel.current.contains(e.target as Node)) zetOpen(false) }
+    const buiten = (e: MouseEvent) => {
+      const doel = e.target as Node
+      if (wortel.current?.contains(doel) || paneel.current?.contains(doel)) return
+      zetOpen(false)
+    }
     document.addEventListener('mousedown', buiten)
     return () => document.removeEventListener('mousedown', buiten)
   }, [open])
@@ -488,8 +520,8 @@ function StatusKiezer({ regel, opties, bezig, onKies }: {
         style={huidig ? { background: huidig.bg, color: huidig.text, borderColor: huidig.text + '33' } : undefined}>
         {huidig ? huidig.code : '—'}
       </button>
-      {open && (
-        <ul className="absolute right-0 z-30 mt-1 w-56 overflow-hidden rounded-control border border-inkt/15 bg-vlak-surface py-1 text-left shadow-lg">
+      <Zwevend anker={wortel} open={open} paneel={paneel} uitlijning="links" breedte={224} maxHoogte={420}>
+        <ul className="text-left">
           <li>
             <button type="button" onClick={() => { onKies(null); zetOpen(false) }}
               className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-inkt-muted hover:bg-inkt/[.05]">Geen</button>
@@ -505,7 +537,68 @@ function StatusKiezer({ regel, opties, bezig, onKies }: {
             </li>
           ))}
         </ul>
-      )}
+      </Zwevend>
+    </div>
+  )
+}
+
+/* Band op de kop van Afsluitingen en Hekwerk (Tom 6 dec): model, materiaal,
+   doorzichtigheid en gewicht, plus de knop Behandeling met een popup. Geldt
+   voor het subproject dat bovenaan gekozen is (of Algemeen). */
+function KenmerkBand({ kenmerk, onWijzig }: { kenmerk: Kenmerk; onWijzig: (k: Kenmerk) => void }) {
+  const [behandelOpen, zetBehandelOpen] = useState(false)
+  const [vorm, zetVorm] = useState({ voorbehandeling: '', ralCode: '', lakklasse: '' })
+  const zet = (veld: keyof Kenmerk, waarde: string) => onWijzig({ ...kenmerk, [veld]: waarde || null })
+  const veld = (label: string, sleutelVeld: keyof Kenmerk, opties: { waarde: string; tekst: string }[], breedte: string) => (
+    <label className="flex items-center gap-1.5">
+      <span className="text-[11px] font-semibold uppercase tracking-wider text-inkt-faint">{label}</span>
+      <Selecteer klein className={breedte} value={(kenmerk[sleutelVeld] as string | null | undefined) ?? ''}
+        onChange={e => zet(sleutelVeld, e.target.value)}>
+        <option value="">Kies</option>
+        {opties.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
+      </Selecteer>
+    </label>
+  )
+  const behandeling = [
+    VOORBEHANDELINGEN.find(o => o.waarde === kenmerk.voorbehandeling)?.tekst,
+    kenmerk.ralCode ? `RAL ${kenmerk.ralCode}` : null,
+    kenmerk.lakklasse ? `klasse ${kenmerk.lakklasse}` : null
+  ].filter(Boolean).join(' · ')
+  return (
+    <div className="ml-6 flex flex-1 flex-wrap items-center gap-x-4 gap-y-2">
+      {veld('Model', 'model', POORTMODELLEN.map(m => ({ waarde: m, tekst: m })), 'w-40')}
+      {veld('Materiaal', 'materiaal', MATERIALEN, 'w-44')}
+      {veld('Doorzichtigheid', 'doorzichtigheid', DOORZICHTIGHEDEN, 'w-56')}
+      {veld('Gewicht', 'gewicht', GEWICHTEN, 'w-36')}
+      <button type="button" title="Behandeling: voorbehandeling, RAL-code en lakklasse"
+        onClick={() => { zetVorm({ voorbehandeling: kenmerk.voorbehandeling ?? '', ralCode: kenmerk.ralCode ?? '', lakklasse: kenmerk.lakklasse ?? '' }); zetBehandelOpen(true) }}
+        className={clsx('focusring ml-auto inline-flex h-8 items-center gap-1.5 rounded-control border px-2.5 text-xs font-semibold transition',
+          behandeling ? 'border-bronze-500/50 bg-bronze-500/10 text-bronze-600' : 'border-inkt/15 text-inkt-muted hover:border-bronze-500 hover:text-bronze-600')}>
+        <PaintBucket size={14} /> {behandeling || 'Behandeling'}
+      </button>
+      <Modaal open={behandelOpen} titel="Behandeling" onSluit={() => zetBehandelOpen(false)}>
+        <form className="space-y-4" onSubmit={e => {
+          e.preventDefault()
+          onWijzig({ ...kenmerk, voorbehandeling: vorm.voorbehandeling || null, ralCode: vorm.ralCode.trim() || null, lakklasse: vorm.lakklasse || null })
+          zetBehandelOpen(false)
+        }}>
+          <Selecteer label="Voorbehandeling" value={vorm.voorbehandeling} onChange={e => zetVorm({ ...vorm, voorbehandeling: e.target.value })}>
+            <option value="">Kies</option>
+            {VOORBEHANDELINGEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
+          </Selecteer>
+          <div className="text-sm font-semibold text-inkt">Lakken</div>
+          <Invoer label="RAL-code" optioneel value={vorm.ralCode} maxLength={40}
+            onChange={e => zetVorm({ ...vorm, ralCode: e.target.value })} />
+          <Selecteer label="Lakklasse" value={vorm.lakklasse} onChange={e => zetVorm({ ...vorm, lakklasse: e.target.value })}>
+            <option value="">Kies</option>
+            {LAKKLASSEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
+          </Selecteer>
+          <div className="flex justify-end gap-2">
+            <Knop type="button" variant="ghost" onClick={() => zetBehandelOpen(false)}>Annuleren</Knop>
+            <Knop type="submit" variant="primair">Opslaan</Knop>
+          </div>
+        </form>
+      </Modaal>
     </div>
   )
 }

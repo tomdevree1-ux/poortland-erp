@@ -4,15 +4,28 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { clsx } from 'clsx'
 import { api } from '../lib/api'
 import { datum, euro, leeg, weergaveNaam } from '../lib/formaat'
+import ContactHeader, { contactUit, klantBody, KopChip } from '../ContactHeader'
 import type { Klant, MedewerkerKeuze, Offerte, Onderdeel, OnderdeelStatus, PlanningsItemRij, ProductieData, WerkbonRij } from '../lib/types'
 import { faseTekst } from './Planning'
 import { werkbonTitel } from './Veld'
 import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PlusKnop, PotloodKnop, Selecteer, Selectievak, Th, Td, VuilbakKnop, rijKlik, statusTekst } from '../ui'
 import ProductieTab from './dossier/ProductieTab'
 import GlobaalOverzichtTab from './dossier/GlobaalOverzichtTab'
+import VoorstelDetail from './facturatie/VoorstelDetail'
+import { soortTekst } from './facturatie/gedeeld'
 
 interface ProjectKort { id: string; nummer?: number; naam?: string; volgnummer: number; werfadres: string; status: string }
 interface DossierShell { dossier: { id: string; nummer: number; klant: Klant }; projecten: ProjectKort[] }
+// Offertes, orders en facturen van alle projecten samen (Tom 6 dec): het dossier is
+// de map van de klant, de data blijft per project, dit is de weergave erover.
+interface DossierFinancieel {
+  projecten: { id: string; nummer?: number; naam?: string; volgnummer: number }[]
+  offertes: { id: string; nummer: string; versieOfferte: number; soort: string; status: string; offerteDatum: string
+    geldigTot: string; totaalExclBtw: number; projectId?: string; leadId?: string }[]
+  orders: { id: string; offerteId: string; datumGoedkeuring: string; status: string }[]
+  facturen: { id: string; soort: 'eind' | 'voorschot'; status: string; totaalExclBtw: number; totaalInclBtw: number
+    exactNummer?: string; aangemaaktOp: string; gefactureerdOp?: string; projectId: string }[]
+}
 interface Dossier {
   project: { id: string; nummer?: number; dossierId: string; naam?: string; werfadres: string; omschrijving?: string; status: string; garantieMaanden: number; klant: Klant }
   offertes: Offerte[]
@@ -27,7 +40,8 @@ export default function DossierDetail() {
   const { projectId } = useParams({ from: '/app/dossiers/$projectId' })
   const navigeer = useNavigate()
   const qc = useQueryClient()
-  const [tab, zetTab] = useState<'globaal' | 'overzicht' | 'productie' | 'offertes' | 'communicatie'>('globaal')
+  const [tab, zetTab] = useState<'globaal' | 'overzicht' | 'productie' | 'offertes' | 'facturatie' | 'communicatie'>('globaal')
+  const [openFactuur, zetOpenFactuur] = useState<string | null>(null)
   const { data } = useQuery({ queryKey: ['dossier', projectId], queryFn: () => api.get<Dossier>(`/projecten/${projectId}`) })
   const { data: mij } = useQuery({ queryKey: ['mij'], queryFn: () => api.get<{ rollen: string[] }>('/medewerkers/mij'), staleTime: 5 * 60 * 1000 })
   const isBeheerder = mij?.rollen.includes('beheerder') ?? false
@@ -72,7 +86,7 @@ export default function DossierDetail() {
   const maakOfferte = useMutation({
     mutationFn: (soort: 'prijsraming' | 'offerte' = 'offerte') =>
       api.post<Offerte>(`/projecten/${projectId}/offertes`, { taal: null, soort }),
-    onSuccess: o => { qc.invalidateQueries({ queryKey: ['dossier', projectId] }); navigeer({ to: '/offertes/$offerteId', params: { offerteId: o.id } }) }
+    onSuccess: o => { qc.invalidateQueries({ queryKey: ['dossier', projectId] }); navigeer({ to: '/offertes/$offerteId', params: { offerteId: o.id }, search: { bewerk: true } }) }
   })
 
   // Contactmoment rechtstreeks vanaf het dossier loggen (zelfde record als op de klantfiche).
@@ -122,6 +136,11 @@ export default function DossierDetail() {
     enabled: !!dossierId
   })
   const dossierProjecten = shell?.projecten ?? []
+  const { data: fin } = useQuery({
+    queryKey: ['dossier-financieel', dossierId],
+    queryFn: () => api.get<DossierFinancieel>(`/dossiers/${dossierId}/financieel`),
+    enabled: !!dossierId
+  })
   const maakProject = useMutation({
     mutationFn: () => api.post<{ id: string }>('/projecten', { dossierId, werfadres: '' }),
     onSuccess: p => { qc.invalidateQueries({ queryKey: ['dossier-shell', dossierId] }); navigeer({ to: '/dossiers/$projectId', params: { projectId: p.id } }) }
@@ -130,7 +149,8 @@ export default function DossierDetail() {
   const [hernoemNaam, zetHernoemNaam] = useState('')
   const hernoemProject = useMutation({
     mutationFn: (p: { id: string; naam: string }) => api.patch(`/projecten/${p.id}`, { naam: p.naam }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['dossier-shell', dossierId] }); zetHernoemId(null) }
+    // Ook de projectkop rechts verversen, anders blijft daar de oude naam staan.
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['dossier-shell', dossierId] }); qc.invalidateQueries({ queryKey: ['dossier', projectId] }); zetHernoemId(null) }
   })
   // Naam en werfadres van het project zelf bewerken (werfadres per project, Tom 28 nov).
   const [projBewerk, zetProjBewerk] = useState<null | { naam: string; werfadres: string }>(null)
@@ -142,14 +162,24 @@ export default function DossierDetail() {
   const { project, offertes, order, communicatie, contactmomenten } = data
   // Klant en planning en Productie zijn hier bewust verborgen (Tom 28 nov); de
   // code blijft staan omdat we die velden later nog nodig hebben.
+  // Samenstelling en Communicatie gaan over het gekozen project; Offertes en
+  // Facturatie over het hele dossier (alle projecten, met per regel het project).
   const tabs = [
     ['globaal', 'Samenstelling'],
-    ['offertes', `Offertes en order (${offertes.length})`],
     ['communicatie', 'Communicatie']
   ] as const
+  const dossierTabs = [
+    ['offertes', `Offertes (${fin?.offertes.length ?? offertes.length})`],
+    ['facturatie', `Facturatie (${fin?.facturen.length ?? 0})`]
+  ] as const
+  const projectNaam = (id?: string) => {
+    const p = fin?.projecten.find(x => x.id === id)
+    return p ? (p.naam || `Project ${p.volgnummer}`) : 'Op de lead'
+  }
+  const magBoekhouden = (mij?.rollen ?? []).some(r => ['boekhouding', 'beheerder'].includes(r))
   return (
     <>
-      <PaginaKop eyebrow={shell?.dossier.nummer ? `Dossier ${shell.dossier.nummer}` : 'Dossier'}
+      <PaginaKop
         titel={weergaveNaam(project.klant)}
         actie={<div className="flex items-center gap-2">
           {isBeheerder && <Knop variant="destructief" onClick={() => zetVerwijderOpen(true)}>Verwijderen</Knop>}
@@ -157,7 +187,7 @@ export default function DossierDetail() {
               zonder lead (bv. extra project in het dossier) houdt de knoppen. */}
           {data.leadId ? (
             <Knop variant="primair" onClick={() => navigeer({ to: '/leads/$leadId', params: { leadId: data.leadId! } })}>
-              Raming / offerte op de lead ↗</Knop>
+              Offerte</Knop>
           ) : (
             <>
               <Knop variant="secundair" onClick={() => maakOfferte.mutate('prijsraming')} disabled={maakOfferte.isPending}>
@@ -174,6 +204,19 @@ export default function DossierDetail() {
           <Knop variant="destructief" disabled={verwijderDossier.isPending} onClick={() => verwijderDossier.mutate()}>{verwijderDossier.isPending ? 'Bezig…' : 'Verwijderen'}</Knop>
         </div>
       </Modaal>
+      {/* Dezelfde contactkop als op de lead en de klantfiche; bewerken past de klant overal aan (SSOT). */}
+      <ContactHeader gegevens={contactUit(project.klant)} bewerkbaar
+        onBewaar={async g => {
+          try {
+            await api.patch(`/klanten/${project.klant.id}`, klantBody(g, project.klant.communicatietaal))
+            await qc.invalidateQueries()
+          } catch (f) { zetKlantFout((f as Error).message); throw f }
+        }}
+        links={<>
+          <KopChip>{shell?.dossier.nummer ? `Dossier ${shell.dossier.nummer}` : 'Dossier'}</KopChip>
+          <span>{project.klant.type === 'bedrijf' ? 'Bedrijf' : 'Particulier'}</span>
+        </>} />
+      {klantFout && <div className="mb-4"><Melding soort="fout">{klantFout}</Melding></div>}
       <div className="flex items-start gap-6">
         <aside className="w-56 flex-none">
           <div className="rounded-card border border-inkt/[.07] bg-vlak-surface shadow-sm">
@@ -214,6 +257,16 @@ export default function DossierDetail() {
           </div>
       <div className="mb-5 flex gap-1 border-b border-inkt/10">
         {tabs.map(([sleutel, tekst]) => (
+          <button key={sleutel} onClick={() => zetTab(sleutel)}
+            className={clsx('focusring px-4 py-2 text-sm font-semibold',
+              tab === sleutel ? 'border-b-2 border-bronze-500 text-inkt' : 'text-inkt-muted hover:text-inkt')}>
+            {tekst}
+          </button>
+        ))}
+        <span className="mx-3 my-2 w-px bg-inkt/15" aria-hidden />
+        <span className="self-center pr-1 text-[11px] font-semibold uppercase tracking-wider text-inkt-faint">
+          {shell?.dossier.nummer ? `Dossier ${shell.dossier.nummer}` : 'Dossier'}</span>
+        {dossierTabs.map(([sleutel, tekst]) => (
           <button key={sleutel} onClick={() => zetTab(sleutel)}
             className={clsx('focusring px-4 py-2 text-sm font-semibold',
               tab === sleutel ? 'border-b-2 border-bronze-500 text-inkt' : 'text-inkt-muted hover:text-inkt')}>
@@ -310,32 +363,61 @@ export default function DossierDetail() {
         </div>
       )}
 
-      {tab === 'globaal' && <GlobaalOverzichtTab projectId={projectId} />}
+      {tab === 'globaal' && <GlobaalOverzichtTab projectId={projectId} projectNaam={project.naam || 'Project'}
+        onHernoem={() => zetProjBewerk({ naam: project.naam ?? '', werfadres: project.werfadres ?? '' })} />}
 
       {tab === 'productie' && <ProductieTab projectId={projectId} />}
 
       {tab === 'offertes' && (
         <>
-          {order && (
-            <div className="mb-4 rounded-card border border-olive-500/40 bg-olive-500/10 px-5 py-3 text-sm">
-              Order aangemaakt op {datum(order.datumGoedkeuring)} · <Badge status={order.status} />
-            </div>
-          )}
+          <p className="mb-3 text-sm text-inkt-muted">Alle ramingen en offertes van dit dossier, over alle projecten heen.</p>
           <table className="w-full border-separate border-spacing-0">
-            <thead><tr><Th>Nummer</Th><Th>Versie</Th><Th>Status</Th><Th>Geldig tot</Th><Th rechts>Totaal excl.</Th></tr></thead>
+            <thead><tr><Th>Nummer</Th><Th>Project</Th><Th>Soort</Th><Th>Datum</Th><Th>Status</Th><Th>Order</Th><Th rechts>Totaal excl.</Th></tr></thead>
             <tbody>
-              {offertes.map(o => (
-                <tr key={o.id} className={rijKlik}
-                  onClick={() => navigeer({ to: '/offertes/$offerteId', params: { offerteId: o.id } })}>
-                  <Td className="font-semibold">{o.nummer}</Td>
-                  <Td>v{o.versieOfferte}</Td>
-                  <Td><Badge status={o.status} /></Td>
-                  <Td className="whitespace-nowrap">{datum(o.geldigTot)}</Td>
-                  <Td rechts>{euro(o.totaalExclBtw)}</Td>
-                </tr>
-              ))}
+              {(fin?.offertes ?? []).map(o => {
+                const ord = fin?.orders.find(x => x.offerteId === o.id)
+                return (
+                  <tr key={o.id} className={rijKlik}
+                    onClick={() => navigeer({ to: '/offertes/$offerteId', params: { offerteId: o.id } })}>
+                    <Td className="font-semibold">{o.nummer} <span className="font-normal text-inkt-muted">v{o.versieOfferte}</span></Td>
+                    <Td>{projectNaam(o.projectId)}</Td>
+                    <Td>{o.soort === 'prijsraming' ? 'Prijsraming' : 'Offerte'}</Td>
+                    <Td className="whitespace-nowrap">{datum(o.offerteDatum)}</Td>
+                    <Td><Badge status={o.status} /></Td>
+                    <Td className="whitespace-nowrap">{ord ? <>{datum(ord.datumGoedkeuring)} · <Badge status={ord.status} /></> : leeg(null)}</Td>
+                    <Td rechts>{euro(o.totaalExclBtw)}</Td>
+                  </tr>
+                )
+              })}
+              {fin && !fin.offertes.length && <tr><Td className="text-inkt-muted">Nog geen offertes in dit dossier.</Td></tr>}
             </tbody>
           </table>
+        </>
+      )}
+
+      {tab === 'facturatie' && (
+        <>
+          <p className="mb-3 text-sm text-inkt-muted">Alle factuurvoorstellen van dit dossier, over alle projecten heen.</p>
+          <table className="w-full border-separate border-spacing-0">
+            <thead><tr><Th>Soort</Th><Th>Project</Th><Th>Aangemaakt</Th><Th>Status</Th><Th>Exact</Th><Th rechts>Excl. btw</Th><Th rechts>Incl. btw</Th></tr></thead>
+            <tbody>
+              {(fin?.facturen ?? []).map(f => (
+                <tr key={f.id} className={rijKlik} onClick={() => zetOpenFactuur(f.id)}>
+                  <Td className="font-semibold">{soortTekst[f.soort]}</Td>
+                  <Td>{projectNaam(f.projectId)}</Td>
+                  <Td className="whitespace-nowrap">{datum(f.aangemaaktOp)}</Td>
+                  <Td><Badge status={f.status} /></Td>
+                  <Td>{leeg(f.exactNummer)}</Td>
+                  <Td rechts>{euro(f.totaalExclBtw)}</Td>
+                  <Td rechts>{euro(f.totaalInclBtw)}</Td>
+                </tr>
+              ))}
+              {fin && !fin.facturen.length && <tr><Td className="text-inkt-muted">Nog geen factuurvoorstellen in dit dossier.</Td></tr>}
+            </tbody>
+          </table>
+          {openFactuur && <VoorstelDetail id={openFactuur} magBoekhouden={magBoekhouden}
+            onSluit={() => zetOpenFactuur(null)}
+            onWijzig={() => qc.invalidateQueries({ queryKey: ['dossier-financieel', dossierId] })} />}
         </>
       )}
 

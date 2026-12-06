@@ -1,3 +1,4 @@
+using System.Globalization;
 using Poortland.Api.Data;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
@@ -25,7 +26,29 @@ public class OffertePdfService
     const string Serif = "Cormorant";
     const string Sans = "Hanken Grotesk";
 
-    public byte[] Genereer(Offerte offerte, Bedrijfsgegevens bedrijf, string voorwaarden, int voorschotPct)
+    /* Bedragen in Belgische notatie (€ 2.000,00). Zelf opgebouwd in plaats van nl-BE,
+       zodat het ook werkt als de server zonder taalgegevens draait (invariant modus). */
+    static readonly CultureInfo Belgisch = MaakBelgisch();
+    static CultureInfo MaakBelgisch()
+    {
+        var c = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        c.NumberFormat.NumberDecimalSeparator = ",";
+        c.NumberFormat.NumberGroupSeparator = ".";
+        return c;
+    }
+
+    public byte[] Genereer(Offerte offerte, Bedrijfsgegevens bedrijf, string voorwaarden, int voorschotPct,
+        IReadOnlyList<byte[]>? fotos = null)
+    {
+        // De opmaak (lambda's) loopt synchroon binnen GeneratePdf op deze thread.
+        var vorige = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = Belgisch;
+        try { return GenereerIntern(offerte, bedrijf, voorwaarden, voorschotPct, fotos); }
+        finally { CultureInfo.CurrentCulture = vorige; }
+    }
+
+    byte[] GenereerIntern(Offerte offerte, Bedrijfsgegevens bedrijf, string voorwaarden, int voorschotPct,
+        IReadOnlyList<byte[]>? fotos)
     {
         var klant = offerte.Project?.Klant;
         // Zolang er geen dossier is (raming of offerte op de lead, TS-04 sectie 11)
@@ -63,7 +86,9 @@ public class OffertePdfService
         var isRaming = offerte.Soort == OfferteSoort.Prijsraming;
         var btwVerlegd = offerte.BtwVerlegd;
 
-        return Document.Create(document => document.Page(pagina =>
+        return Document.Create(document =>
+        {
+        document.Page(pagina =>
         {
             pagina.Size(PageSizes.A4);
             pagina.MarginHorizontal(46);
@@ -123,7 +148,7 @@ public class OffertePdfService
                         });
                     }
                     MetaCel(meta.RelativeItem(), "NUMMER", offerte.Nummer);
-                    MetaCel(meta.RelativeItem(), "DATUM", $"{DateTime.Today:dd/MM/yyyy}");
+                    MetaCel(meta.RelativeItem(), "DATUM", $"{offerte.OfferteDatum:dd/MM/yyyy}");
                     MetaCel(meta.RelativeItem(), "VERSIE", $"v{offerte.VersieOfferte}");
                     MetaCel(meta.RelativeItem(), "GELDIG TOT", $"{offerte.GeldigTot:dd/MM/yyyy}");
                 });
@@ -167,21 +192,21 @@ public class OffertePdfService
                     {
                         kolommen.ConstantColumn(22);
                         kolommen.RelativeColumn();
-                        kolommen.ConstantColumn(42);
-                        kolommen.ConstantColumn(44);
+                        kolommen.ConstantColumn(48);
+                        kolommen.ConstantColumn(52);
                         kolommen.ConstantColumn(64);
                         kolommen.ConstantColumn(30);
                         kolommen.ConstantColumn(64);
                     });
                     tabel.Header(hoofd =>
                     {
-                        void Kop(string tekst, bool rechts = false)
+                        void Kop(string tekst, bool rechts = false, float links = 0)
                         {
-                            var cel = hoofd.Cell().BorderBottom(1.2f).BorderColor(Inkt).PaddingBottom(4);
+                            var cel = hoofd.Cell().BorderBottom(1.2f).BorderColor(Inkt).PaddingBottom(4).PaddingLeft(links);
                             (rechts ? cel.AlignRight() : cel)
                                 .Text(tekst).FontSize(6.8f).Bold().LetterSpacing(0.14f).FontColor(Gedempt);
                         }
-                        Kop("NR"); Kop("OMSCHRIJVING"); Kop("AANTAL", true); Kop("EENHEID");
+                        Kop("NR"); Kop("OMSCHRIJVING"); Kop("AANTAL", true); Kop("EENHEID", links: 8);
                         Kop("EENHEIDSPRIJS", true); Kop("BTW", true); Kop("TOTAAL", true);
                     });
 
@@ -198,10 +223,16 @@ public class OffertePdfService
                                 if (!string.IsNullOrWhiteSpace(r.Detail))
                                     cel.Item().PaddingTop(2).Text(r.Detail).FontSize(7.5f)
                                         .FontColor(Gedempt).LineHeight(1.35f);
+                                // Korting per lijn, zoals ingegeven (procent of bedrag).
+                                if (r.KortingBedrag > 0)
+                                    cel.Item().PaddingTop(2).Text(r.KortingSoort == "procent"
+                                            ? $"Korting {r.KortingWaarde:0.##}% (− € {r.KortingBedrag:N2})"
+                                            : $"Korting − € {r.KortingBedrag:N2}")
+                                        .FontSize(7.5f).FontColor(BronsDiep);
                             });
                         tabel.Cell().BorderBottom(1).BorderColor(LijnZacht).PaddingVertical(6).AlignRight()
                             .Text($"{r.Aantal:0.##}").FontSize(8.5f);
-                        tabel.Cell().BorderBottom(1).BorderColor(LijnZacht).PaddingVertical(6).PaddingLeft(6)
+                        tabel.Cell().BorderBottom(1).BorderColor(LijnZacht).PaddingVertical(6).PaddingLeft(8)
                             .Text(EenheidTekst(r.Eenheid)).FontSize(8.5f).FontColor(Gedempt);
                         tabel.Cell().BorderBottom(1).BorderColor(LijnZacht).PaddingVertical(6).AlignRight()
                             .Text($"€ {r.Eenheidsprijs:N2}").FontSize(8.5f);
@@ -225,6 +256,12 @@ public class OffertePdfService
                 {
                     onder.RelativeItem().Column(vw =>
                     {
+                        // Opmerking op offerteniveau (Tom 2026-12-06).
+                        if (!string.IsNullOrWhiteSpace(offerte.Opmerking))
+                        {
+                            vw.Item().Text("OPMERKING").FontSize(7.5f).Bold().LetterSpacing(0.22f).FontColor(BronsDiep);
+                            vw.Item().PaddingTop(5).PaddingBottom(10).Text(offerte.Opmerking).FontSize(8).FontColor(Body).LineHeight(1.5f);
+                        }
                         vw.Item().Text("VOORWAARDEN").FontSize(7.5f).Bold().LetterSpacing(0.22f).FontColor(BronsDiep);
                         if (isRaming)
                             vw.Item().PaddingTop(5)
@@ -277,7 +314,9 @@ public class OffertePdfService
                         vak.Background(Vlak).Border(1).BorderColor("#24141C15").Padding(11).MinHeight(54).Column(k =>
                         {
                             k.Item().Text(label).FontSize(6.8f).Bold().LetterSpacing(0.14f).FontColor(Gedempt);
-                            k.Item().Extend();
+                            // Vaste ruimte voor de handtekening. Extend() rekte het vak tot het einde
+                            // van de pagina, waardoor het naar een tweede blad afbrak (audit 2026-12-06).
+                            k.Item().Height(40);
                             k.Item().BorderTop(1).BorderColor("#24141C15").PaddingTop(3).Row(r =>
                             {
                                 r.RelativeItem().Text("Handtekening").FontSize(6.5f).FontColor(Vaag);
@@ -307,7 +346,44 @@ public class OffertePdfService
                     t.TotalPages();
                 });
             });
-        })).GeneratePdf();
+        });
+
+        // Foto's op een eigen pagina, twee per rij (Tom 2026-12-06).
+        if (fotos is { Count: > 0 })
+            document.Page(fp =>
+            {
+                fp.Size(PageSizes.A4);
+                fp.MarginHorizontal(46);
+                fp.MarginVertical(34);
+                fp.PageColor(Papier);
+                fp.DefaultTextStyle(t => t.FontFamily(Sans).FontSize(9).FontColor(Body));
+                fp.Content().Column(k =>
+                {
+                    k.Spacing(12);
+                    k.Item().Text("FOTO'S").FontSize(7.5f).Bold().LetterSpacing(0.22f).FontColor(BronsDiep);
+                    for (var i = 0; i < fotos.Count; i += 2)
+                    {
+                        var links = fotos[i];
+                        var rechts = i + 1 < fotos.Count ? fotos[i + 1] : null;
+                        k.Item().Row(rij =>
+                        {
+                            rij.Spacing(12);
+                            rij.RelativeItem().Height(230).AlignCenter().AlignMiddle().Image(links).FitArea();
+                            if (rechts is not null) rij.RelativeItem().Height(230).AlignCenter().AlignMiddle().Image(rechts).FitArea();
+                            else rij.RelativeItem();
+                        });
+                    }
+                });
+                fp.Footer().PaddingTop(8).AlignRight().Text(t =>
+                {
+                    t.DefaultTextStyle(st => st.FontSize(6.5f).FontColor(Vaag));
+                    t.Span($"{offerte.Nummer} · blad ");
+                    t.CurrentPageNumber();
+                    t.Span(" van ");
+                    t.TotalPages();
+                });
+            });
+        }).GeneratePdf();
     }
 
     static string EenheidTekst(ArtikelEenheid eenheid) => eenheid switch

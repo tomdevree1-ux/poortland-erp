@@ -16,7 +16,8 @@ public record LeadInvoer(LeadKanaal Kanaal, string? Naam, string? Voornaam, stri
 public record LeadWijziging(string? Naam, string? Voornaam, string? Email, string? Telefoon, string? EersteVraag,
     string? TypeAanvraag, string? KlantType, string? Bedrijfsnaam, string? BtwNummer,
     string? Straat, string? Postcode, string? Gemeente, string? GewensteTiming, DateOnly? Opvolgdatum,
-    decimal? Prijsindicatie, string? WizardGegevens, bool? WisPrijsindicatie = null);
+    decimal? Prijsindicatie, string? WizardGegevens, bool? WisPrijsindicatie = null,
+    DateOnly? PrijsindicatieDoorgegevenOp = null);
 public record VerliesInvoer(string Reden);
 public record KolomInvoer(LeadStatus Status);
 
@@ -89,7 +90,7 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
         return Ok(new
         {
             lead.Id, lead.KlantId, lead.Kanaal, lead.Status, lead.StatusManueel, lead.EigenaarId, lead.Opvolgdatum,
-            lead.Naam, lead.Voornaam, lead.Email, lead.Telefoon, lead.EersteVraag, lead.Prijsindicatie,
+            lead.Naam, lead.Voornaam, lead.Email, lead.Telefoon, lead.EersteVraag, lead.Prijsindicatie, lead.PrijsindicatieDoorgegevenOp,
             lead.VerliesReden, lead.OmgezetProjectId, lead.TypeAanvraag,
             lead.KlantType, lead.Bedrijfsnaam, lead.BtwNummer, lead.Straat, lead.Postcode, lead.Gemeente,
             lead.GewensteTiming, lead.PrivacyAkkoord, lead.PrivacyAkkoordOp, lead.WizardGegevens,
@@ -253,10 +254,46 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
         if (invoer.GewensteTiming is not null) lead.GewensteTiming = invoer.GewensteTiming;
         if (invoer.Opvolgdatum is { } datum) lead.Opvolgdatum = datum;
         // Richtprijs leegmaken kan expliciet; een ingevulde richtprijs telt als prijsraming.
-        if (invoer.WisPrijsindicatie == true) lead.Prijsindicatie = null;
-        else if (invoer.Prijsindicatie is { } prijs) lead.Prijsindicatie = prijs;
+        if (invoer.WisPrijsindicatie == true) { lead.Prijsindicatie = null; lead.PrijsindicatieDoorgegevenOp = null; }
+        else if (invoer.Prijsindicatie is { } prijs)
+        {
+            lead.Prijsindicatie = prijs;
+            // Standaard vandaag, tenzij een andere dag gekozen werd.
+            lead.PrijsindicatieDoorgegevenOp = invoer.PrijsindicatieDoorgegevenOp
+                ?? lead.PrijsindicatieDoorgegevenOp ?? DateOnly.FromDateTime(DateTime.Today);
+        }
+        if (invoer.WisPrijsindicatie != true && invoer.Prijsindicatie is null && invoer.PrijsindicatieDoorgegevenOp is { } dag
+            && lead.Prijsindicatie is not null)
+            lead.PrijsindicatieDoorgegevenOp = dag;
         if (invoer.WizardGegevens is not null) lead.WizardGegevens = invoer.WizardGegevens;
         await service.HerberekenKolom(lead);
+        // SSOT: heeft de lead al een klant, dan gaan gewijzigde contactgegevens ook naar
+        // de klant (en via de klant naar de andere leads van die klant).
+        if (lead.KlantId is { } klantId && (invoer.Naam ?? invoer.Voornaam ?? invoer.Email ?? invoer.Telefoon
+            ?? invoer.Straat ?? invoer.Postcode ?? invoer.Gemeente ?? invoer.Bedrijfsnaam ?? invoer.BtwNummer) is not null)
+        {
+            var klant = await db.Klanten.FirstOrDefaultAsync(k => k.Id == klantId && k.VerwijderdOp == null);
+            if (klant is not null)
+            {
+                if (invoer.Naam is not null) klant.Naam = invoer.Naam;
+                if (invoer.Voornaam is not null) klant.Voornaam = invoer.Voornaam;
+                if (invoer.Email is not null) klant.Email = invoer.Email;
+                if (invoer.Telefoon is not null) klant.Telefoon = invoer.Telefoon;
+                if (invoer.Straat is not null) klant.Straat = invoer.Straat;
+                if (invoer.Postcode is not null) klant.Postcode = invoer.Postcode;
+                if (invoer.Gemeente is not null) klant.Gemeente = invoer.Gemeente;
+                if (invoer.Bedrijfsnaam is not null) klant.Bedrijfsnaam = invoer.Bedrijfsnaam;
+                if (invoer.BtwNummer is not null) klant.BtwNummer = invoer.BtwNummer;
+                var andere = await db.Leads.Where(l => l.KlantId == klantId && l.Id != lead.Id && l.VerwijderdOp == null).ToListAsync();
+                foreach (var l in andere)
+                {
+                    l.Voornaam = klant.Voornaam; l.Naam = klant.Naam;
+                    l.Bedrijfsnaam = klant.Bedrijfsnaam; l.BtwNummer = klant.BtwNummer;
+                    l.Straat = klant.Straat; l.Postcode = klant.Postcode; l.Gemeente = klant.Gemeente;
+                    l.Email = klant.Email; l.Telefoon = klant.Telefoon;
+                }
+            }
+        }
         await db.SaveChangesAsync();
         return Ok(lead);
     }

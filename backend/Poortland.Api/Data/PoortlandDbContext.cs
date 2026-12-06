@@ -23,9 +23,11 @@ public class PoortlandDbContext(DbContextOptions<PoortlandDbContext> opties) : D
     public DbSet<Subproject> Subprojecten => Set<Subproject>();
     public DbSet<SubprojectOnderdeel> SubprojectOnderdelen => Set<SubprojectOnderdeel>();
     public DbSet<Projectregel> Projectregels => Set<Projectregel>();
+    public DbSet<RubriekKenmerk> RubriekKenmerken => Set<RubriekKenmerk>();
     public DbSet<Artikel> Artikelen => Set<Artikel>();
     public DbSet<Offerte> Offertes => Set<Offerte>();
     public DbSet<Offerteregel> Offerteregels => Set<Offerteregel>();
+    public DbSet<OfferteBijlage> OfferteBijlagen => Set<OfferteBijlage>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<Opvolgtaak> Opvolgtaken => Set<Opvolgtaak>();
     public DbSet<Communicatie> Communicaties => Set<Communicatie>();
@@ -179,6 +181,8 @@ public class PoortlandDbContext(DbContextOptions<PoortlandDbContext> opties) : D
         model.Entity<Project>().Property(p => p.Nummer).ValueGeneratedOnAdd();
         model.Entity<Project>().HasMany(p => p.Offertes).WithOne(o => o.Project).HasForeignKey(o => o.ProjectId);
         model.Entity<Offerte>().HasOne(o => o.Lead).WithMany().HasForeignKey(o => o.LeadId);
+        model.Entity<OfferteBijlage>().ToTable("offerte_bijlage");
+        model.Entity<Offerte>().HasMany(o => o.Bijlagen).WithOne().HasForeignKey(b => b.OfferteId);
         model.Entity<Dossier>().ToTable("dossier");
         model.Entity<Dossier>().HasOne(d => d.Klant).WithMany().HasForeignKey(d => d.KlantId);
         model.Entity<Dossier>().Property(d => d.Nummer).ValueGeneratedOnAdd();
@@ -186,6 +190,7 @@ public class PoortlandDbContext(DbContextOptions<PoortlandDbContext> opties) : D
         model.Entity<Subproject>().ToTable("subproject");
         model.Entity<SubprojectOnderdeel>().ToTable("subproject_onderdeel");
         model.Entity<Projectregel>().ToTable("projectregel");
+        model.Entity<RubriekKenmerk>().ToTable("rubriek_kenmerk");
         // Relaties expliciet, zodat EF bij een save eerst het subproject en dan
         // zijn onderdelen en regels invoegt (anders breekt de foreign key).
         model.Entity<Subproject>().HasOne<Project>().WithMany().HasForeignKey(s => s.ProjectId);

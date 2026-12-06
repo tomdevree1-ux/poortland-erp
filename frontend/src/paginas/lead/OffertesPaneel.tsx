@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { api } from '../../lib/api'
@@ -6,51 +5,34 @@ import { datum, euro } from '../../lib/formaat'
 import type { LeadOfferte, Offerte } from '../../lib/types'
 import { Badge, Knop, Paneel } from '../../ui'
 
-/* Ramingen en offertes op de lead (TS-04 sectie 11). De knop Raming / offerte
-   opent de keuze prijsraming of prijsofferte, daarna opent de editor. Zodra er
-   een dossier is hangen ze onder het project, maar ze blijven hier zichtbaar. */
+/* Offertes op de lead (TS-04 sectie 11). De prijsraming is de balk met bedrag en
+   datum bovenaan de fiche, dus hier maak je enkel een prijsofferte (Tom 2026-12-06).
+   Oudere prijsramingdocumenten blijven in de lijst staan. Zodra er een dossier is
+   hangen ze onder het project, maar ze blijven hier zichtbaar. */
 export default function OffertesPaneel({ leadId, offertes, magMaken, onFout }: {
   leadId: string; offertes: LeadOfferte[]; magMaken: boolean; onFout: (tekst: string) => void
 }) {
   const qc = useQueryClient()
   const navigeer = useNavigate()
-  const [keuze, zetKeuze] = useState(false)
   const maak = useMutation({
-    mutationFn: (soort: 'prijsraming' | 'offerte') =>
-      api.post<Offerte>(`/leads/${leadId}/offertes`, { taal: null, soort }),
+    mutationFn: () => api.post<Offerte>(`/leads/${leadId}/offertes`, { taal: null, soort: 'offerte' }),
     onSuccess: o => {
       qc.invalidateQueries({ queryKey: ['lead', leadId] })
       qc.invalidateQueries({ queryKey: ['leads'] })
-      navigeer({ to: '/offertes/$offerteId', params: { offerteId: o.id } })
+      navigeer({ to: '/offertes/$offerteId', params: { offerteId: o.id }, search: { bewerk: true } })
     },
     onError: f => onFout((f as Error).message)
   })
   const open = (id: string) => navigeer({ to: '/offertes/$offerteId', params: { offerteId: id } })
   return (
-    <Paneel titel="Ramingen en offertes" actie={magMaken && (
-      <div className="relative">
-        <Knop variant="secundair" onClick={() => zetKeuze(v => !v)} disabled={maak.isPending}>
-          {maak.isPending ? 'Bezig…' : 'Raming / offerte ▾'}
-        </Knop>
-        {keuze && (
-          <>
-            <div className="fixed inset-0 z-10" onClick={() => zetKeuze(false)} />
-            <div role="menu" className="absolute right-0 z-20 mt-1 w-52 overflow-hidden rounded-control border border-inkt/10 bg-vlak-surface shadow-md">
-              {([['prijsraming', 'Prijsraming'], ['offerte', 'Prijsofferte']] as const).map(([waarde, label]) => (
-                <button key={waarde} type="button" role="menuitem"
-                  onClick={() => { zetKeuze(false); maak.mutate(waarde) }}
-                  className="block w-full px-4 py-2.5 text-left text-sm text-inkt-body hover:bg-inkt/[.05]">
-                  {label}
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-      </div>
+    <Paneel titel="Offertes" actie={magMaken && (
+      <Knop variant="secundair" onClick={() => maak.mutate()} disabled={maak.isPending}>
+        {maak.isPending ? 'Bezig…' : 'Prijsofferte maken ↗'}
+      </Knop>
     )}>
       {offertes.length === 0 ? (
         <p className="text-sm text-inkt-muted">
-          Nog geen raming of offerte. Een raming zet de lead op Prijsraming, een offerte op Prijsofferte.
+          Nog geen offerte. Een prijsofferte zet de lead op Prijsofferte.
         </p>
       ) : (
         <ul className="divide-y divide-inkt/[.06]">

@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { api } from '../lib/api'
 import { datum, leeg, persoon as volledigeNaam, weergaveNaam } from '../lib/formaat'
 import type { Klant } from '../lib/types'
+import ContactHeader, { contactUit, klantBody, KopChip } from '../ContactHeader'
 import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, Selecteer, Selectievak } from '../ui'
 import { ContactpersonenPaneel, type ContactpersoonRij } from './ContactpersonenPaneel'
 
@@ -71,7 +72,7 @@ export default function KlantDetail() {
   const { klant, projecten, contactmomenten, herkomstLeads, leadFotos } = data
   return (
     <>
-      <PaginaKop eyebrow="Klantfiche" titel={weergaveNaam(klant)}
+      <PaginaKop titel={weergaveNaam(klant)}
         actie={isBeheerder ? <Knop variant="destructief" onClick={() => zetVerwijderOpen(true)}>Verwijderen</Knop> : undefined} />
       <Modaal open={verwijderOpen} titel="Klant verwijderen?" onSluit={() => zetVerwijderOpen(false)}>
         <p className="text-sm text-inkt-body">Dit verwijdert {weergaveNaam(klant)} uit de werking. De audit trail bewaart de historiek.</p>
@@ -89,18 +90,24 @@ export default function KlantDetail() {
             onClick={() => verwijderKlant.mutate()}>{verwijderKlant.isPending ? 'Bezig…' : 'Verwijderen'}</Knop>
         </div>
       </Modaal>
+      {/* Dezelfde contactkop als op de lead en het dossier (SSOT). */}
+      <ContactHeader gegevens={contactUit(klant)} bewerkbaar
+        onBewaar={async g => {
+          try {
+            await api.patch(`/klanten/${klantId}`, klantBody(g, klant.communicatietaal))
+            await qc.invalidateQueries()
+          } catch (f) { zetFout((f as Error).message); throw f }
+        }}
+        links={<>
+          <KopChip>Klant</KopChip>
+          <span>{klant.type === 'bedrijf' ? 'Bedrijf' : 'Particulier'}</span>
+        </>} />
       {fout && <div className="mb-4"><Melding soort="fout">{fout}</Melding></div>}
       <div className="grid grid-cols-2 gap-6">
-        <Paneel titel="Gegevens" actie={<PotloodKnop onClick={openKlantBewerk} />}>
+        {/* Type en taal blijven hier bewerkbaar; de contactgegevens staan in de kop. */}
+        <Paneel titel="Type en taal" actie={<PotloodKnop onClick={openKlantBewerk} />}>
           <dl className="space-y-2 text-sm">
             <div className="flex justify-between"><dt className="text-inkt-muted">Type</dt><dd>{klant.type === 'bedrijf' ? 'Bedrijf' : 'Particulier'}</dd></div>
-            {klant.bedrijfsnaam && <div className="flex justify-between"><dt className="text-inkt-muted">Bedrijfsnaam</dt><dd className="font-semibold">{klant.bedrijfsnaam}</dd></div>}
-            <div className="flex justify-between"><dt className="text-inkt-muted">Voornaam</dt><dd>{leeg(klant.voornaam)}</dd></div>
-            <div className="flex justify-between"><dt className="text-inkt-muted">Naam</dt><dd className="font-semibold">{leeg(klant.naam)}</dd></div>
-            <div className="flex justify-between"><dt className="text-inkt-muted">Adres</dt><dd>{leeg([klant.straat, klant.postcode, klant.gemeente].filter(Boolean).join(', '))}</dd></div>
-            <div className="flex justify-between"><dt className="text-inkt-muted">Email</dt><dd>{leeg(klant.email)}</dd></div>
-            <div className="flex justify-between"><dt className="text-inkt-muted">Telefoon</dt><dd>{leeg(klant.telefoon)}</dd></div>
-            {klant.btwNummer && <div className="flex justify-between"><dt className="text-inkt-muted">Btw</dt><dd>{klant.btwNummer}</dd></div>}
             <div className="flex justify-between"><dt className="text-inkt-muted">Taal</dt><dd className="uppercase">{klant.communicatietaal}</dd></div>
           </dl>
         </Paneel>

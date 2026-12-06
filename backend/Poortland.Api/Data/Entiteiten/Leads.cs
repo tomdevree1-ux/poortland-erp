@@ -19,6 +19,8 @@ public class Lead : BasisEntiteit
     public string? Telefoon { get; set; }
     public string? EersteVraag { get; set; }
     public decimal? Prijsindicatie { get; set; }
+    // De dag waarop de richtprijs doorgegeven werd (migratie 0057).
+    public DateOnly? PrijsindicatieDoorgegevenOp { get; set; }
     public string? VerliesReden { get; set; }
     public Guid? OmgezetProjectId { get; set; }
     public string? TypeAanvraag { get; set; }
