@@ -80,6 +80,22 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
         return Ok(lijst);
     }
 
+    // Journaal (Tom 6 dec): alle bonnen van een type (herstelling of onderhoud) voor een
+    // project en subproject, de jongste eerst, met uitvoerder, lijnen, opmerking en foto's.
+    [HttpGet("projecten/{projectId:guid}/journaal")]
+    public async Task<IActionResult> Journaal(Guid projectId, [FromQuery] WerkbonType type, [FromQuery] Guid? subprojectId)
+    {
+        var bonnen = await db.Werkbonnen.AsNoTracking()
+            .Include(w => w.Project!).ThenInclude(p => p.Klant)
+            .Include(w => w.Regels).Include(w => w.Fotos)
+            .Where(w => w.ProjectId == projectId && w.VerwijderdOp == null && w.Type == type && w.SubprojectId == subprojectId)
+            .ToListAsync();
+        bonnen = bonnen.OrderByDescending(w => w.Uitvoeringsdatum ?? DateOnly.FromDateTime(w.AangemaaktOp.UtcDateTime))
+            .ThenByDescending(w => w.AangemaaktOp).ToList();
+        var namen = await LaadPlaatsers(bonnen);
+        return Ok(await Task.WhenAll(bonnen.Select(w => Projectie(w, namen))));
+    }
+
     // FR-012: de eigen bonnen van de plaatser, open eerst.
     [HttpGet("werkbonnen/mijn")]
     public async Task<IActionResult> Mijn()

@@ -16,13 +16,20 @@ public class Project : BasisEntiteit
     public int Nummer { get; set; }
     public string Werfadres { get; set; } = "";
     public string? Omschrijving { get; set; }
-    public OrderStatus Status { get; set; } = OrderStatus.Aangemaakt;
+    // Een project start als Concept en wordt pas na valideren Aangemaakt (migratie 0071).
+    public OrderStatus Status { get; set; } = OrderStatus.Concept;
+    // Gevalideerd: de inhoud ligt vast tot iemand het project ontgrendelt (migratie 0071).
+    public bool Vergrendeld { get; set; }
+    public DateTimeOffset? GevalideerdOp { get; set; }
+    public Guid? GevalideerdDoor { get; set; }
     public int GarantieMaanden { get; set; } = 24;
     public DateOnly? VerwachteOpleverdatum { get; set; }
     // Aantal plaatsingskolommen in het globaal overzicht (migratie 0051).
     public int LsbPlaatsingen { get; set; } = 1;
     // eindklant of opdrachtgever: wie de offerte en factuur krijgt (migratie 0064).
     public string FactuurAan { get; set; } = "eindklant";
+    // Opdrachtgever die voor de eindklant bestelt, per project (migratie 0069; was op het dossier).
+    public Guid? OpdrachtgeverKlantId { get; set; }
     public Klant? Klant { get; set; }
     public Dossier? Dossier { get; set; }
     public List<Offerte> Offertes { get; set; } = new();
@@ -33,8 +40,6 @@ public class Dossier : BasisEntiteit
 {
     public Guid KlantId { get; set; }
     public int Nummer { get; set; }
-    // Opdrachtgever die bestelt voor de eindklant (migratie 0064); leeg = geen.
-    public Guid? OpdrachtgeverKlantId { get; set; }
     public Klant? Klant { get; set; }
     public List<Project> Projecten { get; set; } = new();
 }

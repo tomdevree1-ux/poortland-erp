@@ -41,7 +41,7 @@ public class DossiersController(PoortlandDbContext db) : ControllerBase
             .OrderBy(p => p.Volgnummer)
             .Select(p => new
             {
-                p.Id, p.Nummer, p.Naam, p.Volgnummer, p.Werfadres, p.Status, p.AangemaaktOp,
+                p.Id, p.Nummer, p.Naam, p.Volgnummer, p.Werfadres, p.Status, p.AangemaaktOp, p.Vergrendeld,
                 // Subprojecten voor de projectenlijst links op het dossier (Tom 6 dec).
                 Subprojecten = db.Subprojecten.Where(s => s.ProjectId == p.Id && s.VerwijderdOp == null)
                     .OrderBy(s => s.Volgnummer).ThenBy(s => s.AangemaaktOp)
@@ -51,36 +51,7 @@ public class DossiersController(PoortlandDbContext db) : ControllerBase
                     .Select(o => (decimal?)o.TotaalExclBtw).FirstOrDefault()
             })
             .ToListAsync();
-        // De opdrachtgever die bestelt voor deze eindklant (migratie 0064), met contactpersonen.
-        var opdrachtgever = dossier.OpdrachtgeverKlantId is { } og
-            ? await db.Klanten.AsNoTracking()
-                .Include(k => k.Contactpersonen.Where(c => c.VerwijderdOp == null))
-                .FirstOrDefaultAsync(k => k.Id == og && k.VerwijderdOp == null)
-            : null;
-        return Ok(new { dossier, projecten, opdrachtgever });
-    }
-
-    public record OpdrachtgeverInvoer(Guid? KlantId);
-
-    // Opdrachtgever van het dossier kiezen of loskoppelen (migratie 0064). De opdrachtgever
-    // is zelf een klant (firma of natuurlijk persoon), nooit de eindklant zelf.
-    [HttpPut("{id:guid}/opdrachtgever")]
-    public async Task<IActionResult> ZetOpdrachtgever(Guid id, OpdrachtgeverInvoer invoer)
-    {
-        var dossier = await db.Dossiers.FirstOrDefaultAsync(d => d.Id == id && d.VerwijderdOp == null);
-        if (dossier is null) return NotFound();
-        if (invoer.KlantId is { } kid)
-        {
-            if (kid == dossier.KlantId) return BadRequest(new { fout = "De eindklant kan niet zijn eigen opdrachtgever zijn." });
-            if (!await db.Klanten.AnyAsync(k => k.Id == kid && k.VerwijderdOp == null)) return NotFound();
-        }
-        dossier.OpdrachtgeverKlantId = invoer.KlantId;
-        // Zonder opdrachtgever gaan offertes en facturen terug naar de eindklant.
-        if (invoer.KlantId is null)
-            foreach (var p in await db.Projecten.Where(p => p.DossierId == id && p.FactuurAan == "opdrachtgever").ToListAsync())
-                p.FactuurAan = "eindklant";
-        await db.SaveChangesAsync();
-        return Ok(new { dossier.Id, dossier.OpdrachtgeverKlantId });
+        return Ok(new { dossier, projecten });
     }
 
     // Offertes, orders en factuurvoorstellen op dossierniveau (Tom 6 dec): alles van

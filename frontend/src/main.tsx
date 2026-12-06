@@ -49,6 +49,7 @@ const Facturatie = React.lazy(laad(() => import('./paginas/Facturatie')))
 const Website = React.lazy(laad(() => import('./paginas/Website')))
 const Artikelen = React.lazy(laad(() => import('./paginas/Artikelen')))
 const Beheer = React.lazy(laad(() => import('./paginas/Beheer')))
+const ProjectAfdruk = React.lazy(laad(() => import('./paginas/ProjectAfdruk')))
 
 const rootRoute = createRootRoute({ component: () => <Outlet /> })
 
@@ -95,9 +96,22 @@ const facturatieRoute = createRoute({ getParentRoute: () => appRoute, path: '/fa
 const websiteRoute = createRoute({ getParentRoute: () => appRoute, path: '/website', component: Website })
 const artikelenRoute = createRoute({ getParentRoute: () => appRoute, path: '/artikelen', component: Artikelen })
 const beheerRoute = createRoute({ getParentRoute: () => appRoute, path: '/beheer', component: Beheer })
+// Afdrukvoorbeeld van een project (Tom 6 dec): zonder menu en zijbalk, wel beveiligd.
+// sel = komma-lijst van <subproject-id of alg>:<werksoort>.
+const afdrukRoute = createRoute({
+  getParentRoute: () => rootRoute, path: '/afdruk/$projectId',
+  beforeLoad: async () => {
+    const { data } = await supabase.auth.getSession()
+    if (!data.session) throw redirect({ to: '/aanmelden' })
+  },
+  validateSearch: (zoek: Record<string, unknown>): { sel?: string } =>
+    typeof zoek.sel === 'string' ? { sel: zoek.sel } : {},
+  component: () => <React.Suspense fallback={null}><ProjectAfdruk /></React.Suspense>
+})
 
 const routeBoom = rootRoute.addChildren([
   aanmeldRoute,
+  afdrukRoute,
   appRoute.addChildren([
     indexRoute, leadsRoute, leadDetailRoute, fotoberichtenRoute, klantenRoute, klantDetailRoute,
     dossiersRoute, dossierDetailRoute, offerteRoute, werkschemaRoute, planningRoute, veldRoute, serviceRoute, facturatieRoute, websiteRoute, artikelenRoute, beheerRoute

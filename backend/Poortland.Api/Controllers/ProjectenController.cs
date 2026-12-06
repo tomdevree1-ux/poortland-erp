@@ -32,7 +32,7 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
             .Select(p => new
             {
                 p.Id, p.Nummer, p.Werfadres, p.Omschrijving, p.Status, p.GarantieMaanden, p.VerwachteOpleverdatum,
-                p.AangemaaktOp, p.Naam, p.Volgnummer,
+                p.AangemaaktOp, p.Naam, p.Volgnummer, p.Vergrendeld,
                 // Het dossier boven het project: de lijst toont één rij per dossier (Tom 6 dec).
                 p.DossierId, DossierNummer = p.Dossier!.Nummer,
                 Klant = new { p.Klant!.Id, p.Klant.Naam, p.Klant.Voornaam, p.Klant.Bedrijfsnaam, p.Klant.Gemeente, p.Klant.Telefoon },
@@ -71,7 +71,13 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
         var leadId = await db.Leads.AsNoTracking()
             .Where(l => l.OmgezetProjectId == id && l.VerwijderdOp == null)
             .Select(l => (Guid?)l.Id).FirstOrDefaultAsync();
-        return Ok(new { project, offertes, order, communicatie, contactmomenten, leadId });
+        // De opdrachtgever van dit project (0069), met contactpersonen.
+        var opdrachtgever = project.OpdrachtgeverKlantId is { } og
+            ? await db.Klanten.AsNoTracking()
+                .Include(k => k.Contactpersonen.Where(c => c.VerwijderdOp == null))
+                .FirstOrDefaultAsync(k => k.Id == og && k.VerwijderdOp == null)
+            : null;
+        return Ok(new { project, offertes, order, communicatie, contactmomenten, leadId, opdrachtgever });
     }
 
     // Verwijderen is aan de beheerder (rollenmatrix: project D) en blijft soft delete.
@@ -113,6 +119,27 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
     // Een project hernoemen of het werfadres aanpassen.
     public record FactuurAanInvoer(string FactuurAan);
 
+    public record ProjectOpdrachtgeverInvoer(Guid? KlantId);
+
+    // Opdrachtgever van het project kiezen of loskoppelen (0069). Nooit de eindklant zelf;
+    // loskoppelen zet offerte en factuur terug naar de eindklant.
+    [HttpPut("{id:guid}/opdrachtgever")]
+    public async Task<IActionResult> ZetOpdrachtgever(Guid id, ProjectOpdrachtgeverInvoer invoer)
+    {
+        var project = await db.Projecten.FirstOrDefaultAsync(p => p.Id == id && p.VerwijderdOp == null);
+        if (project is null) return NotFound();
+        if (project.Vergrendeld) return Conflict(new { fout = "Dit project is gevalideerd en vergrendeld. Ontgrendel het eerst om iets te wijzigen." });
+        if (invoer.KlantId is { } kid)
+        {
+            if (kid == project.KlantId) return BadRequest(new { fout = "De eindklant kan niet zijn eigen opdrachtgever zijn." });
+            if (!await db.Klanten.AnyAsync(k => k.Id == kid && k.VerwijderdOp == null)) return NotFound();
+        }
+        project.OpdrachtgeverKlantId = invoer.KlantId;
+        if (invoer.KlantId is null) project.FactuurAan = "eindklant";
+        await db.SaveChangesAsync();
+        return Ok(new { project.Id, project.OpdrachtgeverKlantId, project.FactuurAan });
+    }
+
     // Wie de offerte en factuur van dit project krijgt: eindklant of opdrachtgever (0064).
     [HttpPut("{id:guid}/factuur-aan")]
     public async Task<IActionResult> ZetFactuurAan(Guid id, FactuurAanInvoer invoer)
@@ -120,9 +147,9 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
         if (invoer.FactuurAan is not ("eindklant" or "opdrachtgever")) return BadRequest(new { fout = "Kies eindklant of opdrachtgever." });
         var project = await db.Projecten.FirstOrDefaultAsync(p => p.Id == id && p.VerwijderdOp == null);
         if (project is null) return NotFound();
-        if (invoer.FactuurAan == "opdrachtgever" &&
-            !await db.Dossiers.AnyAsync(d => d.Id == project.DossierId && d.OpdrachtgeverKlantId != null))
-            return BadRequest(new { fout = "Dit dossier heeft nog geen opdrachtgever." });
+        if (project.Vergrendeld) return Conflict(new { fout = "Dit project is gevalideerd en vergrendeld. Ontgrendel het eerst om iets te wijzigen." });
+        if (invoer.FactuurAan == "opdrachtgever" && project.OpdrachtgeverKlantId is null)
+            return BadRequest(new { fout = "Dit project heeft nog geen opdrachtgever." });
         project.FactuurAan = invoer.FactuurAan;
         await db.SaveChangesAsync();
         return Ok(new { project.Id, project.FactuurAan });
@@ -137,9 +164,75 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
         var project = await db.Projecten.FirstOrDefaultAsync(p => p.Id == id && p.VerwijderdOp == null);
         if (project is null) return NotFound();
         if (project.Status == invoer.Status) return Ok(new { project.Id, project.Status });
+        // Van Concept naar Aangemaakt gaat enkel via Valideren (vergrendelen en bonnen klaarzetten).
+        if (project.Status == OrderStatus.Concept && invoer.Status == OrderStatus.Aangemaakt)
+            return BadRequest(new { fout = "Gebruik Valideren om een concept naar Aangemaakt te zetten." });
         project.Status = invoer.Status;
         await db.SaveChangesAsync();
         return Ok(new { project.Id, project.Status });
+    }
+
+    // Valideren (Tom 6 dec, migratie 0071): Concept wordt Aangemaakt, de inhoud ligt vast
+    // en de bonnen (LSB) worden klaargezet: elke lijn krijgt een bon volgens haar
+    // werksoort en subproject. Ook na ontgrendelen valideer je zo opnieuw.
+    [HttpPost("{id:guid}/valideren")]
+    [VereistRol("verkoop", "planning", "productie")]
+    public async Task<IActionResult> Valideren(Guid id)
+    {
+        var project = await db.Projecten.FirstOrDefaultAsync(p => p.Id == id && p.VerwijderdOp == null);
+        if (project is null) return NotFound();
+        if (project.Vergrendeld) return BadRequest(new { fout = "Dit project is al gevalideerd." });
+        if (project.Status == OrderStatus.Geannuleerd) return BadRequest(new { fout = "Een geannuleerd project valideer je niet." });
+        if (project.Status == OrderStatus.Concept) project.Status = OrderStatus.Aangemaakt;
+        project.Vergrendeld = true;
+        project.GevalideerdOp = DateTimeOffset.UtcNow;
+        project.GevalideerdDoor = claims.MedewerkerId;
+
+        // Lijnen zonder bon krijgen de bon van hun werksoort (plaatsing 1, herstelling, onderhoud).
+        var regels = await db.Projectregels.Where(r => r.ProjectId == id && r.VerwijderdOp == null).ToListAsync();
+        foreach (var r in regels.Where(r => r.LsbType == null))
+        {
+            r.LsbType = r.Werksoort switch { "herstelling" => WerkbonType.Herstelling, "onderhoud" => WerkbonType.Onderhoud, _ => WerkbonType.Plaatsing };
+            r.LsbPlaatsingNummer = r.LsbType == WerkbonType.Plaatsing ? 1 : null;
+        }
+        await db.SaveChangesAsync();
+
+        // Het klaarzetten van de bonnen loopt onder de rol systeem (0071), zodat ook wie
+        // geen bonnen mag aanmaken kan valideren. De medewerker blijft als maker bewaard.
+        claims.VulAlsSysteem();
+        var bonnen = await db.Werkbonnen.Where(w => w.ProjectId == id && w.VerwijderdOp == null).ToListAsync();
+        var nieuweBonnen = 0;
+        foreach (var r in regels.Where(r => r.LsbType != null))
+        {
+            if (bonnen.Any(b => Domein.SamenstellingService.HoortOpBon(r, b))) continue;
+            var bon = new Werkbon
+            {
+                ProjectId = id, Type = r.LsbType!.Value, SubprojectId = r.SubprojectId,
+                PlaatsingNummer = r.LsbType == WerkbonType.Plaatsing ? r.LsbPlaatsingNummer ?? 1 : null,
+                PlaatserId = project.GevalideerdDoor!.Value, Uitvoeringsdatum = null,
+                AangemaaktDoor = project.GevalideerdDoor
+            };
+            db.Werkbonnen.Add(bon);
+            bonnen.Add(bon);
+            nieuweBonnen++;
+        }
+        await db.SaveChangesAsync();
+        var nieuweLijnen = 0;
+        foreach (var bon in bonnen) nieuweLijnen += await Domein.SamenstellingService.ZetOverNaarBon(db, bon, project.GevalideerdDoor);
+        await db.SaveChangesAsync();
+        return Ok(new { project.Id, project.Status, project.Vergrendeld, nieuweBonnen, nieuweLijnen });
+    }
+
+    // Ontgrendelen: wie het project mag wijzigen, mag het weer openzetten (Tom 6 dec).
+    [HttpPost("{id:guid}/ontgrendelen")]
+    [VereistRol("verkoop", "planning", "productie")]
+    public async Task<IActionResult> Ontgrendelen(Guid id)
+    {
+        var project = await db.Projecten.FirstOrDefaultAsync(p => p.Id == id && p.VerwijderdOp == null);
+        if (project is null) return NotFound();
+        project.Vergrendeld = false;
+        await db.SaveChangesAsync();
+        return Ok(new { project.Id, project.Vergrendeld });
     }
 
     [HttpPatch("{id:guid}")]
@@ -148,6 +241,7 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
     {
         var project = await db.Projecten.FirstOrDefaultAsync(p => p.Id == id && p.VerwijderdOp == null);
         if (project is null) return NotFound();
+        if (project.Vergrendeld) return Conflict(new { fout = "Dit project is gevalideerd en vergrendeld. Ontgrendel het eerst om iets te wijzigen." });
         if (!string.IsNullOrWhiteSpace(invoer.Naam)) project.Naam = invoer.Naam!.Trim();
         if (invoer.Werfadres is not null) project.Werfadres = invoer.Werfadres;
         await db.SaveChangesAsync();

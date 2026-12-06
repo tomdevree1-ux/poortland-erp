@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
@@ -6,7 +6,8 @@ import { clsx } from 'clsx'
 import { api } from '../../lib/api'
 import { weergaveNaam } from '../../lib/formaat'
 import { Melding } from '../../ui'
-import { ARTIKEL_STATUSSEN, type Projectregel } from '../dossier/GlobaalOverzichtTab'
+import { ValideerVenster } from '../dossier/ProjectActies'
+import { ARTIKEL_STATUSSEN, StatusKiezer, type Projectregel } from '../dossier/GlobaalOverzichtTab'
 
 /* Projectkanban (Tom 6 dec): elk project als kaart in de kolom van zijn status.
    Slepen naar een andere kolom wijzigt de status; welke overgang welke rol mag,
@@ -19,6 +20,7 @@ type ProjectKaart = {
 }
 
 const KOLOMMEN: { status: string; titel: string; tint: string }[] = [
+  { status: 'concept', titel: 'Concept', tint: 'border-t-inkt/15' },
   { status: 'aangemaakt', titel: 'Aangemaakt', tint: 'border-t-inkt/25' },
   { status: 'inProductie', titel: 'In productie', tint: 'border-t-bronze-500' },
   { status: 'externeBehandeling', titel: 'Externe behandeling', tint: 'border-t-bronze-500' },
@@ -37,6 +39,7 @@ export default function ProjectKanban() {
   const [boven, zetBoven] = useState<string | null>(null)
   const [zoek, zetZoek] = useState('')
   const [paneel, zetPaneel] = useState<{ project: ProjectKaart; rect: DOMRect } | null>(null)
+  const [valideer, zetValideer] = useState<ProjectKaart | null>(null)
   const sleutel = ['projecten-kanban']
   const { data: projecten } = useQuery({ queryKey: sleutel, queryFn: () => api.get<ProjectKaart[]>('/projecten') })
 
@@ -66,7 +69,7 @@ export default function ProjectKanban() {
           className="focusring h-10 w-80 rounded-control border border-inkt/15 bg-vlak-surface px-3 text-sm" />
         {geannuleerd > 0 && <span className="text-xs text-inkt-muted">{geannuleerd} geannuleerd, niet getoond</span>}
       </div>
-      <div className="grid grid-cols-6 gap-3">
+      <div className="grid grid-cols-7 gap-3">
         {KOLOMMEN.map(k => {
           const alle = zichtbaar.filter(p => p.status === k.status)
           const kaarten = k.status === 'afgesloten' ? alle.slice(0, MAX_AFGESLOTEN) : alle
@@ -77,7 +80,9 @@ export default function ProjectKanban() {
               onDrop={e => {
                 e.preventDefault(); zetBoven(null)
                 const p = (projecten ?? []).find(x => x.id === sleep)
-                if (p && p.status !== k.status) verplaats.mutate({ id: p.id, status: k.status })
+                // Van Concept naar Aangemaakt = valideren, met een bevestiging (Tom 6 dec).
+                if (p && p.status === 'concept' && k.status === 'aangemaakt') zetValideer(p)
+                else if (p && p.status !== k.status) verplaats.mutate({ id: p.id, status: k.status })
                 zetSleep(null)
               }}
               className={clsx('flex min-h-[60vh] flex-col rounded-card border border-t-4 border-inkt/10 bg-vlak-surface/60 transition',
@@ -91,7 +96,11 @@ export default function ProjectKanban() {
                   <button key={p.id} type="button" draggable
                     onDragStart={e => { zetSleep(p.id); e.dataTransfer.effectAllowed = 'move' }}
                     onDragEnd={() => { zetSleep(null); zetBoven(null) }}
-                    onClick={e => zetPaneel(v => v?.project.id === p.id ? null : { project: p, rect: e.currentTarget.getBoundingClientRect() })}
+                    onClick={e => {
+                      // Positie meteen meten: in de updater bestaat e.currentTarget niet meer (fout bij de derde klik).
+                      const rect = e.currentTarget.getBoundingClientRect()
+                      zetPaneel(v => v?.project.id === p.id ? null : { project: p, rect })
+                    }}
                     className={clsx('focusring block w-full cursor-grab rounded-control border border-inkt/10 bg-vlak-surface px-3 py-2 text-left shadow-sm transition hover:border-bronze-500 active:cursor-grabbing',
                       sleep === p.id && 'opacity-40', paneel?.project.id === p.id && 'border-bronze-500 ring-2 ring-bronze-500/30')}>
                     <div className="truncate text-sm font-semibold text-inkt">{weergaveNaam(p.klant)}</div>
@@ -111,6 +120,8 @@ export default function ProjectKanban() {
           )
         })}
       </div>
+      <ValideerVenster project={valideer ? { id: valideer.id, naam: `${valideer.dossierNummer ?? ''} · ${valideer.naam || `Project ${valideer.volgnummer}`}` } : null}
+        onSluit={() => zetValideer(null)} onKlaar={() => qc.invalidateQueries()} />
       {paneel && <ArtikelPaneel project={paneel.project} rect={paneel.rect} onSluit={() => zetPaneel(null)}
         onOpen={() => navigeer({ to: '/dossiers/$projectId', params: { projectId: paneel.project.id } })} />}
     </div>
@@ -120,35 +131,64 @@ export default function ProjectKanban() {
 /* Uitschuifpaneel (Tom 6 dec): een smalle strook schuift naar rechts uit de kaart en
    vouwt dan vanuit het midden open, de ene helft naar boven en de andere naar beneden.
    Toont alle artikellijnen met hun status als één platte lijst; Opdracht niet. */
-const BREEDTE = 380
-const HOOGTE = 460
+// Het paneel past zich aan de inhoud aan, in breedte en hoogte (Tom 6 dec), binnen het scherm.
+const MIN_BREEDTE = 380
+const MAX_BREEDTE = 900
 function ArtikelPaneel({ project, rect, onSluit, onOpen }: {
   project: ProjectKaart; rect: DOMRect; onSluit: () => void; onOpen: () => void
 }) {
+  const qc = useQueryClient()
+  // Zelfde query als de samenstelling op het dossier: één bron, overal dezelfde status (SSOT).
+  const sleutel = ['samenstelling', project.id]
   const { data } = useQuery({
-    queryKey: ['samenstelling', project.id],
+    queryKey: sleutel,
     queryFn: () => api.get<{ regels: Projectregel[] }>(`/samenstelling/projecten/${project.id}`)
   })
+  const [fout, zetFout] = useState<string>()
+  const zetStatus = useMutation({
+    mutationFn: (p: { id: string; status: string | null }) => api.post(`/samenstelling/regels/${p.id}/status`, { status: p.status }),
+    onMutate: async p => {
+      zetFout(undefined)
+      await qc.cancelQueries({ queryKey: sleutel })
+      qc.setQueryData<{ regels: Projectregel[] }>(sleutel, oud => oud && ({
+        ...oud, regels: oud.regels.map(r => r.id === p.id ? { ...r, status: p.status } : r)
+      }))
+    },
+    onError: f => zetFout((f as Error).message),
+    // Alles opnieuw laden zodat elk scherm met deze status (dossier, Veld, LSB) meteen klopt.
+    onSettled: () => qc.invalidateQueries()
+  })
+  const wortel = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const toets = (e: KeyboardEvent) => { if (e.key === 'Escape') onSluit() }
-    const buiten = (e: MouseEvent) => {
-      const doel = e.target as HTMLElement
-      if (!doel.closest('[data-artikelpaneel]') && !doel.closest('[draggable]')) onSluit()
-    }
+    // Klikken of scrollen in het paneel of in een open statuslijst sluit het paneel niet.
+    const binnen = (t: EventTarget | null) => t instanceof Element
+      ? !!(t.closest('[data-artikelpaneel]') || t.closest('[data-zwevend]'))
+      : t instanceof Node && !!wortel.current?.contains(t)
+    const toets = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[data-zwevend]')) onSluit() }
+    const buiten = (e: MouseEvent) => { if (!binnen(e.target) && !(e.target as Element).closest?.('[draggable]')) onSluit() }
+    const scroll = (e: Event) => { if (!binnen(e.target)) onSluit() }
     document.addEventListener('keydown', toets)
     document.addEventListener('mousedown', buiten)
-    window.addEventListener('scroll', onSluit, true)
+    window.addEventListener('scroll', scroll, true)
     return () => {
       document.removeEventListener('keydown', toets)
       document.removeEventListener('mousedown', buiten)
-      window.removeEventListener('scroll', onSluit, true)
+      window.removeEventListener('scroll', scroll, true)
     }
   }, [onSluit])
 
+  // Eerst onzichtbaar meten (na het laden), dan plaatsen en pas dan openvouwen.
+  const [maat, zetMaat] = useState<{ b: number; h: number } | null>(null)
+  useLayoutEffect(() => {
+    if (!data || !wortel.current) return
+    const m = wortel.current.getBoundingClientRect()
+    zetMaat({ b: m.width, h: m.height })
+  }, [data])
+  const breedte = maat?.b ?? MIN_BREEDTE
   // Rechts van de kaart; is daar geen plaats, dan links ervan (en schuift het naar links uit).
-  const naarLinks = rect.right + 8 + BREEDTE > window.innerWidth - 8
-  const links = naarLinks ? rect.left - 8 - BREEDTE : rect.right + 8
-  const hoogte = Math.min(HOOGTE, window.innerHeight - 16)
+  const naarLinks = rect.right + 8 + breedte > window.innerWidth - 8 && rect.left - 8 - breedte >= 8
+  const links = Math.max(8, Math.min(naarLinks ? rect.left - 8 - breedte : rect.right + 8, window.innerWidth - breedte - 8))
+  const hoogte = Math.min(maat?.h ?? 200, window.innerHeight - 16)
   const top = Math.max(8, Math.min(rect.top + rect.height / 2 - hoogte / 2, window.innerHeight - hoogte - 8))
   // Het midden van de strook ligt op het midden van de kaart, ook als het paneel verschoven is.
   const midden = rect.top + rect.height / 2 - top
@@ -157,9 +197,12 @@ function ArtikelPaneel({ project, rect, onSluit, onOpen }: {
   const strook = 22
   const animatie = naarLinks ? 'artikelpaneel-links' : 'artikelpaneel-rechts'
   return createPortal(
-    <div data-artikelpaneel style={{
-      position: 'fixed', left: links, top, width: BREEDTE, height: hoogte, zIndex: 60,
-      animation: `${animatie} 620ms cubic-bezier(.2,.7,.2,1) both`,
+    <div ref={wortel} data-artikelpaneel style={{
+      position: 'fixed', zIndex: 60, width: 'max-content',
+      minWidth: MIN_BREEDTE, maxWidth: Math.min(MAX_BREEDTE, window.innerWidth - 16), maxHeight: window.innerHeight - 16,
+      ...(maat
+        ? { left: links, top, animation: `${animatie} 620ms cubic-bezier(.2,.7,.2,1) both` }
+        : { left: -10000, top: 0, visibility: 'hidden' as const }),
       ['--m-boven' as string]: `${Math.max(0, midden - strook)}px`,
       ['--m-onder' as string]: `${Math.max(0, hoogte - midden - strook)}px`
     }} className="flex flex-col overflow-hidden rounded-card border border-bronze-500/40 bg-vlak-surface shadow-xl">
@@ -176,25 +219,25 @@ function ArtikelPaneel({ project, rect, onSluit, onOpen }: {
         }
         @keyframes artikelpaneel-inhoud { 0%, 60% { opacity: 0 } 100% { opacity: 1 } }
       `}</style>
-      <div className="flex flex-1 flex-col overflow-hidden" style={{ animation: 'artikelpaneel-inhoud 620ms ease both' }}>
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden" style={maat ? { animation: 'artikelpaneel-inhoud 620ms ease both' } : undefined}>
         <header className="border-b border-inkt/[.07] px-4 py-3">
           <div className="truncate text-sm font-semibold text-inkt">{weergaveNaam(project.klant)}</div>
           <div className="truncate text-xs text-inkt-muted">
             {project.dossierNummer ? `${project.dossierNummer} · ` : ''}{project.naam || `Project ${project.volgnummer}`} · {artikelen.length} artikel{artikelen.length === 1 ? '' : 'en'}
           </div>
         </header>
-        <ul className="flex-1 divide-y divide-inkt/[.06] overflow-y-auto">
+        {fout && <div className="px-4 pt-2 text-xs font-semibold text-corten-600">{fout}</div>}
+        <ul className="min-h-0 flex-1 divide-y divide-inkt/[.06] overflow-y-auto">
           {!data && <li className="px-4 py-3 text-sm text-inkt-muted">Laden…</li>}
           {data && artikelen.length === 0 && <li className="px-4 py-3 text-sm text-inkt-muted">Nog geen artikelen.</li>}
           {artikelen.map(r => {
-            const st = ARTIKEL_STATUSSEN.find(x => x.code === r.status)
             return (
               <li key={r.id} className="flex items-center gap-3 px-4 py-2">
-                {st
-                  ? <span title={st.label} className="w-12 flex-none rounded-chip px-1.5 py-0.5 text-center text-[11px] font-bold" style={{ background: st.bg, color: st.text }}>{st.code}</span>
-                  : <span title="Nog geen status" className="w-12 flex-none rounded-chip border border-dashed border-corten-500/60 px-1.5 py-0.5 text-center text-[11px] font-bold text-corten-600">Kies</span>}
+                {/* Status wijzigen kan ook hier (Tom 6 dec); dezelfde bron als het dossier. */}
+                <StatusKiezer regel={r} opties={ARTIKEL_STATUSSEN} bezig={false}
+                  onKies={code => zetStatus.mutate({ id: r.id, status: code })} />
                 <span className="w-16 flex-none truncate font-mono text-xs text-inkt-muted">{r.artikelCode ?? ''}</span>
-                <span className="flex-1 truncate text-sm text-inkt-body" title={r.omschrijving}>{r.omschrijving}</span>
+                <span className="flex-1 text-sm text-inkt-body">{r.omschrijving}</span>
                 <span className="cijfers flex-none text-xs text-inkt-muted">{r.aantal}×</span>
               </li>
             )

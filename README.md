@@ -285,6 +285,14 @@ Bewaren via `PUT /api/v1/samenstelling/regels/{id}/behandeling`. Toegepast op de
 
 **0066 rubrieken per werksoort (2026-12-06).** Nieuwe rubriek `materialen`; check `projectregel_rubriek_per_werksoort`: plaatsing zonder materialen, herstelling enkel opdracht, onderhoud opdracht en materialen.
 
+**0067 opdrachtgever op de lead (2026-12-06).** `lead.opdrachtgever_klant_id` (klant, nooit de eindklant zelf) en `lead.offerte_aan` (eindklant of opdrachtgever). Gaat bij het omzetten mee naar `dossier.opdrachtgever_klant_id` en `project.factuur_aan`. Routes `PUT /leads/{id}/opdrachtgever` en `PUT /leads/{id}/offerte-aan`.
+
+**0068 onderhoud enkel opdracht (2026-12-06).** De rubriek `materialen` uit 0066 vervalt weer; herstelling en onderhoud hebben enkel opdracht. Nieuwe route `GET /projecten/{id}/journaal?type=&subprojectId=` voor het journaal.
+
+**0069 opdrachtgever per project (2026-12-06).** `project.opdrachtgever_klant_id` (nooit de eindklant zelf); de waarden van `dossier.opdrachtgever_klant_id` zijn naar alle projecten gekopieerd en die kolom is verwijderd. Route `PUT /projecten/{id}/opdrachtgever`; `PUT /dossiers/{id}/opdrachtgever` bestaat niet meer.
+
+**0070 en 0071 concept en valideren (2026-12-06).** Nieuwe eerste status `concept` in `order_status` (0070 apart, een nieuwe enumwaarde is pas na de transactie bruikbaar). `project.vergrendeld`, `gevalideerd_op`, `gevalideerd_door`; standaardstatus concept; overgang concept naar aangemaakt; `systeem` krijgt RC op werkbon om bij het valideren bonnen klaar te zetten. Routes `POST /projecten/{id}/valideren` en `/ontgrendelen`; de samenstelling weigert wijzigingen aan een vergrendeld project (409), de status per lijn niet. Afdrukvoorbeeld op `/afdruk/{projectId}?sel=`.
+
 ## Lokaal draaien
 
 1. **Databank.** De migraties staan al op het dev project (of speel ze af met de Supabase CLI:

@@ -94,6 +94,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
     [HttpPut("projecten/{projectId:guid}/kenmerken")]
     public async Task<IActionResult> BewaarKenmerk(Guid projectId, KenmerkInvoer invoer)
     {
+        if (await Vast(projectId)) return VastFout();
         if (!KenmerkRubrieken.Contains(invoer.Rubriek)) return Fout("Kenmerken horen enkel bij afsluitingen en hekwerk.");
         string? Keuze(string? w, string[] lijst) => Leeg(w) is { } v && lijst.Contains(v) ? v : null;
         if (Leeg(invoer.Materiaal) is { } m && !Materialen.Contains(m)) return Fout("Onbekend materiaal.");
@@ -137,6 +138,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
     [HttpPut("regels/{id:guid}/behandeling")]
     public async Task<IActionResult> ZetBehandeling(Guid id, BehandelingInvoer invoer)
     {
+        if (await RegelVast(id)) return VastFout();
         if (Leeg(invoer.Voorbehandeling) is { } vb && !Voorbehandelingen.Contains(vb)) return Fout("Onbekende voorbehandeling.");
         if (Leeg(invoer.Lakklasse) is { } lk && !Lakklassen.Contains(lk)) return Fout("Onbekende lakklasse.");
         if (Leeg(invoer.RalCode) is { Length: > 40 }) return Fout("De RAL-code is te lang.");
@@ -173,6 +175,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
     [HttpPost("projecten/{projectId:guid}/subprojecten")]
     public async Task<IActionResult> MaakSubproject(Guid projectId, SubprojectInvoer invoer)
     {
+        if (await Vast(projectId)) return VastFout();
         if (!await db.Projecten.AnyAsync(p => p.Id == projectId && p.VerwijderdOp == null)) return NotFound();
         var naam = Leeg(invoer.Naam);
         if (naam is null) return Fout("Geef het subproject een naam, bijvoorbeeld poort oprit.");
@@ -205,6 +208,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
     [HttpPatch("subprojecten/{id:guid}")]
     public async Task<IActionResult> WijzigSubproject(Guid id, SubprojectInvoer invoer)
     {
+        if (await SubVast(id)) return VastFout();
         var sub = await db.Subprojecten.FirstOrDefaultAsync(s => s.Id == id && s.VerwijderdOp == null);
         if (sub is null) return NotFound();
         var naam = Leeg(invoer.Naam);
@@ -220,6 +224,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
     [HttpDelete("subprojecten/{id:guid}")]
     public async Task<IActionResult> VerwijderSubproject(Guid id)
     {
+        if (await SubVast(id)) return VastFout();
         var sub = await db.Subprojecten.FirstOrDefaultAsync(s => s.Id == id && s.VerwijderdOp == null);
         if (sub is null) return NotFound();
         var nu = DateTimeOffset.UtcNow;
@@ -237,6 +242,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
     [HttpPost("subprojecten/{subprojectId:guid}/onderdelen")]
     public async Task<IActionResult> MaakOnderdeel(Guid subprojectId, OnderdeelInvoer invoer)
     {
+        if (await SubVast(subprojectId)) return VastFout();
         if (!await db.Subprojecten.AnyAsync(s => s.Id == subprojectId && s.VerwijderdOp == null)) return NotFound();
         var naam = Leeg(invoer.Naam);
         if (naam is null) return Fout("Geef het onderdeel een naam, bijvoorbeeld vleugel links.");
@@ -260,6 +266,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
     [HttpPatch("onderdelen/{id:guid}")]
     public async Task<IActionResult> WijzigOnderdeel(Guid id, OnderdeelInvoer invoer)
     {
+        if (await OnderdeelVast(id)) return VastFout();
         var o = await db.SubprojectOnderdelen.FirstOrDefaultAsync(x => x.Id == id && x.VerwijderdOp == null);
         if (o is null) return NotFound();
         var naam = Leeg(invoer.Naam);
@@ -275,6 +282,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
     [HttpDelete("onderdelen/{id:guid}")]
     public async Task<IActionResult> VerwijderOnderdeel(Guid id)
     {
+        if (await OnderdeelVast(id)) return VastFout();
         var o = await db.SubprojectOnderdelen.FirstOrDefaultAsync(x => x.Id == id && x.VerwijderdOp == null);
         if (o is null) return NotFound();
         var alle = await db.SubprojectOnderdelen
@@ -303,11 +311,24 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         return null;
     }
 
+    // ---- Vergrendeling (migratie 0071) ----
+    // Een gevalideerd project ligt vast: inhoud wijzigen kan pas na ontgrendelen.
+    // De status per lijn blijft wel wijzigbaar (productie en plaatsing werken ermee).
+    async Task<bool> Vast(Guid projectId) => await db.Projecten.AnyAsync(p => p.Id == projectId && p.Vergrendeld);
+    async Task<bool> RegelVast(Guid id) =>
+        await Vast(await db.Projectregels.Where(r => r.Id == id).Select(r => r.ProjectId).FirstOrDefaultAsync());
+    async Task<bool> SubVast(Guid id) =>
+        await Vast(await db.Subprojecten.Where(x => x.Id == id).Select(x => x.ProjectId).FirstOrDefaultAsync());
+    async Task<bool> OnderdeelVast(Guid id) =>
+        await SubVast(await db.SubprojectOnderdelen.Where(o => o.Id == id).Select(o => o.SubprojectId).FirstOrDefaultAsync());
+    IActionResult VastFout() => Conflict(new { fout = "Dit project is gevalideerd en vergrendeld. Ontgrendel het eerst om iets te wijzigen." });
+
     // ---- Regels van het globaal overzicht ----
 
     [HttpPost("projecten/{projectId:guid}/regels")]
     public async Task<IActionResult> MaakRegel(Guid projectId, RegelInvoer invoer)
     {
+        if (await Vast(projectId)) return VastFout();
         var project = await db.Projecten.AsNoTracking().FirstOrDefaultAsync(p => p.Id == projectId && p.VerwijderdOp == null);
         if (project is null) return NotFound();
         // De werksoort ligt vast bij het aanmaken (de gekozen werktegel); bewerken wijzigt ze niet.
@@ -325,6 +346,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
     [HttpPatch("regels/{id:guid}")]
     public async Task<IActionResult> WijzigRegel(Guid id, RegelInvoer invoer)
     {
+        if (await RegelVast(id)) return VastFout();
         var regel = await db.Projectregels.FirstOrDefaultAsync(r => r.Id == id && r.VerwijderdOp == null);
         if (regel is null) return NotFound();
         var project = await db.Projecten.AsNoTracking().FirstAsync(p => p.Id == regel.ProjectId);
@@ -351,6 +373,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
     [HttpDelete("regels/{id:guid}")]
     public async Task<IActionResult> VerwijderRegel(Guid id)
     {
+        if (await RegelVast(id)) return VastFout();
         var regel = await db.Projectregels.FirstOrDefaultAsync(r => r.Id == id && r.VerwijderdOp == null);
         if (regel is null) return NotFound();
         regel.VerwijderdOp = DateTimeOffset.UtcNow;
@@ -438,6 +461,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
     [HttpPost("projecten/{projectId:guid}/plaatsingen")]
     public async Task<IActionResult> PlaatsingErbij(Guid projectId)
     {
+        if (await Vast(projectId)) return VastFout();
         var project = await db.Projecten.FirstOrDefaultAsync(p => p.Id == projectId && p.VerwijderdOp == null);
         if (project is null) return NotFound();
         if (project.LsbPlaatsingen >= 20) return Fout("Meer dan twintig plaatsingen kan niet.");

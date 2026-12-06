@@ -16,7 +16,7 @@ public enum FotoberichtStatus { Nieuw, Behandeld }
 
 public enum OfferteSoort { Prijsraming, Offerte }
 public enum OfferteStatus { Nieuw, Verzonden, Goedgekeurd, Geweigerd, Verlopen }
-public enum OrderStatus { Aangemaakt, InProductie, ExterneBehandeling, KlaarVoorMontage, Gemonteerd, Afgesloten, Geannuleerd }
+public enum OrderStatus { Concept, Aangemaakt, InProductie, ExterneBehandeling, KlaarVoorMontage, Gemonteerd, Afgesloten, Geannuleerd }
 public enum BtwTarief { P0, P6, P21 }
 public enum OnderdeelStatus { Besteld, InProductie, Voorbehandeling, Lakwerk, KlaarVoorMontage, Gemonteerd }
 public enum LeverancierType { Voorbehandeling, Lakwerk, Product }

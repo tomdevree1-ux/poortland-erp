@@ -5,6 +5,8 @@ import { clsx } from 'clsx'
 import { api } from '../lib/api'
 import { datum, euro, leeg, weergaveNaam } from '../lib/formaat'
 import ContactHeader, { contactUit, klantBody, KopChip } from '../ContactHeader'
+import { OpdrachtgeverKop } from '../Opdrachtgever'
+import { ProjectMenu } from './dossier/ProjectActies'
 import type { Klant, MedewerkerKeuze, Offerte, Onderdeel, OnderdeelStatus, PlanningsItemRij, ProductieData, WerkbonRij } from '../lib/types'
 import { faseTekst } from './Planning'
 import { werkbonTitel } from './Veld'
@@ -14,9 +16,9 @@ import GlobaalOverzichtTab from './dossier/GlobaalOverzichtTab'
 import VoorstelDetail from './facturatie/VoorstelDetail'
 import { soortTekst } from './facturatie/gedeeld'
 
-interface ProjectKort { id: string; nummer?: number; naam?: string; volgnummer: number; werfadres: string; status: string
+interface ProjectKort { id: string; nummer?: number; naam?: string; volgnummer: number; werfadres: string; status: string; vergrendeld?: boolean
   subprojecten?: { id: string; naam: string }[] }
-interface DossierShell { dossier: { id: string; nummer: number; klant: Klant; opdrachtgeverKlantId?: string | null }; projecten: ProjectKort[]; opdrachtgever?: Klant | null }
+interface DossierShell { dossier: { id: string; nummer: number; klant: Klant }; projecten: ProjectKort[] }
 // Offertes, orders en facturen van alle projecten samen (Tom 6 dec): het dossier is
 // de map van de klant, de data blijft per project, dit is de weergave erover.
 interface DossierFinancieel {
@@ -28,13 +30,16 @@ interface DossierFinancieel {
     exactNummer?: string; aangemaaktOp: string; gefactureerdOp?: string; projectId: string }[]
 }
 interface Dossier {
-  project: { id: string; nummer?: number; dossierId: string; naam?: string; werfadres: string; omschrijving?: string; status: string; garantieMaanden: number; klant: Klant; factuurAan?: 'eindklant' | 'opdrachtgever' }
+  project: { id: string; nummer?: number; dossierId: string; naam?: string; volgnummer?: number; werfadres: string; omschrijving?: string; status: string; garantieMaanden: number; klant: Klant; factuurAan?: 'eindklant' | 'opdrachtgever'
+    vergrendeld?: boolean; gevalideerdOp?: string | null }
   offertes: Offerte[]
   order?: { id: string; datumGoedkeuring: string; status: string }
   communicatie: { id: string; onderwerp: string; verzondenOp: string; status: string }[]
   contactmomenten: { id: string; type: string; datum: string; notitie?: string }[]
   // De lead waaruit het project ontstond (TS-06 sectie 9.7).
   leadId?: string
+  // Opdrachtgever van dit project (migratie 0069).
+  opdrachtgever?: Klant | null
 }
 
 export default function DossierDetail() {
@@ -204,8 +209,6 @@ export default function DossierDetail() {
           <span>{project.klant.type === 'bedrijf' ? 'Bedrijf' : 'Particulier'}</span>
         </>} />
       {klantFout && <div className="mb-4"><Melding soort="fout">{klantFout}</Melding></div>}
-      {/* Opdrachtgever die bestelt voor deze eindklant (migratie 0064). */}
-      {shell && <OpdrachtgeverKop dossierId={shell.dossier.id} eindklantId={shell.dossier.klant.id} opdrachtgever={shell.opdrachtgever ?? null} />}
       <div className="mb-5 flex gap-1 border-b border-inkt/10">
         {tabs.map(([sleutel, tekst]) => (
           <button key={sleutel} onClick={() => zetTab(sleutel)}
@@ -225,7 +228,9 @@ export default function DossierDetail() {
               <PlusKnop onClick={() => maakProject.mutate()} label="Project toevoegen" />
             </header>
             <ul className="p-2">
-              {dossierProjecten.map(p => (
+              {/* Links altijd chronologisch Project 1, Project 2, ... (Tom 6 dec); de eigen naam
+                  staat op de projectkaart en in de kop rechts. Hernoemen gebeurt daar. */}
+              {[...dossierProjecten].sort((a, b) => a.volgnummer - b.volgnummer).map(p => (
                 <li key={p.id}>
                   {hernoemId === p.id ? (
                     <input autoFocus value={hernoemNaam}
@@ -239,10 +244,11 @@ export default function DossierDetail() {
                       <button type="button" onClick={() => { zetSubFilter(''); navigeer({ to: '/dossiers/$projectId', params: { projectId: p.id } }) }}
                         className={clsx('focusring flex-1 truncate py-1.5 text-left text-sm font-semibold',
                           p.id === projectId ? 'text-bronze-600' : 'text-inkt-body')}>
-                        {p.naam || `Project ${p.volgnummer}`}
+                        {`Project ${p.volgnummer}`}
                       </button>
-                      <span className="flex-none whitespace-nowrap"><Badge status={p.status} /></span>
-                      <PotloodKnop onClick={() => { zetHernoemId(p.id); zetHernoemNaam(p.naam || `Project ${p.volgnummer}`) }} label="Project hernoemen" />
+                      <span className="flex-none whitespace-nowrap py-1.5"><Badge status={p.status} /></span>
+                      {/* Drie puntjes: Valideren of Ontgrendelen, en Afdrukken (Tom 6 dec). */}
+                      <ProjectMenu project={{ id: p.id, naam: `Project ${p.volgnummer}${p.naam && p.naam !== `Project ${p.volgnummer}` ? ` · ${p.naam}` : ''}` }} vergrendeld={!!p.vergrendeld} />
                     </div>
                   )}
                   {/* Subprojecten onder hun project. */}
@@ -271,9 +277,25 @@ export default function DossierDetail() {
           {tab === 'globaal' && <div className="mb-3 flex items-baseline gap-2">
             <span className="text-lg font-semibold text-inkt">{project.naam || 'Project'}</span>
             {project.werfadres && <span className="text-sm text-inkt-muted">· {project.werfadres}</span>}
-            <PotloodKnop label="Project bewerken" onClick={() => zetProjBewerk({ naam: project.naam ?? '', werfadres: project.werfadres ?? '' })} />
-            {shell?.opdrachtgever && <FactuurAanKeuze projectId={projectId} waarde={project.factuurAan ?? 'eindklant'} />}
+            {!project.vergrendeld && <PotloodKnop label="Project bewerken" onClick={() => zetProjBewerk({ naam: project.naam ?? '', werfadres: project.werfadres ?? '' })} />}
+            {data?.opdrachtgever && <FactuurAanKeuze projectId={projectId} vast={!!project.vergrendeld} waarde={project.factuurAan ?? 'eindklant'} />}
           </div>}
+          {/* Opdrachtgever per project, volgens het schema van Poortland (migratie 0069). */}
+          {tab === 'globaal' && (
+            <>
+              {/* Gevalideerd: de inhoud ligt vast tot iemand ontgrendelt (Tom 6 dec, migratie 0071). */}
+              {project.vergrendeld && (
+                <div className="mb-4 flex items-center justify-between gap-3 rounded-card border border-olive-500/40 bg-olive-500/10 px-4 py-2.5 text-sm text-olive-600">
+                  <span>Gevalideerd{project.gevalideerdOp ? ` op ${datum(project.gevalideerdOp)}` : ''}: de inhoud ligt vast, de status per lijn blijft wijzigbaar.</span>
+                  <ProjectMenu project={{ id: project.id, naam: project.naam || 'Project' }} vergrendeld />
+                </div>
+              )}
+              {project.vergrendeld && !data?.opdrachtgever ? null : (
+                <OpdrachtgeverKop opdrachtgever={data?.opdrachtgever ?? null} uitsluitenId={project.klant.id} vast={!!project.vergrendeld}
+                  onZet={klantId => api.put(`/projecten/${projectId}/opdrachtgever`, { klantId })} />
+              )}
+            </>
+          )}
       {tab === 'overzicht' && (
         <div className="grid grid-cols-2 gap-6">
           <Paneel titel="Klantgegevens" actie={<PotloodKnop onClick={openKlantBewerk} />}>
@@ -363,7 +385,7 @@ export default function DossierDetail() {
       )}
 
       {tab === 'globaal' && <GlobaalOverzichtTab projectId={projectId} projectNaam={project.naam || 'Project'}
-        filter={subFilter} zetFilter={zetSubFilter}
+        filter={subFilter} zetFilter={zetSubFilter} vast={!!project.vergrendeld}
         onHernoem={() => zetProjBewerk({ naam: project.naam ?? '', werfadres: project.werfadres ?? '' })} />}
 
       {tab === 'productie' && <ProductieTab projectId={projectId} />}
@@ -538,101 +560,7 @@ export default function DossierDetail() {
 /* Opdrachtgever van het dossier (Tom 6 dec, migratie 0064): een klant (firma of natuurlijk
    persoon) die bestelt voor de eindklant. Zelfde kop als de eindklant, bewerken gaat naar
    die klant (SSOT). Zonder opdrachtgever: een gestippelde knop om er een te kiezen of te maken. */
-function OpdrachtgeverKop({ dossierId, eindklantId, opdrachtgever }: { dossierId: string; eindklantId: string; opdrachtgever: Klant | null }) {
-  const qc = useQueryClient()
-  const navigeer = useNavigate()
-  const [kiesOpen, zetKiesOpen] = useState(false)
-  const [term, zetTerm] = useState('')
-  const [nieuw, zetNieuw] = useState<null | { type: 'particulier' | 'bedrijf'; voornaam: string; naam: string; bedrijfsnaam: string; email: string; telefoon: string }>(null)
-  const [fout, zetFout] = useState('')
-  const { data: klanten } = useQuery({
-    queryKey: ['opdrachtgever-zoek', term],
-    queryFn: () => api.get<Klant[]>(`/klanten?${new URLSearchParams(term ? { zoek: term } : {})}`),
-    enabled: kiesOpen && !nieuw
-  })
-  const zet = useMutation({
-    mutationFn: (klantId: string | null) => api.put(`/dossiers/${dossierId}/opdrachtgever`, { klantId }),
-    onSuccess: () => { qc.invalidateQueries(); zetKiesOpen(false); zetNieuw(null); zetTerm('') },
-    onError: (f: Error) => zetFout(f.message)
-  })
-  const maak = useMutation({
-    mutationFn: async () => {
-      const v = nieuw!
-      const k = await api.post<Klant>('/klanten', {
-        type: v.type, naam: v.naam, voornaam: v.voornaam || null, bedrijfsnaam: v.type === 'bedrijf' ? v.bedrijfsnaam || null : null,
-        btwNummer: null, straat: null, postcode: null, gemeente: null, email: v.email || null, telefoon: v.telefoon || null,
-        communicatietaal: 'nl', communicatievoorkeur: null
-      })
-      await api.put(`/dossiers/${dossierId}/opdrachtgever`, { klantId: k.id })
-    },
-    onSuccess: () => { qc.invalidateQueries(); zetKiesOpen(false); zetNieuw(null) },
-    onError: (f: Error) => zetFout(f.message)
-  })
-  return (
-    <>
-      {opdrachtgever ? (
-        <ContactHeader gegevens={contactUit(opdrachtgever)} bewerkbaar
-          onBewaar={async g => { await api.patch(`/klanten/${opdrachtgever.id}`, klantBody(g, opdrachtgever.communicatietaal)); await qc.invalidateQueries() }}
-          links={<>
-            <KopChip>Opdrachtgever</KopChip>
-            <span>{opdrachtgever.type === 'bedrijf' ? 'Firma' : 'Natuurlijk persoon'}</span>
-            <button type="button" onClick={() => navigeer({ to: '/klanten/$klantId', params: { klantId: opdrachtgever.id } })}
-              className="text-xs font-semibold text-[#E4D6B6] underline-offset-2 hover:underline">Contactpersonen ↗</button>
-            <button type="button" onClick={() => zet.mutate(null)}
-              className="text-xs font-semibold text-[#CFC6AD] underline-offset-2 hover:underline">Loskoppelen</button>
-          </>} />
-      ) : (
-        <button type="button" onClick={() => { zetFout(''); zetKiesOpen(true) }}
-          className="focusring mb-6 flex w-full items-center justify-center gap-1 rounded-card border border-dashed border-inkt/25 py-3 text-sm font-semibold text-inkt-muted hover:border-bronze-500 hover:text-bronze-600">
-          + Opdrachtgever (aannemer, architect, syndicus …)</button>
-      )}
-      <Modaal open={kiesOpen} titel="Opdrachtgever kiezen" onSluit={() => { zetKiesOpen(false); zetNieuw(null) }}>
-        {fout && <div className="mb-3"><Melding soort="fout">{fout}</Melding></div>}
-        {!nieuw ? (
-          <div className="space-y-3">
-            <Invoer label="Zoek een bestaande klant" value={term} onChange={e => zetTerm(e.target.value)} autoFocus />
-            <ul className="max-h-72 divide-y divide-inkt/[.06] overflow-y-auto">
-              {(klanten ?? []).filter(k => k.id !== eindklantId).slice(0, 20).map(k => (
-                <li key={k.id}>
-                  <button type="button" onClick={() => zet.mutate(k.id)} disabled={zet.isPending}
-                    className="focusring flex w-full items-baseline justify-between gap-3 px-2 py-2 text-left text-sm hover:bg-bronze-500/10">
-                    <span className="font-semibold text-inkt">{weergaveNaam(k)}</span>
-                    <span className="text-xs text-inkt-muted">{[k.gemeente, k.email].filter(Boolean).join(' · ')}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <div className="flex justify-between gap-2 pt-1">
-              <Knop variant="secundair" onClick={() => zetNieuw({ type: 'bedrijf', voornaam: '', naam: '', bedrijfsnaam: term, email: '', telefoon: '' })}>Nieuwe opdrachtgever</Knop>
-              <Knop variant="ghost" onClick={() => zetKiesOpen(false)}>Annuleren</Knop>
-            </div>
-          </div>
-        ) : (
-          <form className="space-y-3" onSubmit={e => { e.preventDefault(); maak.mutate() }}>
-            <Selecteer label="Soort" value={nieuw.type} onChange={e => zetNieuw({ ...nieuw, type: e.target.value as 'particulier' | 'bedrijf' })}>
-              <option value="bedrijf">Firma</option>
-              <option value="particulier">Natuurlijk persoon</option>
-            </Selecteer>
-            {nieuw.type === 'bedrijf' && <Invoer label="Firmanaam" value={nieuw.bedrijfsnaam} onChange={e => zetNieuw({ ...nieuw, bedrijfsnaam: e.target.value })} required />}
-            <div className="grid grid-cols-2 gap-3">
-              <Invoer label="Voornaam" optioneel value={nieuw.voornaam} onChange={e => zetNieuw({ ...nieuw, voornaam: e.target.value })} />
-              <Invoer label="Naam" value={nieuw.naam} onChange={e => zetNieuw({ ...nieuw, naam: e.target.value })} required />
-              <Invoer label="Email" optioneel value={nieuw.email} onChange={e => zetNieuw({ ...nieuw, email: e.target.value })} />
-              <Invoer label="Telefoon" optioneel value={nieuw.telefoon} onChange={e => zetNieuw({ ...nieuw, telefoon: e.target.value })} />
-            </div>
-            <div className="flex justify-end gap-2 pt-1">
-              <Knop type="button" variant="ghost" onClick={() => zetNieuw(null)}>Terug</Knop>
-              <Knop variant="primair" disabled={maak.isPending}>{maak.isPending ? 'Bezig…' : 'Opslaan'}</Knop>
-            </div>
-          </form>
-        )}
-      </Modaal>
-    </>
-  )
-}
-
-/* Per project: wie krijgt de offerte en de factuur (Tom 6 dec, migratie 0064). */
-function FactuurAanKeuze({ projectId, waarde }: { projectId: string; waarde: 'eindklant' | 'opdrachtgever' }) {
+function FactuurAanKeuze({ projectId, waarde, vast }: { projectId: string; waarde: 'eindklant' | 'opdrachtgever'; vast?: boolean }) {
   const qc = useQueryClient()
   const zet = useMutation({
     mutationFn: (v: string) => api.put(`/projecten/${projectId}/factuur-aan`, { factuurAan: v }),
@@ -643,7 +571,7 @@ function FactuurAanKeuze({ projectId, waarde }: { projectId: string; waarde: 'ei
       Offerte en factuur aan
       <span className="inline-flex overflow-hidden rounded-control border border-inkt/15">
         {(['eindklant', 'opdrachtgever'] as const).map(v => (
-          <button key={v} type="button" onClick={() => zet.mutate(v)} disabled={zet.isPending}
+          <button key={v} type="button" onClick={() => zet.mutate(v)} disabled={zet.isPending || vast}
             className={clsx('px-2.5 py-1 font-semibold', waarde === v ? 'bg-bronze-500 text-stone2-50' : 'bg-vlak-surface text-inkt-muted hover:text-inkt')}>
             {v === 'eindklant' ? 'Eindklant' : 'Opdrachtgever'}</button>
         ))}

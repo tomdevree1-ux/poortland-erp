@@ -125,7 +125,7 @@ export function Zwevend({ anker, open, paneel, uitlijning = 'links', breedte, ma
   }, [open, anker, uitlijning, breedte, maxHoogte])
   if (!open || !plek) return null
   return createPortal(
-    <div ref={paneel} style={plek} className={clsx('z-50 overflow-y-auto rounded-control border border-inkt/10 bg-vlak-surface py-1 shadow-lg', className)}>
+    <div ref={paneel} data-zwevend style={{ ...plek, zIndex: 70 }} className={clsx('overflow-y-auto rounded-control border border-inkt/10 bg-vlak-surface py-1 shadow-lg', className)}>
       {children}
     </div>,
     document.body
@@ -310,7 +310,7 @@ export function PaginaKop({ eyebrow, titel, actie }: { eyebrow?: string; titel: 
 }
 
 export function Paneel({ titel, actie, children, className }:
-  { titel?: string; actie?: ReactNode; children: ReactNode; className?: string }) {
+  { titel?: ReactNode; actie?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={clsx('rounded-card border border-inkt/[.07] bg-vlak-surface shadow-sm', className)}>
       {(titel || actie) && (
@@ -348,11 +348,18 @@ export function LegeStaat({ titel, tekst, actie }: { titel: string; tekst: strin
 
 export function Modaal({ open, titel, children, onSluit, breed }:
   { open: boolean; titel: string; children: ReactNode; onSluit: () => void; breed?: boolean }) {
+  const venster = useRef<HTMLDivElement>(null)
   // Elk pop-upvenster sluit met Esc (globale luisteraar, niet afhankelijk van focus)
   // en met het sluitkruisje. Klikken op de achtergrond sluit ook.
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onSluit() }
+    // Bij gestapelde vensters sluit Esc enkel het bovenste.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      const open = document.querySelectorAll('[role="dialog"]')
+      if (open.length && open[open.length - 1] !== venster.current) return
+      onSluit()
+    }
     document.addEventListener('keydown', onKey)
     document.body.style.overflow = 'hidden'
     return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = '' }
@@ -360,7 +367,7 @@ export function Modaal({ open, titel, children, onSluit, breed }:
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-forest-950/50 p-4" onClick={onSluit}>
-      <div role="dialog" aria-modal="true" aria-label={titel}
+      <div ref={venster} role="dialog" aria-modal="true" aria-label={titel}
         className={clsx('relative max-h-[90vh] w-full overflow-y-auto overflow-x-hidden rounded-card text-left border border-inkt/10 bg-vlak-surface p-6 shadow-xl', breed ? 'max-w-2xl' : 'max-w-lg')}
         onClick={e => e.stopPropagation()}>
         <button type="button" onClick={onSluit} aria-label="Sluiten"
