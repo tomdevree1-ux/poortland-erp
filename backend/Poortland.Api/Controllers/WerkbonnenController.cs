@@ -20,7 +20,8 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
     const string Bucket = "werkbon";
     static readonly string[] FotoTypes = ["image/jpeg", "image/png", "image/webp", "image/heic"];
 
-    public record WerkbonInvoer(Guid ProjectId, WerkbonType Type, Guid? PlaatserId, Guid? PlanningsitemId, DateOnly? Uitvoeringsdatum);
+    public record WerkbonInvoer(Guid ProjectId, WerkbonType Type, Guid? PlaatserId, Guid? PlanningsitemId, DateOnly? Uitvoeringsdatum,
+        Guid? SubprojectId = null);
     public record WerkbonWijziging(DateOnly? Uitvoeringsdatum, TimeOnly? UrenBegin, TimeOnly? UrenEinde, string? Opmerkingen);
     public record RegelInvoer(string Soort, string Omschrijving, decimal? Aantal, string? Eenheid,
         bool? AfwijkingVanStuklijst, Guid? ArtikelId);
@@ -113,9 +114,12 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
     [VereistRol("planning", "montage")]
     public async Task<IActionResult> Maak(WerkbonInvoer invoer)
     {
+        if (invoer.SubprojectId is { } sid && !await db.Subprojecten.AnyAsync(s =>
+                s.Id == sid && s.ProjectId == invoer.ProjectId && s.VerwijderdOp == null))
+            return BadRequest(new { fout = "Dit subproject hoort niet bij het project." });
         var bon = new Werkbon
         {
-            ProjectId = invoer.ProjectId, Type = invoer.Type,
+            ProjectId = invoer.ProjectId, Type = invoer.Type, SubprojectId = invoer.SubprojectId,
             PlaatserId = invoer.PlaatserId ?? claims.MedewerkerId!.Value,
             PlanningsitemId = invoer.PlanningsitemId,
             Uitvoeringsdatum = invoer.Uitvoeringsdatum ?? DateOnly.FromDateTime(DateTime.Today),

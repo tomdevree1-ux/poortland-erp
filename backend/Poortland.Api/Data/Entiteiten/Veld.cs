@@ -7,6 +7,8 @@ namespace Poortland.Api.Data;
 public class Werkbon : BasisEntiteit
 {
     public Guid ProjectId { get; set; }
+    // Subproject waarvoor de bon geldt; leeg = het hele project (migratie 0061).
+    public Guid? SubprojectId { get; set; }
     public Guid PlaatserId { get; set; }
     public Guid? PlanningsitemId { get; set; }
     public WerkbonType Type { get; set; }

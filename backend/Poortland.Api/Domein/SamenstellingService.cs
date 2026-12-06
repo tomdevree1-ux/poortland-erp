@@ -21,7 +21,9 @@ public static class SamenstellingService
     // Hoort deze regel op deze bon?
     public static bool HoortOpBon(Projectregel r, Werkbon bon) =>
         r.LsbType == bon.Type
-        && (bon.Type != WerkbonType.Plaatsing || r.LsbPlaatsingNummer == bon.PlaatsingNummer);
+        && (bon.Type != WerkbonType.Plaatsing || r.LsbPlaatsingNummer == bon.PlaatsingNummer)
+        // Een bon van een subproject neemt enkel de lijnen van dat subproject (migratie 0061).
+        && (bon.SubprojectId is null || r.SubprojectId == bon.SubprojectId);
 
     // De LSB die bij een opdracht hoort als Jef zelf niets koos.
     public static WerkbonType? StandaardLsb(string? opdrachtSoort) => opdrachtSoort switch

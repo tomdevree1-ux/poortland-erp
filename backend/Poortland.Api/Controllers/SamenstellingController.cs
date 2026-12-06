@@ -53,7 +53,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
             .OrderBy(r => r.Volgnummer).ThenBy(r => r.AangemaaktOp).ToListAsync();
         var bonnen = await db.Werkbonnen.AsNoTracking()
             .Where(w => w.ProjectId == projectId && w.VerwijderdOp == null)
-            .Select(w => new { w.Id, w.Type, w.PlaatsingNummer, w.Status }).ToListAsync();
+            .Select(w => new { w.Id, w.Type, w.PlaatsingNummer, w.Status, w.SubprojectId, w.Uitvoeringsdatum }).ToListAsync();
         // Hoogste plaatsing die al ergens gebruikt wordt, zodat er nooit een kolom verdwijnt.
         var hoogste = new[] { project.LsbPlaatsingen }
             .Concat(regels.Where(r => r.LsbPlaatsingNummer != null).Select(r => r.LsbPlaatsingNummer!.Value))

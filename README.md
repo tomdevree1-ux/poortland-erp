@@ -262,6 +262,10 @@ Algemeen) en rubriek (afsluitingen of hekwerk), met RLS op het domein project. E
 `lakklasse`; dezelfde kolommen gaan weg uit `rubriek_kenmerk`. Endpoint
 `PUT /api/v1/samenstelling/regels/{id}/behandeling`.
 
+**0061 werkbon per subproject (2026-12-06).** `werkbon.subproject_id` (leeg = het hele
+project). `POST /api/v1/werkbonnen` aanvaardt `subprojectId`; zo'n bon neemt enkel de lijnen
+van dat subproject over. Toegepast op dev op 2026-12-06.
+
 ## Lokaal draaien
 
 1. **Databank.** De migraties staan al op het dev project (of speel ze af met de Supabase CLI:

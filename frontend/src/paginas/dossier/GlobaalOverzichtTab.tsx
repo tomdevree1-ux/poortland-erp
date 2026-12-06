@@ -1,13 +1,14 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { PaintBucket, Plus } from 'lucide-react'
+import { CalendarClock, Hammer, PaintBucket, Plus, Wrench } from 'lucide-react'
+import { useNavigate } from '@tanstack/react-router'
 import { api } from '../../lib/api'
 import { datum } from '../../lib/formaat'
 import ArtikelKiezer, { type ArtikelKeuze } from '../../ArtikelKiezer'
 import { type Kolom, type LsbType, kiesKolom, lsbKolommen, opKolom } from './lsb'
 import { DOORZICHTIGHEDEN, GEWICHTEN, KENMERK_RUBRIEKEN, LAKKLASSEN, MATERIALEN, POORTMODELLEN, VOORBEHANDELINGEN, type Kenmerk } from './kenmerken'
-import { Invoer, Knop, Melding, Modaal, Paneel, PlusKnop, PotloodKnop, Selecteer, Th, Td, VuilbakKnop, Zwevend } from '../../ui'
+import { Badge, Invoer, Knop, Melding, Modaal, Paneel, PlusKnop, PotloodKnop, Selecteer, Th, Td, VuilbakKnop, Zwevend } from '../../ui'
 
 /* Samenstelling van een dossier (migratie 0051, Tom 2026-11-18).
    Links de subprojecten met hun onderdelen en vleugelmaten, rechts het globaal
@@ -28,7 +29,7 @@ export type Projectregel = {
 }
 type Samenstelling = {
   lsbPlaatsingen: number; subprojecten: Sub[]; regels: Projectregel[]
-  werkbonnen: { id: string; type: LsbType; plaatsingNummer?: number | null; status: string }[]
+  werkbonnen: { id: string; type: LsbType; plaatsingNummer?: number | null; status: string; subprojectId?: string | null; uitvoeringsdatum?: string | null }[]
   kenmerken?: Kenmerk[]
 }
 type Rubriek = 'accessoires' | 'afsluitingen' | 'automatisering' | 'hekwerk' | 'opdracht'
@@ -233,6 +234,9 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
       ...boom(s.onderdelen).map(({ o }) => ({ waarde: `o:${s.id}:${o.id}`, tekst: `${s.naam} · ${o.naam}` }))
     ])
   ]
+  // Hoort bij zegt bij welk subproject (en onderdeel) een lijn hoort. Enkel zinvol in
+  // 'Alle regels' van een project met subprojecten; anders staat er overal hetzelfde (Tom 6 dec).
+  const toonHoortBij = !filter && data.subprojecten.length > 0
   const zichtbaar = data.regels.filter(r => !filter || r.subprojectId === filter.slice(2))
   const telPerSub = (id: string) => data.regels.filter(r => r.subprojectId === id).length
 
@@ -299,14 +303,12 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
           <Plus size={16} /> Subproject</button>
       </div>
 
-      <div className="flex items-center gap-2">
-        <span className="ml-auto flex gap-2">
-            {bewerkModus && <Knop variant="secundair" className="h-8 px-3 text-xs" onClick={() => plaatsingErbij.mutate()} disabled={plaatsingErbij.isPending}>
-              <Plus size={14} /> Plaatsing</Knop>}
-            <Knop variant="primair" className="h-8 px-3 text-xs" onClick={() => naarLsb.mutate()} disabled={naarLsb.isPending}>
-              Naar de LSB's zetten</Knop>
-          </span>
-        </div>
+      {/* Werkkaarten Plaatsing, Herstelling en Onderhoud voor het gekozen subproject
+          (of het hele project), voorstel A van Tom 6 dec, migratie 0061. */}
+      <WerkKaarten projectId={projectId} subprojectId={filter ? filter.slice(2) : null}
+        bonnen={data.werkbonnen} onFout={bijFout} />
+
+      {/* Geen knoppen Plaatsing en Naar de LSB's zetten meer op de samenstelling (Tom 6 dec). */}
         {melding && <Melding soort="ok">{melding}</Melding>}
 
         {RUBRIEKEN.map(rb => {
@@ -326,7 +328,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                 <table className="w-full border-separate border-spacing-0">
                   <thead><tr>
                     {/* Status vooraan (Tom 6 dec). */}
-                    <Th>Status</Th><Th>Code</Th><Th midden>Aantal</Th><Th>Omschrijving</Th><Th>Hoort bij</Th>
+                    <Th>Status</Th><Th>Code</Th><Th midden>Aantal</Th><Th>Omschrijving</Th>{toonHoortBij && <Th>Hoort bij</Th>}
                     {opdracht && <><Th>Soort</Th><Th>Gepland</Th></>}
                     {kolommenRb.map(k => (
                       <Th key={`${k.type}${k.nummer ?? ''}`}>
@@ -354,10 +356,10 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                             ? <input value={b.omschrijving} onChange={e => zetBewerk({ ...b, omschrijving: e.target.value })}
                                 className="focusring h-8 w-full rounded-control border border-inkt/15 bg-vlak-surface px-2 text-sm" />
                             : r.omschrijving}</Td>
-                          <Td className="min-w-40 text-inkt-muted">{b
+                          {toonHoortBij && <Td className="min-w-40 text-inkt-muted">{b
                             ? <Selecteer klein value={hoortBijWaarde(b)} onChange={e => zetBewerk({ ...b, ...hoortBijUit(e.target.value) })}>
                                 {hoortBijOpties.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}</Selecteer>
-                            : [subNaam(r.subprojectId), onderdeelNaam(r)].filter(Boolean).join(' · ') || 'Algemeen'}</Td>
+                            : [subNaam(r.subprojectId), onderdeelNaam(r)].filter(Boolean).join(' · ') || 'Algemeen'}</Td>}
                           {opdracht && <>
                             <Td className="min-w-36">{b
                               ? <Selecteer klein value={b.opdrachtSoort ?? ''} onChange={e => zetBewerk({ ...b, opdrachtSoort: e.target.value || null })}>
@@ -631,5 +633,54 @@ function BehandelingKnop({ regel, onBewaar }: {
         </form>
       </Modaal>
     </>
+  )
+}
+
+/* Drie werkkaarten onder de subprojecten (Tom 6 dec, voorstel A): de stand van de
+   plaatsing, herstelling en onderhoud van het gekozen subproject (leeg = het hele
+   project). Klik opent de bon op Veld; zonder bon maakt Toevoegen er een aan. */
+const WERK_SOORTEN = [
+  { type: 'plaatsing' as LsbType, titel: 'Plaatsing', icoon: Wrench },
+  { type: 'herstelling' as LsbType, titel: 'Herstelling', icoon: Hammer },
+  { type: 'onderhoud' as LsbType, titel: 'Onderhoud', icoon: CalendarClock }
+]
+function WerkKaarten({ projectId, subprojectId, bonnen, onFout }: {
+  projectId: string; subprojectId: string | null
+  bonnen: Samenstelling['werkbonnen']; onFout: (f: unknown) => void
+}) {
+  const navigeer = useNavigate()
+  const qc = useQueryClient()
+  const maak = useMutation({
+    mutationFn: (type: LsbType) => api.post<{ id: string }>('/werkbonnen', { projectId, type, subprojectId }),
+    onSuccess: b => { qc.invalidateQueries({ queryKey: ['samenstelling', projectId] }); navigeer({ to: '/veld', search: { bon: b.id } }) },
+    onError: onFout
+  })
+  return (
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+      {WERK_SOORTEN.map(({ type, titel, icoon: Icoon }) => {
+        const lijst = bonnen.filter(b => b.type === type && (b.subprojectId ?? null) === subprojectId)
+          .sort((a, b) => (b.uitvoeringsdatum ?? '').localeCompare(a.uitvoeringsdatum ?? ''))
+        const laatste = lijst[0]
+        return (
+          <div key={type} className="rounded-card border border-inkt/[.07] bg-vlak-surface p-3 shadow-sm">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2 text-sm font-semibold text-inkt"><Icoon size={16} className="text-bronze-600" />{titel}</span>
+              {laatste ? <Badge status={laatste.status} /> : <span className="text-xs text-inkt-faint">Nog geen</span>}
+            </div>
+            {laatste ? (
+              <button type="button" onClick={() => navigeer({ to: '/veld', search: { bon: laatste.id } })}
+                className="focusring mt-2 w-full rounded-control text-left text-xs text-inkt-muted hover:text-bronze-600">
+                {laatste.uitvoeringsdatum ? datum(laatste.uitvoeringsdatum) : 'Geen datum'}
+                {lijst.length > 1 && ` · ${lijst.length} bonnen`} · bon openen ↗
+              </button>
+            ) : (
+              <button type="button" disabled={maak.isPending} onClick={() => maak.mutate(type)}
+                className="focusring mt-2 inline-flex items-center gap-1 text-xs font-semibold text-bronze-600 hover:text-bronze-500">
+                <Plus size={13} /> Toevoegen</button>
+            )}
+          </div>
+        )
+      })}
+    </div>
   )
 }
