@@ -14,6 +14,7 @@ import FotoPaneel from './lead/FotoPaneel'
 import WizardPaneel from './lead/WizardPaneel'
 import OffertesPaneel from './lead/OffertesPaneel'
 import ContactHeader, { contactUit, klantBody, KopChip, type ContactGegevens } from '../ContactHeader'
+import { OntvangerKeuze, OpdrachtgeverKop } from '../Opdrachtgever'
 
 const typeTekst = Object.fromEntries(typeAanvraagOpties)
 const timingTekst = Object.fromEntries(timingOpties)
@@ -59,11 +60,12 @@ function RichtprijsBalk({ waarde, datum: bewaardeDag, bewerkbaar, onBewaar }:
         <div className="text-xs font-bold uppercase tracking-[0.13em] text-bronze-600">Prijsraming</div>
         {/* Datum, bedrag en knop op gelijke hoogte en onderaan uitgelijnd (Tom 6 dec). */}
         {bewerkbaar ? (
-          <div className="flex items-end gap-3">
-            <label className="flex flex-col text-[11px] font-bold uppercase tracking-[0.1em] text-bronze-600">
+          <div className="flex items-center gap-3">
+            {/* Label naast het datumveld, niet erboven (Tom 6 dec). */}
+            <label className="flex items-center gap-2.5 text-[11px] font-bold uppercase tracking-[0.1em] text-bronze-600">
               Doorgegeven op
               <input type="date" value={dag} onChange={e => zetDag(e.target.value || vandaag())}
-                className="mt-1 h-12 rounded-control border border-bronze-300 bg-white px-3 text-sm font-semibold normal-case tracking-normal text-inkt outline-none focus:border-bronze-500" />
+                className="h-12 rounded-control border border-bronze-300 bg-white px-3 text-sm font-semibold normal-case tracking-normal text-inkt outline-none focus:border-bronze-500" />
             </label>
             <div className="flex h-12 items-center gap-2 rounded-control border border-bronze-300 bg-white px-3.5">
               <span className="text-lg font-semibold text-inkt-muted">€</span>
@@ -322,6 +324,11 @@ export default function LeadDetail() {
               ? lead.typeAanvraag.split(',').map(x => typeTekst[x.trim()] ?? x.trim()).join(', ')
               : null)}</span> · {(bronKlant ? bronKlant.type === 'bedrijf' : lead.klantType === 'bedrijf') ? 'Bedrijf' : 'Particulier'}</span>
           </>} />
+        {/* Opdrachtgever die de aanvraag doet voor de eindklant (0067); gaat mee bij het omzetten. */}
+        {(!lead.gearchiveerdOp || lead.opdrachtgever) && (
+          <OpdrachtgeverKop opdrachtgever={lead.opdrachtgever ?? null} uitsluitenId={lead.klantId}
+            onZet={klantId => api.put(`/leads/${leadId}/opdrachtgever`, { klantId })} />
+        )}
         {lead.status === 'verloren' && lead.verliesReden && (
           <Melding soort="info">Verloren: {lead.verliesReden}</Melding>
         )}
@@ -343,6 +350,12 @@ export default function LeadDetail() {
             <WizardPaneel groepen={groepen} bewerkbaar={bewerkbaar} onBewerk={openWizardBewerk} />
           )}
           <div className="space-y-6">
+            {lead.opdrachtgever && !lead.omgezetProjectId && (
+              <div className="flex justify-end">
+                <OntvangerKeuze label="Offerte aan" waarde={lead.offerteAan ?? 'eindklant'}
+                  onZet={v => api.put(`/leads/${leadId}/offerte-aan`, { offerteAan: v }).then(ververs, f => zetFout((f as Error).message))} />
+              </div>
+            )}
             <OffertesPaneel leadId={leadId} offertes={lead.offertes ?? []}
               magMaken={!lead.gearchiveerdOp && lead.status !== 'verloren'} onFout={zetFout} />
             <FotoPaneel leadId={leadId} lead={lead} bewerkbaar={bewerkbaar} onVervers={ververs} onFout={zetFout} />
