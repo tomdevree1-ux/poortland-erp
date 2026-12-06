@@ -10,13 +10,80 @@ public record NieuweKlant(KlantType Type, string Naam, string? Voornaam, string?
 
 public class LeadService(PoortlandDbContext db, ClaimsContext claims)
 {
-    public async Task<Lead> Kwalificeer(Guid id, decimal? prijsindicatie, DateOnly? opvolgdatum)
+    /* TS-04 sectie 3: de kolom volgt uit wat er op de lead hangt. Valt een lead in
+       meer dan een fase, dan telt de verste: gewonnen > prijsofferte > prijsraming > nieuw.
+       Een ingevulde richtprijs telt als prijsraming (beslissing Tom 2026-12-06). */
+    public static LeadStatus Afleiden(Lead lead, IReadOnlyCollection<Offerte> offertes)
     {
-        var lead = await db.Leads.FirstOrDefaultAsync(l => l.Id == id)
+        var actief = offertes.Where(o => o.VerwijderdOp == null).ToList();
+        if (actief.Any(o => o.Status == OfferteStatus.Goedgekeurd)) return LeadStatus.Gewonnen;
+        if (actief.Any(o => o.Soort == OfferteSoort.Offerte)) return LeadStatus.Prijsofferte;
+        if (lead.Prijsindicatie is not null || actief.Any(o => o.Soort == OfferteSoort.Prijsraming)) return LeadStatus.Prijsraming;
+        return LeadStatus.Nieuw;
+    }
+
+    // Alle ramingen en offertes van een lead: op de lead zelf of op het project van haar dossier.
+    public Task<List<Offerte>> OffertesVan(Lead lead)
+    {
+        var leadId = lead.Id;
+        var projectId = lead.OmgezetProjectId;
+        return db.Offertes
+            .Where(o => o.VerwijderdOp == null && (o.LeadId == leadId || (projectId != null && o.ProjectId == projectId)))
+            .ToListAsync();
+    }
+
+    // Herrekent de afgeleide kolom, tenzij ze manueel gekozen is of de lead verloren is.
+    // Bewaart niet: de aanroeper doet de SaveChanges.
+    public async Task HerberekenKolom(Lead lead)
+    {
+        if (lead.StatusManueel || lead.Status == LeadStatus.Verloren) return;
+        var doel = Afleiden(lead, await OffertesVan(lead));
+        if (lead.Status != doel) lead.Status = doel;
+    }
+
+    // De leads bij een offerte: via lead_id of via het project van hun dossier.
+    Task<List<Lead>> LeadsVan(Offerte offerte)
+    {
+        var leadId = offerte.LeadId;
+        var projectId = offerte.ProjectId;
+        return db.Leads
+            .Where(l => l.VerwijderdOp == null &&
+                ((leadId != null && l.Id == leadId) || (projectId != null && l.OmgezetProjectId == projectId)))
+            .ToListAsync();
+    }
+
+    public async Task HerberekenVoorOfferte(Offerte offerte)
+    {
+        foreach (var lead in await LeadsVan(offerte)) await HerberekenKolom(lead);
+        await db.SaveChangesAsync();
+    }
+
+    // Getekende offerte: de lead komt op gewonnen, ook als ze eerder manueel elders stond.
+    public async Task MarkeerGewonnen(Offerte offerte)
+    {
+        foreach (var lead in await LeadsVan(offerte))
+        {
+            lead.StatusManueel = false;
+            lead.VerliesReden = null;
+            lead.Status = LeadStatus.Gewonnen;
+        }
+        await db.SaveChangesAsync();
+    }
+
+    /* Slepen op het bord (TS-04 sectie 3). Elke kolom mag; verloren vraagt een reden
+       en loopt via Verliezen. Valt de gekozen kolom samen met de afgeleide, dan wordt
+       de lead opnieuw automatisch gevolgd. */
+    public async Task<Lead> ZetKolom(Guid id, LeadStatus doel)
+    {
+        var lead = await db.Leads.FirstOrDefaultAsync(l => l.Id == id && l.VerwijderdOp == null)
             ?? throw new DomeinFout("Lead niet gevonden.");
-        lead.Status = LeadStatus.Gekwalificeerd;
-        lead.Prijsindicatie = prijsindicatie ?? lead.Prijsindicatie;
-        lead.Opvolgdatum = opvolgdatum ?? lead.Opvolgdatum;
+        if (lead.GearchiveerdOp != null) throw new DomeinFout("Herstel de lead eerst uit het archief.");
+        if (doel == LeadStatus.Verloren)
+            throw new DomeinFout("Verliezen vraagt een reden. Gebruik Verliezen op de fiche.");
+        var afgeleid = Afleiden(lead, await OffertesVan(lead));
+        lead.Status = doel;
+        lead.StatusManueel = doel != afgeleid;
+        lead.VerliesReden = null;
         await db.SaveChangesAsync();
         return lead;
     }
@@ -26,32 +93,66 @@ public class LeadService(PoortlandDbContext db, ClaimsContext claims)
         var lead = await db.Leads.FirstOrDefaultAsync(l => l.Id == id)
             ?? throw new DomeinFout("Lead niet gevonden.");
         lead.Status = LeadStatus.Verloren;
+        lead.StatusManueel = true;
         lead.VerliesReden = reden;
         await db.SaveChangesAsync();
         return lead;
     }
 
-    // Een verloren lead terug in de inbox brengen (verloren -> nieuw).
+    // Een verloren lead terug op het bord: de kolom wordt opnieuw afgeleid.
     public async Task<Lead> Heractiveer(Guid id)
     {
         var lead = await db.Leads.FirstOrDefaultAsync(l => l.Id == id)
             ?? throw new DomeinFout("Lead niet gevonden.");
         if (lead.Status != LeadStatus.Verloren)
             throw new DomeinFout("Enkel een verloren lead kan opnieuw geactiveerd worden.");
-        lead.Status = LeadStatus.Nieuw;
         lead.VerliesReden = null;
+        lead.StatusManueel = false;
+        lead.Status = Afleiden(lead, await OffertesVan(lead));
         await db.SaveChangesAsync();
         return lead;
     }
 
-    // TS-04 sectie 4: omzetting maakt of koppelt een klant en maakt het project.
-    public async Task<(Lead lead, Project project)> Omzetten(Guid id, OmzettenVerzoek verzoek)
+    /* TS-04 sectie 4: een getekende offerte op een lead zonder dossier maakt het dossier
+       automatisch. Heeft de lead al een klant of bestaat er een klant met exact hetzelfde
+       emailadres, dan koppelen we die; anders maken we de klant uit de leadgegevens. */
+    public async Task<Project> DossierVoorGetekendeOfferte(Guid leadId)
+    {
+        var lead = await db.Leads.FirstOrDefaultAsync(l => l.Id == leadId)
+            ?? throw new DomeinFout("Lead niet gevonden.");
+        if (lead.OmgezetProjectId is { } bestaand)
+            return await db.Projecten.FirstAsync(p => p.Id == bestaand);
+
+        var klantId = lead.KlantId;
+        if (klantId is null && !string.IsNullOrWhiteSpace(lead.Email))
+        {
+            var mail = lead.Email.Trim().ToLower();
+            klantId = await db.Klanten
+                .Where(k => k.VerwijderdOp == null && k.Email != null && k.Email.ToLower() == mail)
+                .Select(k => (Guid?)k.Id).FirstOrDefaultAsync();
+        }
+        var nieuw = klantId is not null ? null : new NieuweKlant(
+            lead.KlantType == "bedrijf" ? KlantType.Bedrijf : KlantType.Particulier,
+            lead.Naam ?? lead.Bedrijfsnaam ?? lead.Email ?? "Onbekend",
+            lead.Voornaam, lead.Bedrijfsnaam, lead.BtwNummer, lead.Straat, lead.Postcode, lead.Gemeente,
+            lead.Email, lead.Telefoon);
+        var postGemeente = string.Join(" ", new[] { lead.Postcode, lead.Gemeente }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        var werf = string.Join(", ", new[] { lead.Straat, postGemeente }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        var (_, project) = await Omzetten(leadId, new OmzettenVerzoek(klantId, nieuw, werf, null), automatisch: true);
+        return project;
+    }
+
+    /* TS-04 sectie 4: een dossier aanmaken maakt of koppelt een klant en maakt het
+       project. Dat verandert de kolom van de lead niet; ramingen en offertes die nog
+       los op de lead hingen verhuizen naar het project (TS-04 sectie 11). */
+    public async Task<(Lead lead, Project project)> Omzetten(Guid id, OmzettenVerzoek verzoek, bool automatisch = false)
     {
         var lead = await db.Leads.FirstOrDefaultAsync(l => l.Id == id)
             ?? throw new DomeinFout("Lead niet gevonden.");
-        // Direct omzetten mag ook zonder de tussenstap kwalificeren (nieuw of gekwalificeerd).
-        if (lead.Status != LeadStatus.Nieuw && lead.Status != LeadStatus.Gekwalificeerd)
-            throw new DomeinFout("Enkel een openstaande lead kan omgezet worden.");
+        if (lead.OmgezetProjectId != null)
+            throw new DomeinFout("Deze lead heeft al een dossier.");
+        if (!automatisch && lead.Status == LeadStatus.Verloren)
+            throw new DomeinFout("Heractiveer de lead eerst voor je een dossier aanmaakt.");
 
         Klant klant;
         if (verzoek.KlantId is { } bestaandId)
@@ -116,7 +217,6 @@ public class LeadService(PoortlandDbContext db, ClaimsContext claims)
         await using var transactie = await db.Database.BeginTransactionAsync();
         await db.SaveChangesAsync();
 
-        lead.Status = LeadStatus.Omgezet;
         lead.OmgezetProjectId = project.Id;
         lead.KlantId = klant.Id;
         // Contactpersonen van de lead reizen mee naar de klant: een koppeling, geen
@@ -125,6 +225,16 @@ public class LeadService(PoortlandDbContext db, ClaimsContext claims)
             .Where(c => c.LeadId == lead.Id && c.KlantId == null && c.VerwijderdOp == null)
             .ToListAsync();
         foreach (var p in personen) p.KlantId = klant.Id;
+        // Ramingen en offertes die nog los op de lead hingen, horen nu onder het project.
+        var losseOffertes = await db.Offertes
+            .Where(o => o.LeadId == lead.Id && o.ProjectId == null && o.VerwijderdOp == null)
+            .ToListAsync();
+        foreach (var o in losseOffertes) o.ProjectId = project.Id;
+        // Communicatie die enkel aan de lead hing (een verzonden offerte) komt bij de klant.
+        var berichten = await db.Communicaties
+            .Where(c => c.LeadId == lead.Id && c.KlantId == null && c.VerwijderdOp == null)
+            .ToListAsync();
+        foreach (var c in berichten) { c.KlantId = klant.Id; c.ProjectId ??= project.Id; }
         await db.SaveChangesAsync();
         await transactie.CommitAsync();
         return (lead, project);

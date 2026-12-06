@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { clsx } from 'clsx'
@@ -9,9 +9,10 @@ import type { Klant, Lead } from '../lib/types'
 import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, Selecteer, Selectievak, TekstVak } from '../ui'
 import { timingOpties, typeAanvraagOpties } from './Leads'
 import { ContactpersonenPaneel } from './ContactpersonenPaneel'
-import { groepeerWizard, situatieSvg, wizardLabel, wizardWaarde, type WizardStap } from '../lib/wizardvelden'
+import { groepeerWizard, wizardLabel, wizardWaarde, type WizardStap } from '../lib/wizardvelden'
 import FotoPaneel from './lead/FotoPaneel'
 import WizardPaneel from './lead/WizardPaneel'
+import OffertesPaneel from './lead/OffertesPaneel'
 
 const typeTekst = Object.fromEntries(typeAanvraagOpties)
 const timingTekst = Object.fromEntries(timingOpties)
@@ -25,46 +26,143 @@ function parseWizard(json?: string): WizardStap[] | null {
   } catch { return null }
 }
 
-function Veld({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div>
-      <div className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-inkt-faint">{label}</div>
-      <div className="mt-1 text-sm text-inkt-body">{children}</div>
-    </div>
-  )
-}
-
 function RichtprijsBalk({ waarde, bewerkbaar, onBewaar }:
-  { waarde: number | null; bewerkbaar: boolean; onBewaar: (v: number | null) => void }) {
+  { waarde: number | null; bewerkbaar: boolean; onBewaar: (v: number | null) => void | Promise<unknown> }) {
   const [invoer, zetInvoer] = useState(waarde != null ? String(waarde) : '')
+  const [bewaard, zetBewaard] = useState(false)
   useEffect(() => { zetInvoer(waarde != null ? String(waarde) : '') }, [waarde])
   const bewaar = () => {
     const schoon = invoer.replace(/\s/g, '').replace(/\./g, '').replace(',', '.')
     const n = schoon === '' ? null : Number(schoon)
     if (n != null && Number.isNaN(n)) return
     if (n === (waarde ?? null)) return
-    onBewaar(n)
+    Promise.resolve(onBewaar(n)).then(() => {
+      zetBewaard(true)
+      window.setTimeout(() => zetBewaard(false), 2500)
+    }).catch(() => {})
   }
   return (
-    <section className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-bronze-300 bg-gradient-to-b from-[#F8EFDA] to-[#F2E5C8] px-6 py-4">
-      <div>
-        <div className="text-xs font-bold uppercase tracking-[0.13em] text-bronze-600">Richtprijs</div>
-        <div className="mt-0.5 text-[12.5px] text-inkt-muted">Telefonisch door te geven aan de klant</div>
-      </div>
-      {bewerkbaar ? (
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 rounded-control border border-bronze-300 bg-white px-3.5 py-2">
-            <span className="text-lg font-semibold text-inkt-muted">€</span>
-            <input value={invoer} onChange={e => zetInvoer(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); bewaar() } }}
-              onBlur={bewaar} inputMode="decimal" aria-label="Richtprijs" placeholder="0"
-              className="cijfers w-28 border-none bg-transparent p-0 text-[22px] font-bold text-inkt outline-none placeholder:text-inkt-faint" />
-          </div>
-          <Knop variant="primair" onClick={bewaar}>Opslaan</Knop>
+    <section className="rounded-card border border-bronze-300 bg-gradient-to-b from-[#F8EFDA] to-[#F2E5C8] px-6 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div className="text-xs font-bold uppercase tracking-[0.13em] text-bronze-600">Richtprijs</div>
+          <div className="mt-0.5 text-[12.5px] text-inkt-muted">Telefonisch door te geven aan de klant</div>
         </div>
-      ) : (
-        <div className="cijfers text-[22px] font-bold text-inkt">{euro(waarde)}</div>
+        {bewerkbaar ? (
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 rounded-control border border-bronze-300 bg-white px-3.5 py-2">
+              <span className="text-lg font-semibold text-inkt-muted">€</span>
+              <input value={invoer} onChange={e => zetInvoer(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); bewaar() } }}
+                onBlur={bewaar} inputMode="decimal" aria-label="Richtprijs" placeholder="0"
+                className="cijfers w-28 border-none bg-transparent p-0 text-[22px] font-bold text-inkt outline-none placeholder:text-inkt-faint" />
+            </div>
+            <Knop variant="primair" onClick={bewaar}>Opslaan</Knop>
+          </div>
+        ) : (
+          <div className="cijfers text-[22px] font-bold text-inkt">{euro(waarde)}</div>
+        )}
+      </div>
+      {bewaard && (
+        <div className="mt-2 text-right text-[13px] font-semibold text-bronze-600">✓ Opgeslagen</div>
       )}
+    </section>
+  )
+}
+
+function HeaderBalk({ lead, bewerkbaar, onBewaar }:
+  { lead: Lead; bewerkbaar: boolean; onBewaar: (deel: Record<string, unknown>) => void | Promise<unknown> }) {
+  const bedrijf = lead.klantType === 'bedrijf'
+  const maak = () => ({
+    voornaam: lead.voornaam ?? '', naam: lead.naam ?? '',
+    bedrijfsnaam: lead.bedrijfsnaam ?? '', btwNummer: lead.btwNummer ?? '',
+    straat: lead.straat ?? '', postcode: lead.postcode ?? '', gemeente: lead.gemeente ?? '',
+    email: lead.email ?? '', telefoon: lead.telefoon ?? '', opvolgdatum: lead.opvolgdatum ?? ''
+  })
+  const [open, zetOpen] = useState(false)
+  const [vorm, zetVorm] = useState(maak)
+  const [bewaard, zetBewaard] = useState(false)
+  // Enkel herladen als je niet aan het bewerken bent, zodat een herladen bij
+  // terugkeren naar het venster je wijzigingen niet wist.
+  useEffect(() => { if (!open) zetVorm(maak()) }, [lead])
+  const annuleer = () => { zetVorm(maak()); zetOpen(false) }
+  const bewaar = () => {
+    Promise.resolve(onBewaar({
+      voornaam: vorm.voornaam || null, naam: vorm.naam,
+      bedrijfsnaam: bedrijf ? (vorm.bedrijfsnaam || '') : '',
+      btwNummer: bedrijf ? (vorm.btwNummer || '') : '',
+      straat: vorm.straat || null, postcode: vorm.postcode || null, gemeente: vorm.gemeente || null,
+      email: vorm.email || null, telefoon: vorm.telefoon || null,
+      opvolgdatum: vorm.opvolgdatum || null
+    })).then(() => {
+      zetOpen(false); zetBewaard(true); window.setTimeout(() => zetBewaard(false), 2500)
+    }).catch(() => {})
+  }
+  const invoerCls = clsx('w-full rounded-lg px-2.5 py-2 text-sm font-medium outline-none transition',
+    open ? 'border border-bronze-300 bg-white text-inkt focus:border-bronze-500'
+      : 'border border-transparent bg-white/[.07] text-[#F2ECDC]')
+  const vastCls = 'w-full rounded-lg border border-transparent bg-white/[.07] px-2.5 py-2 text-sm font-medium text-[#F2ECDC] outline-none'
+  const label = (t: string) => <div className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#A99E7E]">{t}</div>
+  const txt = (t: string, waarde: string, zet: (v: string) => void) => (
+    <div>
+      {label(t)}
+      <input value={waarde} readOnly={!open} onChange={e => zet(e.target.value)} className={invoerCls} />
+    </div>
+  )
+  return (
+    <section className="rounded-card border border-[#222A21] bg-[#2A3329] p-5 shadow-sm">
+      <div className="mb-4 flex items-start justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <Badge status={lead.status} />
+          {lead.statusManueel && lead.status !== 'verloren' && (
+            <span className="text-xs text-[#A99E7E]" title="Manueel in deze kolom gezet; ze volgt niet meer automatisch.">manueel</span>
+          )}
+          <span className="text-sm text-[#CFC6AD]">
+            <span className="font-semibold text-[#E4D6B6]">{leeg(lead.typeAanvraag
+              ? lead.typeAanvraag.split(',').map(x => typeTekst[x.trim()] ?? x.trim()).join(', ')
+              : null)}</span> · {bedrijf ? 'Bedrijf' : 'Particulier'}
+          </span>
+        </div>
+        {bewerkbaar && (open ? (
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={annuleer}
+              className="rounded-control border border-white/15 px-3 py-1.5 text-sm font-semibold text-[#CFC6AD] hover:bg-white/10">Annuleren</button>
+            <Knop variant="primair" onClick={bewaar}>Opslaan</Knop>
+          </div>
+        ) : (
+          <button type="button" onClick={() => zetOpen(true)} aria-label="Bewerken"
+            className="flex h-8 w-8 items-center justify-center rounded-control border border-white/15 bg-white/10 text-[#E7DFC9] hover:bg-white/20">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z" /></svg>
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-x-7 gap-y-4 md:grid-cols-4">
+        {txt('Voornaam', vorm.voornaam, v => zetVorm({ ...vorm, voornaam: v }))}
+        {txt('Naam', vorm.naam, v => zetVorm({ ...vorm, naam: v }))}
+        {bedrijf && txt('Bedrijfsnaam', vorm.bedrijfsnaam, v => zetVorm({ ...vorm, bedrijfsnaam: v }))}
+        {bedrijf && txt('Btw nummer', vorm.btwNummer, v => zetVorm({ ...vorm, btwNummer: v }))}
+        {txt('Straat en nummer', vorm.straat, v => zetVorm({ ...vorm, straat: v }))}
+        {txt('Postcode', vorm.postcode, v => zetVorm({ ...vorm, postcode: v }))}
+        {txt('Gemeente', vorm.gemeente, v => zetVorm({ ...vorm, gemeente: v }))}
+        {txt('Email', vorm.email, v => zetVorm({ ...vorm, email: v }))}
+        {txt('Telefoon', vorm.telefoon, v => zetVorm({ ...vorm, telefoon: v }))}
+        <div>
+          {label('Opvolgdatum')}
+          {open
+            ? <input type="date" value={vorm.opvolgdatum} onChange={e => zetVorm({ ...vorm, opvolgdatum: e.target.value })} className={invoerCls} />
+            : <input readOnly value={datum(lead.opvolgdatum)} className={invoerCls} />}
+        </div>
+        {lead.privacyAkkoord && (
+          <div>{label('Privacy akkoord')}<input readOnly value={'ja · ' + datum(lead.privacyAkkoordOp)} className={vastCls} /></div>
+        )}
+        {lead.gewensteTiming && (
+          <div>{label('Gewenste timing')}<input readOnly value={timingTekst[lead.gewensteTiming] ?? lead.gewensteTiming} className={vastCls} /></div>
+        )}
+        {lead.verliesReden && (
+          <div>{label('Reden verlies')}<input readOnly value={lead.verliesReden} className={vastCls} /></div>
+        )}
+      </div>
+      {bewaard && <div className="mt-3 text-right text-[13px] font-semibold text-[#E4D6B6]">✓ Opgeslagen</div>}
     </section>
   )
 }
@@ -87,7 +185,8 @@ export default function LeadDetail() {
   })
   const isBeheerder = mij?.rollen.includes('beheerder') ?? false
   const ververs = () => { zetFout(undefined); qc.invalidateQueries({ queryKey: ['lead', leadId] }) }
-  const bewerkbaar = (lead?.status === 'nieuw' || lead?.status === 'gekwalificeerd') && !lead?.gearchiveerdOp
+  // Bewerkbaar zolang de lead op het bord loopt: niet gewonnen, niet verloren, niet gearchiveerd.
+  const bewerkbaar = !!lead && lead.status !== 'gewonnen' && lead.status !== 'verloren' && !lead.gearchiveerdOp
 
   const wijzig = useMutation({
     mutationFn: (deel: Record<string, unknown>) => api.patch<Lead>(`/leads/${leadId}`, deel),
@@ -236,7 +335,6 @@ export default function LeadDetail() {
   if (!lead) return null
   const wizard = parseWizard(lead.wizardGegevens)
   const groepen = wizard ? groepeerWizard(wizard) : []
-  const situatieTekening = wizard ? situatieSvg(wizard) : null
   const openWizardBewerk = () => {
     if (!wizard) return
     zetWizardVorm(wizard.map(s => ({ titel: s.titel, velden: s.velden.map(v => ({ ...v })) })))
@@ -246,8 +344,12 @@ export default function LeadDetail() {
     <>
       <PaginaKop eyebrow="Verkoop · lead" titel={weergaveNaam(lead) || leeg(lead.email)}
         actie={<div className="flex gap-2">
-          {!lead.gearchiveerdOp && (lead.status === 'nieuw' || lead.status === 'gekwalificeerd') &&
+          {/* Een dossier kan snel manueel; dat verandert de kolom niet (TS-04 sectie 3). */}
+          {!lead.gearchiveerdOp && !lead.omgezetProjectId && lead.status !== 'verloren' &&
             <Knop variant="primair" onClick={openOmzetten}>Dossier aanmaken ↗</Knop>}
+          {lead.omgezetProjectId &&
+            <Knop variant="secundair" onClick={() => navigeer({ to: '/dossiers/$projectId', params: { projectId: lead.omgezetProjectId! } })}>
+              Naar het dossier ↗</Knop>}
           {!lead.gearchiveerdOp && lead.status === 'verloren' &&
             <Knop variant="primair" onClick={() => heractiveer.mutate()}>Heractiveren ↺</Knop>}
           {bewerkbaar && <Knop variant="ghost" onClick={() => zetVerliesOpen(true)}>Verliezen</Knop>}
@@ -262,46 +364,24 @@ export default function LeadDetail() {
       {fout && <div className="mb-4"><Melding soort="fout">{fout}</Melding></div>}
 
       <div className="space-y-6">
-        {/* Headerbalk: alle aanvraaggegevens compact op een rij */}
-        <section className="rounded-card border border-inkt/[.07] bg-vlak-surface p-5 shadow-sm">
-          <div className="mb-4 flex items-start justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <Badge status={lead.status} />
-              <span className="text-sm text-inkt-muted">
-                <span className="font-semibold text-inkt-body">{leeg(lead.typeAanvraag
-                  ? lead.typeAanvraag.split(',').map(x => typeTekst[x.trim()] ?? x.trim()).join(', ')
-                  : null)}</span> · {lead.klantType === 'bedrijf' ? 'Bedrijf' : 'Particulier'}
-              </span>
-            </div>
-            {bewerkbaar && <PotloodKnop onClick={openBewerk} />}
-          </div>
-          <div className="grid grid-cols-2 gap-x-7 gap-y-4 md:grid-cols-4">
-            <Veld label="Naam">{weergaveNaam(lead) || '—'}</Veld>
-            {lead.bedrijfsnaam && <Veld label="Bedrijfsnaam">{lead.bedrijfsnaam}</Veld>}
-            {lead.btwNummer && <Veld label="Btw nummer">{lead.btwNummer}</Veld>}
-            <Veld label="Adres">{leeg([lead.straat, [lead.postcode, lead.gemeente].filter(Boolean).join(' ')].filter(x => x && x.trim()).join(', '))}</Veld>
-            <Veld label="Email">{leeg(lead.email)}</Veld>
-            <Veld label="Telefoon">{leeg(lead.telefoon)}</Veld>
-            {lead.gewensteTiming && <Veld label="Gewenste timing">{timingTekst[lead.gewensteTiming] ?? lead.gewensteTiming}</Veld>}
-            <Veld label="Opvolgdatum">{datum(lead.opvolgdatum)}</Veld>
-            {lead.privacyAkkoord && <Veld label="Privacy akkoord">ja · {datum(lead.privacyAkkoordOp)}</Veld>}
-            {lead.verliesReden && <Veld label="Reden verlies">{lead.verliesReden}</Veld>}
-          </div>
-        </section>
+        <HeaderBalk lead={lead} bewerkbaar={bewerkbaar} onBewaar={deel => wijzig.mutateAsync(deel)} />
 
         {/* Richtprijs: aparte balk, telefonisch door te geven */}
         <RichtprijsBalk waarde={lead.prijsindicatie ?? null} bewerkbaar={bewerkbaar}
-          onBewaar={v => wijzig.mutate({ prijsindicatie: v })} />
+          onBewaar={v => wijzig.mutateAsync(v == null ? { wisPrijsindicatie: true } : { prijsindicatie: v })} />
+
+        <Paneel titel="Opmerking van de klant" actie={bewerkbaar && <PotloodKnop onClick={openBewerk} />}>
+          <p className="whitespace-pre-line text-sm leading-relaxed text-inkt-body">{leeg(lead.eersteVraag)}</p>
+        </Paneel>
 
         <div className={clsx('items-start gap-6', wizard ? 'grid grid-cols-2' : 'space-y-6')}>
           {wizard && (
-            <WizardPaneel groepen={groepen} situatieTekening={situatieTekening} bewerkbaar={bewerkbaar} onBewerk={openWizardBewerk} />
+            <WizardPaneel groepen={groepen} bewerkbaar={bewerkbaar} onBewerk={openWizardBewerk} />
           )}
           <div className="space-y-6">
+            <OffertesPaneel leadId={leadId} offertes={lead.offertes ?? []}
+              magMaken={!lead.gearchiveerdOp && lead.status !== 'verloren'} onFout={zetFout} />
             <FotoPaneel leadId={leadId} lead={lead} bewerkbaar={bewerkbaar} onVervers={ververs} onFout={zetFout} />
-            <Paneel titel="Omschrijving van het project" actie={bewerkbaar && <PotloodKnop onClick={openBewerk} />}>
-              <p className="whitespace-pre-line text-sm leading-relaxed text-inkt-body">{leeg(lead.eersteVraag)}</p>
-            </Paneel>
             <ContactpersonenPaneel basisPad={`/leads/${leadId}`}
               personen={lead.contactpersonen ?? []} onVervers={ververs} onFout={zetFout} />
           </div>
@@ -342,6 +422,7 @@ export default function LeadDetail() {
               typeAanvraag: vorm.typeAanvraag || null,
               gewensteTiming: vorm.gewensteTiming || null,
               prijsindicatie: vorm.prijsindicatie !== '' ? Number(vorm.prijsindicatie) : null,
+              wisPrijsindicatie: vorm.prijsindicatie === '',
               opvolgdatum: vorm.opvolgdatum || null,
               eersteVraag: vorm.eersteVraag || null
             })
@@ -387,7 +468,7 @@ export default function LeadDetail() {
               <Invoer label="Opvolgdatum (ten laatste)" optioneel type="date" value={vorm.opvolgdatum}
                 onChange={e => zetVorm({ ...vorm, opvolgdatum: e.target.value })} />
             </div>
-            <TekstVak label="Omschrijving van het project" optioneel value={vorm.eersteVraag}
+            <TekstVak label="Opmerking van de klant" optioneel value={vorm.eersteVraag}
               onChange={e => zetVorm({ ...vorm, eersteVraag: e.target.value })} />
             <div className="flex justify-end gap-2">
               <Knop type="button" variant="ghost" onClick={() => zetBewerkOpen(false)}>Annuleren</Knop>

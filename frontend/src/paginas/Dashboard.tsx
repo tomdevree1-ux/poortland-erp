@@ -24,7 +24,7 @@ function Staafgrafiek({ punten, formatteer }: {
       {punten.map((p, i) => (
         <div key={i} className="group relative flex flex-1 flex-col items-center justify-end self-stretch">
           <div className="pointer-events-none absolute -top-1 left-1/2 z-10 hidden -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-chip bg-forest-800 px-2 py-1 text-2xs text-stone2-50 group-hover:block">
-            {formatteer(p.waarde)}{p.sub !== undefined ? ` · ${p.sub} omgezet` : ''}
+            {formatteer(p.waarde)}{p.sub !== undefined ? ` · ${p.sub} gewonnen` : ''}
           </div>
           <div className="relative w-full rounded-t-[3px] bg-bronze-500/25 transition group-hover:bg-bronze-500/40"
             style={{ height: `${Math.round((p.waarde / max) * 100)}%`, minHeight: p.waarde > 0 ? 3 : 0 }}>
@@ -68,10 +68,10 @@ export default function Dashboard() {
               punten={rapport.maanden.map(m => ({ label: maandLabel(m.maand), waarde: m.omzet }))} />
           ) : <p className="text-sm text-inkt-faint">Laden…</p>}
         </Paneel>
-        <Paneel titel="Leads per maand (olijf = omgezet)">
+        <Paneel titel="Leads per maand (olijf = gewonnen)">
           {rapport ? (
             <Staafgrafiek formatteer={w => `${w} leads`}
-              punten={rapport.maanden.map(m => ({ label: maandLabel(m.maand), waarde: m.leads, sub: m.omgezet }))} />
+              punten={rapport.maanden.map(m => ({ label: maandLabel(m.maand), waarde: m.leads, sub: m.gewonnen }))} />
           ) : <p className="text-sm text-inkt-faint">Laden…</p>}
         </Paneel>
       </div>
@@ -105,7 +105,7 @@ export default function Dashboard() {
             <Link to="/veld" className="block"><Kerncijfer label="Open werkbonnen" waarde={rapport?.werkbonnenOpen ?? '—'} /></Link>
           </div>
           <p className="mt-3 text-xs text-inkt-faint">
-            Conversie op {rapport?.totaalLeads ?? 0} leads waarvan {rapport?.totaalOmgezet ?? 0} omgezet.
+            Conversie op {rapport?.totaalLeads ?? 0} leads waarvan {rapport?.totaalGewonnen ?? 0} gewonnen.
             Doorlooptijd is verzending tot goedkeuring.
           </p>
         </Paneel>

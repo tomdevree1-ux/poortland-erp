@@ -26,32 +26,29 @@ export const timingOpties = [
   ['6-maand', 'Binnen zes maanden'], ['orientatie', 'Nog in oriëntatie']
 ] as const
 
-// De vier kolommen van het bord, in de volgorde van de verkoopweg.
-const kolommen: LeadStatus[] = ['nieuw', 'gekwalificeerd', 'omgezet', 'verloren']
+// De vijf kolommen van het bord, in de volgorde van de verkoopweg (TS-04 sectie 3).
+const kolommen: LeadStatus[] = ['nieuw', 'prijsraming', 'prijsofferte', 'gewonnen', 'verloren']
 // Zachte kleurkop per status op de leadkaart (huisstijltinten, fiche 2).
 const kopTint: Record<string, string> = {
-  nieuw: 'rgba(140,143,92,.22)', gekwalificeerd: 'rgba(166,130,76,.18)',
-  omgezet: 'rgba(113,117,68,.18)', verloren: 'rgba(168,86,56,.16)'
+  nieuw: 'rgba(140,143,92,.22)', prijsraming: 'rgba(166,130,76,.14)', prijsofferte: 'rgba(166,130,76,.24)',
+  gewonnen: 'rgba(113,117,68,.20)', verloren: 'rgba(168,86,56,.16)'
 }
 const BEWAARDE_WEERGAVE = 'pl-leads-aanzicht'
 
-/* Wat er gebeurt als een kaart in een andere kolom valt. Apart gehouden zodat
+/* Wat er gebeurt als een kaart in een andere kolom valt (TS-04 sectie 3). De kolom
+   is afgeleid maar kan altijd overruld worden door te slepen. Apart gehouden zodat
    de regels los van de knoppen getest kunnen worden.
-   - server: de server kan het rechtstreeks, zonder extra invoer
-   - fiche:  er is meer nodig (projectgegevens of een verliesreden), dus we
-             openen de fiche met die actie al gestart
-   - nee:    deze stap bestaat niet in het domein */
+   - server: de server zet de kolom rechtstreeks (manueel, tot iemand ze weer wijzigt)
+   - fiche:  verliezen vraagt een reden, dus we openen de fiche met die actie al gestart
+   - nee:    niets te doen */
 export type Sleepstap =
-  | { soort: 'server'; pad: 'kwalificeer' | 'heractiveer' }
-  | { soort: 'fiche'; actie: 'omzetten' | 'verliezen' }
+  | { soort: 'server'; status: LeadStatus }
+  | { soort: 'fiche'; actie: 'verliezen' }
   | { soort: 'nee' }
 export function sleepstap(van: LeadStatus, naar: LeadStatus): Sleepstap {
   if (van === naar) return { soort: 'nee' }
-  if (naar === 'gekwalificeerd' && van === 'nieuw') return { soort: 'server', pad: 'kwalificeer' }
-  if (naar === 'nieuw' && van === 'verloren') return { soort: 'server', pad: 'heractiveer' }
-  if ((naar === 'omgezet' || naar === 'verloren') && (van === 'nieuw' || van === 'gekwalificeerd'))
-    return { soort: 'fiche', actie: naar === 'omgezet' ? 'omzetten' : 'verliezen' }
-  return { soort: 'nee' }
+  if (naar === 'verloren') return { soort: 'fiche', actie: 'verliezen' }
+  return { soort: 'server', status: naar }
 }
 
 export default function Leads() {
@@ -131,12 +128,10 @@ export default function Leads() {
     }
   })
 
-  /* Slepen op het bord. Twee overgangen kunnen rechtstreeks, omdat de server
-     daar niets extra voor nodig heeft: kwalificeren en heractiveren. Omzetten
-     vraagt projectgegevens en verliezen vraagt een reden, dus die twee openen
-     de fiche met de juiste actie al klaar. */
+  /* Slepen op het bord: elke kolom kan rechtstreeks, behalve verloren, dat een
+     reden vraagt en daarom de fiche opent met verliezen klaar. */
   const verzet = useMutation({
-    mutationFn: ({ id, pad }: { id: string; pad: string }) => api.post(`/leads/${id}/${pad}`, {}),
+    mutationFn: ({ id, status }: { id: string; status: LeadStatus }) => api.post(`/leads/${id}/kolom`, { status }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['leads'] }),
     onError: (f: unknown) =>
       zetMelding({ soort: 'fout', tekst: f instanceof Error ? f.message : 'Verplaatsen mislukt.' })
@@ -152,23 +147,22 @@ export default function Leads() {
       return
     }
     const stap = sleepstap(lead.status, doel)
-    if (stap.soort === 'server') verzet.mutate({ id: lead.id, pad: stap.pad })
+    if (stap.soort === 'server') verzet.mutate({ id: lead.id, status: stap.status })
     else if (stap.soort === 'fiche') ga(lead.id, stap.actie)
-    else zetMelding({ soort: 'fout', tekst: `Van ${statusTekst[lead.status]} naar ${statusTekst[doel]} kan niet door slepen. Open de fiche.` })
   }
 
   // Dezelfde snelknoppen in de lijst en op de kaarten.
   const Acties = ({ lead }: { lead: Lead }) => (
     <div className="flex items-center gap-0.5" onClick={e => e.stopPropagation()}>
-      {(lead.status === 'nieuw' || lead.status === 'gekwalificeerd') && !lead.gearchiveerdOp && (
-        <>
-          <button type="button" title="Dossier aanmaken" aria-label="Dossier aanmaken"
-            onClick={() => ga(lead.id, 'omzetten')}
-            className={`${actieBtn} hover:bg-bronze-500/10 hover:text-bronze-600`}><FolderPlus size={17} /></button>
-          <button type="button" title="Verliezen" aria-label="Verliezen"
-            onClick={() => ga(lead.id, 'verliezen')}
-            className={`${actieBtn} hover:bg-inkt/[.06] hover:text-inkt`}><TrendingDown size={17} /></button>
-        </>
+      {!lead.omgezetProjectId && lead.status !== 'verloren' && !lead.gearchiveerdOp && (
+        <button type="button" title="Dossier aanmaken" aria-label="Dossier aanmaken"
+          onClick={() => ga(lead.id, 'omzetten')}
+          className={`${actieBtn} hover:bg-bronze-500/10 hover:text-bronze-600`}><FolderPlus size={17} /></button>
+      )}
+      {lead.status !== 'verloren' && lead.status !== 'gewonnen' && !lead.gearchiveerdOp && (
+        <button type="button" title="Verliezen" aria-label="Verliezen"
+          onClick={() => ga(lead.id, 'verliezen')}
+          className={`${actieBtn} hover:bg-inkt/[.06] hover:text-inkt`}><TrendingDown size={17} /></button>
       )}
       {lead.gearchiveerdOp
         ? <button type="button" title="Herstellen" aria-label="Herstellen"
@@ -195,17 +189,13 @@ export default function Leads() {
         </div>
       )}
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Schakelaar<'lijst' | 'kanban'> waarde={aanzicht} onKies={zetAanzicht} label="Weergave"
-          opties={[
-            { waarde: 'lijst', label: 'Lijst', icoon: <List size={15} /> },
-            { waarde: 'kanban', label: 'Kanban', icoon: <Columns3 size={15} /> }
-          ]} />
         {aanzicht === 'lijst' && (
           <Selecteer value={status} onChange={e => zetStatus(e.target.value)} className="w-48">
             <option value="">Alle statussen</option>
             <option value="nieuw">Nieuw</option>
-            <option value="gekwalificeerd">Gekwalificeerd</option>
-            <option value="omgezet">Omgezet</option>
+            <option value="prijsraming">Prijsraming</option>
+            <option value="prijsofferte">Prijsofferte</option>
+            <option value="gewonnen">Gewonnen</option>
             <option value="verloren">Verloren</option>
           </Selecteer>
         )}
@@ -214,14 +204,22 @@ export default function Leads() {
           <option value="archief">Archief</option>
         </Selecteer>
         <Invoer placeholder="Zoek naam, email of vraag…" value={invoer} onChange={e => zetInvoer(e.target.value)} className="w-full sm:w-72" />
-        <button type="button" title="Vernieuwen" aria-label="Vernieuwen"
-          onClick={() => qc.invalidateQueries({ queryKey: ['leads'] })} disabled={isFetching}
-          className="ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-inkt/15 text-inkt-body transition hover:bg-inkt/[.06] hover:text-inkt disabled:opacity-50">
-          <RefreshCw size={18} className={isFetching ? 'animate-spin' : ''} />
-        </button>
+        {/* Weergaveschakelaar en vernieuwen rechts (Tom 6 dec) */}
+        <div className="ml-auto flex items-center gap-3">
+          <Schakelaar<'lijst' | 'kanban'> waarde={aanzicht} onKies={zetAanzicht} label="Weergave"
+            opties={[
+              { waarde: 'lijst', label: 'Lijst', icoon: <List size={15} /> },
+              { waarde: 'kanban', label: 'Kanban', icoon: <Columns3 size={15} /> }
+            ]} />
+          <button type="button" title="Vernieuwen" aria-label="Vernieuwen"
+            onClick={() => qc.invalidateQueries({ queryKey: ['leads'] })} disabled={isFetching}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-inkt/15 text-inkt-body transition hover:bg-inkt/[.06] hover:text-inkt disabled:opacity-50">
+            <RefreshCw size={18} className={isFetching ? 'animate-spin' : ''} />
+          </button>
+        </div>
       </div>
       {aanzicht === 'kanban' ? (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3 2xl:grid-cols-5">
           {kolommen.map(kol => {
             const kaarten = (leads ?? []).filter(l => l.status === kol)
             return (
@@ -256,6 +254,9 @@ export default function Leads() {
                         <div className="mt-2 flex items-center justify-between gap-2">
                           <span className="text-2xs uppercase tracking-[0.12em] text-inkt-faint">
                             {kanaalTekst[lead.kanaal] ?? lead.kanaal}{lead.gemeente ? ` · ${lead.gemeente}` : ''}
+                            {lead.statusManueel && lead.status !== 'verloren' && (
+                              <span title="Manueel in deze kolom gezet; ze volgt niet meer automatisch."> · manueel</span>
+                            )}
                           </span>
                           <Acties lead={lead} />
                         </div>

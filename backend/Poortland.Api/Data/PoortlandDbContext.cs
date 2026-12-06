@@ -178,6 +178,7 @@ public class PoortlandDbContext(DbContextOptions<PoortlandDbContext> opties) : D
         model.Entity<Project>().HasOne(p => p.Klant).WithMany().HasForeignKey(p => p.KlantId);
         model.Entity<Project>().Property(p => p.Nummer).ValueGeneratedOnAdd();
         model.Entity<Project>().HasMany(p => p.Offertes).WithOne(o => o.Project).HasForeignKey(o => o.ProjectId);
+        model.Entity<Offerte>().HasOne(o => o.Lead).WithMany().HasForeignKey(o => o.LeadId);
         model.Entity<Dossier>().ToTable("dossier");
         model.Entity<Dossier>().HasOne(d => d.Klant).WithMany().HasForeignKey(d => d.KlantId);
         model.Entity<Dossier>().Property(d => d.Nummer).ValueGeneratedOnAdd();

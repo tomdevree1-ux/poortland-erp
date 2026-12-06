@@ -60,7 +60,7 @@ public class DagelijkseTaken(IServiceScopeFactory scopes, ILogger<DagelijkseTake
 
         // Leads met een verstreken opvolgdatum krijgen een taak voor de eigenaar.
         var leads = await db.Leads
-            .Where(l => (l.Status == LeadStatus.Nieuw || l.Status == LeadStatus.Gekwalificeerd)
+            .Where(l => (l.Status == LeadStatus.Nieuw || l.Status == LeadStatus.Prijsraming || l.Status == LeadStatus.Prijsofferte)
                 && l.Opvolgdatum != null && l.Opvolgdatum <= vandaag && l.VerwijderdOp == null)
             .Where(l => !db.Opvolgtaken.Any(t => t.LeadId == l.Id && t.Status == OpvolgtaakStatus.Open && t.VerwijderdOp == null))
             .ToListAsync(stop);

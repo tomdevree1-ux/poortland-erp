@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Poortland.Api.Data;
 
 // Van dossier tot offerte, order, opvolgtaak en communicatie.
@@ -60,7 +62,10 @@ public class Artikel : BasisEntiteit
 
 public class Offerte : BasisEntiteit
 {
-    public Guid ProjectId { get; set; }
+    // Een raming of offerte hangt aan een project of, zolang er nog geen dossier is,
+    // aan een lead (TS-04 sectie 11, migratie 0056). LeadId blijft staan na de verhuis.
+    public Guid? ProjectId { get; set; }
+    public Guid? LeadId { get; set; }
     public string Nummer { get; set; } = "";
     public int VersieOfferte { get; set; } = 1;
     public OfferteSoort Soort { get; set; } = OfferteSoort.Offerte;
@@ -82,6 +87,8 @@ public class Offerte : BasisEntiteit
     public DateTimeOffset? OndertekendOp { get; set; }
     public string? EsignatureReferentie { get; set; }
     public Project? Project { get; set; }
+    // Niet serialiseren: de lead bevat o.a. het uploadtoken. De frontend gebruikt LeadId.
+    [JsonIgnore] public Lead? Lead { get; set; }
     public List<Offerteregel> Regels { get; set; } = new();
 }
 
@@ -122,7 +129,9 @@ public class Opvolgtaak : BasisEntiteit
 
 public class Communicatie : BasisEntiteit
 {
-    public Guid KlantId { get; set; }
+    // Klant of lead: een offerte verzonden vanaf een lead heeft nog geen klant (migratie 0056).
+    public Guid? KlantId { get; set; }
+    public Guid? LeadId { get; set; }
     public Guid? ProjectId { get; set; }
     public Guid? OfferteId { get; set; }
     public string Kanaal { get; set; } = "email";

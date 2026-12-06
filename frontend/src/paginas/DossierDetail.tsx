@@ -19,6 +19,8 @@ interface Dossier {
   order?: { id: string; datumGoedkeuring: string; status: string }
   communicatie: { id: string; onderwerp: string; verzondenOp: string; status: string }[]
   contactmomenten: { id: string; type: string; datum: string; notitie?: string }[]
+  // De lead waaruit het project ontstond (TS-06 sectie 9.7).
+  leadId?: string
 }
 
 export default function DossierDetail() {
@@ -151,10 +153,19 @@ export default function DossierDetail() {
         titel={weergaveNaam(project.klant)}
         actie={<div className="flex items-center gap-2">
           {isBeheerder && <Knop variant="destructief" onClick={() => zetVerwijderOpen(true)}>Verwijderen</Knop>}
-          <Knop variant="secundair" onClick={() => maakOfferte.mutate('prijsraming')} disabled={maakOfferte.isPending}>
-            Prijsraming maken ↗</Knop>
-          <Knop variant="primair" onClick={() => maakOfferte.mutate('offerte')} disabled={maakOfferte.isPending}>
-            {offertes.length ? 'Nieuwe offerteversie ↗' : 'Offerte maken ↗'}</Knop>
+          {/* TS-06 sectie 9.7: ramingen en offertes maak je op de lead. Een project
+              zonder lead (bv. extra project in het dossier) houdt de knoppen. */}
+          {data.leadId ? (
+            <Knop variant="primair" onClick={() => navigeer({ to: '/leads/$leadId', params: { leadId: data.leadId! } })}>
+              Raming / offerte op de lead ↗</Knop>
+          ) : (
+            <>
+              <Knop variant="secundair" onClick={() => maakOfferte.mutate('prijsraming')} disabled={maakOfferte.isPending}>
+                Prijsraming maken ↗</Knop>
+              <Knop variant="primair" onClick={() => maakOfferte.mutate('offerte')} disabled={maakOfferte.isPending}>
+                {offertes.length ? 'Nieuwe offerteversie ↗' : 'Offerte maken ↗'}</Knop>
+            </>
+          )}
         </div>} />
       <Modaal open={verwijderOpen} titel="Project verwijderen?" onSluit={() => zetVerwijderOpen(false)}>
         <p className="text-sm text-inkt-body">Dit verwijdert project {project.naam || ''} van {weergaveNaam(project.klant)} uit de werking. De audit trail bewaart de historiek.</p>

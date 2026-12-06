@@ -127,7 +127,7 @@ public class RapportenController(PoortlandDbContext db) : ControllerBase
             maand = $"{m.Year}-{m.Month:00}",
             omzet = goedgekeurd.Where(o => o.GewijzigdOp.Year == m.Year && o.GewijzigdOp.Month == m.Month).Sum(o => o.TotaalExclBtw),
             leads = leadsRuw.Count(l => l.AangemaaktOp.Year == m.Year && l.AangemaaktOp.Month == m.Month),
-            omgezet = leadsRuw.Count(l => l.AangemaaktOp.Year == m.Year && l.AangemaaktOp.Month == m.Month && l.Status == LeadStatus.Omgezet)
+            gewonnen = leadsRuw.Count(l => l.AangemaaktOp.Year == m.Year && l.AangemaaktOp.Month == m.Month && l.Status == LeadStatus.Gewonnen)
         }).ToList();
 
         // Doorlooptijd: verzonden naar goedgekeurd in dagen.
@@ -140,7 +140,7 @@ public class RapportenController(PoortlandDbContext db) : ControllerBase
             : (double?)null;
 
         var totaalLeads = leadsRuw.Count;
-        var totaalOmgezet = leadsRuw.Count(l => l.Status == LeadStatus.Omgezet);
+        var totaalGewonnen = leadsRuw.Count(l => l.Status == LeadStatus.Gewonnen);
 
         var orderStatussen = await db.Orders.AsNoTracking()
             .Where(o => o.VerwijderdOp == null)
@@ -162,9 +162,9 @@ public class RapportenController(PoortlandDbContext db) : ControllerBase
         return Ok(new
         {
             maanden,
-            leadconversie = totaalLeads > 0 ? Math.Round(100.0 * totaalOmgezet / totaalLeads, 1) : 0,
+            leadconversie = totaalLeads > 0 ? Math.Round(100.0 * totaalGewonnen / totaalLeads, 1) : 0,
             totaalLeads,
-            totaalOmgezet,
+            totaalGewonnen,
             gemiddeldeDoorlooptijd,
             orderStatussen,
             serviceOpen,

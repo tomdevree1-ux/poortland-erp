@@ -37,7 +37,7 @@ export default function Dossiers() {
       {projecten && projecten.length === 0 ? (
         term
           ? <p className="mt-4 text-sm text-inkt-muted">Geen resultaten voor "{term}".</p>
-          : <LegeStaat titel="Nog geen dossiers" tekst="Zet een gekwalificeerde lead om en het eerste dossier verschijnt hier." />
+          : <LegeStaat titel="Nog geen dossiers" tekst="Maak een dossier vanaf een lead, of laat een offerte tekenen, en het eerste dossier verschijnt hier." />
       ) : (
         <table className="w-full border-separate border-spacing-0">
           <thead><tr>

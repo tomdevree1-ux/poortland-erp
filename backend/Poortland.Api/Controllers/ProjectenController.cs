@@ -65,7 +65,11 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
         var contactmomenten = await db.Contactmomenten.AsNoTracking()
             .Where(c => c.ProjectId == id && c.VerwijderdOp == null)
             .OrderByDescending(c => c.Datum).Take(50).ToListAsync();
-        return Ok(new { project, offertes, order, communicatie, contactmomenten });
+        // De lead waaruit dit project ontstond: ramingen en offertes worden daar opgemaakt (TS-06 sectie 9.7).
+        var leadId = await db.Leads.AsNoTracking()
+            .Where(l => l.OmgezetProjectId == id && l.VerwijderdOp == null)
+            .Select(l => (Guid?)l.Id).FirstOrDefaultAsync();
+        return Ok(new { project, offertes, order, communicatie, contactmomenten, leadId });
     }
 
     // Verwijderen is aan de beheerder (rollenmatrix: project D) en blijft soft delete.

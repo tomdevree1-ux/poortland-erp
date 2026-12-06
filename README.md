@@ -235,6 +235,15 @@ krijgt niets, een echte medewerker houdt zijn rol.
 voor artikellijnen, vijf voor opdrachtlijnen). Staat los van de LSB vinkjes.
 Toegepast op dev op 2026-11-26.
 
+**0056 leadbord met vijf kolommen en raming/offerte op de lead (2026-12-06).** De
+`lead_status` enum wordt opnieuw aangemaakt met nieuw, prijsraming, prijsofferte,
+gewonnen en verloren (gekwalificeerd en omgezet vervallen), plus `lead.status_manueel`.
+`offerte.project_id` en `communicatie.klant_id` worden optioneel en krijgen een `lead_id`,
+elk met een check dat er minstens een eigenaar is. Bestaande leads krijgen hun afgeleide
+kolom en de statusovergangen voor lead laten elke kolom naar elke andere toe. Eerst deze
+migratie toepassen en meteen daarna de backend uitrollen: de oude backend kent de nieuwe
+enum niet. Specificatie: TS-04 secties 3 en 11, TS-05 sectie 12, TS-06 sectie 9.7, TS-01.
+
 ## Lokaal draaien
 
 1. **Databank.** De migraties staan al op het dev project (of speel ze af met de Supabase CLI:

@@ -20,6 +20,12 @@ public class OffertesController(OfferteService service) : ControllerBase
     public async Task<IActionResult> Maak(Guid projectId, MaakOfferteInvoer invoer) =>
         Ok(await service.Maak(projectId, invoer.Taal, invoer.Soort ?? OfferteSoort.Offerte));
 
+    // TS-04 sectie 11: raming of offerte rechtstreeks op de lead.
+    [HttpPost("leads/{leadId:guid}/offertes")]
+    [VereistRol("verkoop")]
+    public async Task<IActionResult> MaakVoorLead(Guid leadId, MaakOfferteInvoer invoer) =>
+        Ok(await service.MaakVoorLead(leadId, invoer.Taal, invoer.Soort ?? OfferteSoort.Offerte));
+
     [HttpGet("offertes/{id:guid}")]
     public async Task<IActionResult> Detail(Guid id) => Ok(await service.Laad(id));
 

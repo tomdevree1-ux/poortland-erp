@@ -2419,7 +2419,14 @@ function OfferteModal({
     inputMode: p.inputMode,
     value: data[p.name] || '',
     placeholder: t(p.placeholder),
-    onChange: e => set(p.name, e.target.value),
+    onChange: e => {
+      set(p.name, e.target.value);
+      // Foutmelding meteen weg zodra de klant het gemelde veld aanvult (feedback 2026-12-06)
+      if (errors[p.name]) {
+        setErrors(prev => { const n = Object.assign({}, prev); delete n[p.name]; return n; });
+        setFout('');
+      }
+    },
     style: Object.assign({}, inputSt, {
       borderColor: errors[p.name] ? 'var(--accent-rust)' : 'var(--line-on-light)'
     }, p.meterHulp ? { flex: 1 } : null)
@@ -2454,7 +2461,14 @@ function OfferteModal({
     rows: p.rows || 4,
     value: data[p.name] || '',
     placeholder: t(p.placeholder),
-    onChange: e => set(p.name, e.target.value),
+    onChange: e => {
+      set(p.name, e.target.value);
+      // Foutmelding meteen weg zodra de klant het gemelde veld aanvult (feedback 2026-12-06)
+      if (errors[p.name]) {
+        setErrors(prev => { const n = Object.assign({}, prev); delete n[p.name]; return n; });
+        setFout('');
+      }
+    },
     style: Object.assign({}, inputSt, {
       minHeight: 96,
       resize: 'vertical',
@@ -2590,7 +2604,7 @@ function OfferteModal({
     const x1 = (B - openPx) / 2, x2 = (B + openPx) / 2;
     const lijn = (a, b, c, d, kleur, dikte, dash) => s.push('<line x1="' + a + '" y1="' + b + '" x2="' + c + '" y2="' + d + '" stroke="' + kleur + '" stroke-width="' + dikte + '" stroke-linecap="round"' + (dash ? ' stroke-dasharray="' + dash + '"' : '') + '/>');
     const txt = (x, y, t2, kleur, gr, vet, sp) => s.push('<text x="' + x + '" y="' + y + '" fill="' + (kleur || '#6E6450') + '" font-size="' + (gr || 13) + '" text-anchor="middle"' + (vet ? ' font-weight="700"' : '') + (sp ? ' letter-spacing="' + sp + '"' : '') + ' font-family="var(--font-sans)">' + t2 + '</text>');
-    const paalB = p => ({ 'Standaardpaal': 22, 'Brievenbuspaal': 30, 'Pakjespaal': 38, 'Zuil': 46 })[p] || 0;
+    const paalB = p => ({ 'Standaardpaal': 22, 'Brievenbuspaal': 30, 'Pakjespaal met brievenbus': 38, 'Zuil': 46 })[p] || 0;
 
     s.push('<defs>'
       + '<pattern id="plStip" width="26" height="26" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.5" fill="#DDD3BE"/></pattern>'
@@ -2655,8 +2669,8 @@ function OfferteModal({
         s.push('<rect x="' + (px + 3) + '" y="' + (midY - b / 2 + 3) + '" width="' + b + '" height="' + b + '" rx="6" fill="rgba(20,28,21,0.18)"/>');
         s.push('<rect x="' + px + '" y="' + (midY - b / 2) + '" width="' + b + '" height="' + b + '" rx="6" fill="#9C9184" stroke="#55504A" stroke-width="2"/>');
         s.push('<rect x="' + (px + 3) + '" y="' + (midY - b / 2 + 3) + '" width="' + (b - 6) + '" height="' + (b / 2.6) + '" rx="4" fill="#B3A99B"/>');
-        if (paal === 'Brievenbuspaal') s.push('<rect x="' + (px + 6) + '" y="' + (midY - 2) + '" width="' + (b - 12) + '" height="4" rx="2" fill="#3E3A34"/>');
-        if (paal === 'Pakjespaal') s.push('<rect x="' + (px + 8) + '" y="' + (midY - 4) + '" width="' + (b - 16) + '" height="12" rx="2" fill="none" stroke="#3E3A34" stroke-width="2"/>');
+        if (paal === 'Brievenbuspaal' || paal === 'Pakjespaal met brievenbus') s.push('<rect x="' + (px + 6) + '" y="' + (midY - 2) + '" width="' + (b - 12) + '" height="4" rx="2" fill="#3E3A34"/>');
+        if (paal === 'Pakjespaal met brievenbus') s.push('<rect x="' + (px + 8) + '" y="' + (midY + 4) + '" width="' + (b - 16) + '" height="10" rx="2" fill="none" stroke="#3E3A34" stroke-width="2"/>');
       }
     };
     zijde(true); zijde(false);
@@ -3041,14 +3055,69 @@ function OfferteModal({
       errors.model && !data.model ? /*#__PURE__*/React.createElement("div", {
       style: errSt
     }, t(errors.model)) : null, modelKiezerOpen ? /*#__PURE__*/React.createElement("div", {
+      onClick: function (e) { if (e.target === e.currentTarget) setModelKiezerOpen(false); },
       style: {
-        marginTop: 12,
-        border: '1px solid var(--line-on-light)',
-        borderRadius: 'var(--radius-md)',
-        background: '#fff',
-        padding: 14
+        position: 'fixed',
+        inset: 0,
+        zIndex: 2147483000,
+        background: 'rgba(32,24,15,0.5)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 20
       }
-    }, meerdereGroepen ? /*#__PURE__*/React.createElement("div", {
+    }, /*#__PURE__*/React.createElement("div", {
+      role: "dialog",
+      "aria-modal": "true",
+      "aria-label": t('Kies een model'),
+      onClick: function (e) { e.stopPropagation(); },
+      style: {
+        position: 'relative',
+        width: 'min(900px, 100%)',
+        maxHeight: '88vh',
+        overflowY: 'auto',
+        background: 'var(--surface-paper, #fff)',
+        border: '1px solid var(--line-on-light)',
+        borderRadius: 'var(--radius-lg, 16px)',
+        boxShadow: '0 24px 70px rgba(20,16,10,0.38)',
+        padding: '18px 20px 22px'
+      }
+    }, /*#__PURE__*/React.createElement("div", {
+      style: {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 12,
+        marginBottom: 14
+      }
+    }, /*#__PURE__*/React.createElement("h3", {
+      style: {
+        margin: 0,
+        fontFamily: 'var(--font-heading, var(--font-sans))',
+        fontSize: 18,
+        fontWeight: 600,
+        color: 'var(--text-heading)'
+      }
+    }, t('Kies een model')), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      "aria-label": t('Sluiten'),
+      onClick: function () { setModelKiezerOpen(false); },
+      style: {
+        cursor: 'pointer',
+        border: '1px solid var(--line-on-light)',
+        background: 'var(--surface-paper, #fff)',
+        color: 'var(--text-muted)',
+        width: 34,
+        height: 34,
+        borderRadius: '50%',
+        fontSize: 18,
+        lineHeight: 1,
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        flex: '0 0 auto'
+      }
+    }, '×')), meerdereGroepen ? /*#__PURE__*/React.createElement("div", {
       style: {
         display: 'flex',
         flexWrap: 'wrap',
@@ -3135,7 +3204,7 @@ function OfferteModal({
           boxShadow: '0 1px 4px rgba(20,28,21,0.25)'
         }
       }, "✓") : null);
-    }))) : null);
+    })))) : null);
   };
   const Toneel = () => /*#__PURE__*/React.createElement("div", {
     key: 'situatietoneel',
@@ -3553,7 +3622,7 @@ function OfferteModal({
   }), RadioKeuze({
     label: 'Paal aan de poort',
     name: 'paal',
-    options: ['Standaardpaal', 'Brievenbuspaal', 'Pakjespaal', 'Brievenbus met pakjesbus', 'Zuil', 'Geen paal']
+    options: ['Standaardpaal', 'Brievenbuspaal', 'Pakjespaal met brievenbus', 'Zuil', 'Geen paal']
   })) : null, step === 2 && service === 'overkappingen' ? /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", {
     style: titelSt
   }, t('Prijsraming voor een overkapping')), /*#__PURE__*/React.createElement("div", {

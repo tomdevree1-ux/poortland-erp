@@ -107,7 +107,7 @@ public class FacturatieController(PoortlandDbContext db, ClaimsContext claims) :
         catch (Npgsql.PostgresException) { }
 
         var offertes = await db.Offertes.AsNoTracking()
-            .Where(o => o.VerwijderdOp == null && o.Status == OfferteStatus.Goedgekeurd && ids.Contains(o.ProjectId))
+            .Where(o => o.VerwijderdOp == null && o.Status == OfferteStatus.Goedgekeurd && o.ProjectId != null && ids.Contains(o.ProjectId.Value))
             .Select(o => new { o.ProjectId, o.TotaalExclBtw })
             .ToListAsync();
 

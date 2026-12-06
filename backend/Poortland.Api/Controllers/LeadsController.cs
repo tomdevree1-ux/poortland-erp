@@ -16,9 +16,9 @@ public record LeadInvoer(LeadKanaal Kanaal, string? Naam, string? Voornaam, stri
 public record LeadWijziging(string? Naam, string? Voornaam, string? Email, string? Telefoon, string? EersteVraag,
     string? TypeAanvraag, string? KlantType, string? Bedrijfsnaam, string? BtwNummer,
     string? Straat, string? Postcode, string? Gemeente, string? GewensteTiming, DateOnly? Opvolgdatum,
-    decimal? Prijsindicatie, string? WizardGegevens);
-public record KwalificatieInvoer(decimal? Prijsindicatie, DateOnly? Opvolgdatum);
+    decimal? Prijsindicatie, string? WizardGegevens, bool? WisPrijsindicatie = null);
 public record VerliesInvoer(string Reden);
+public record KolomInvoer(LeadStatus Status);
 
 [ApiController]
 [Route("api/v1/leads")]
@@ -55,7 +55,7 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
     // Smalle lijstprojectie zonder de wizardblob en detailvelden (audit performantie 3).
     static object Lijstrij(Lead l) => new
     {
-        l.Id, l.Kanaal, l.Status, l.EigenaarId, l.Naam, l.Voornaam, l.Email, l.Telefoon,
+        l.Id, l.Kanaal, l.Status, l.StatusManueel, l.EigenaarId, l.Naam, l.Voornaam, l.Email, l.Telefoon,
         l.EersteVraag, l.Prijsindicatie, l.Opvolgdatum, l.TypeAanvraag, l.KlantType,
         l.Bedrijfsnaam, l.BtwNummer, l.Gemeente, l.GearchiveerdOp, l.OmgezetProjectId, l.AangemaaktOp
     };
@@ -77,16 +77,23 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
             .OrderBy(c => c.AangemaaktOp).ToListAsync();
         // Fotostatus (feedback 2026-08-06): foto's aanwezig = ontvangen, anders
         // actieve uploadlink = link verstuurd, anders nog geen foto's.
+        // Ramingen en offertes van deze lead: los op de lead of op het project van haar dossier.
+        var projectId = lead.OmgezetProjectId;
+        var offertes = await db.Offertes.AsNoTracking()
+            .Where(o => o.VerwijderdOp == null && (o.LeadId == id || (projectId != null && o.ProjectId == projectId)))
+            .OrderByDescending(o => o.AangemaaktOp)
+            .Select(o => new { o.Id, o.Nummer, o.Soort, o.Status, o.VersieOfferte, o.TotaalInclBtw, o.ProjectId, o.AangemaaktOp })
+            .ToListAsync();
         var tokenActief = lead.UploadToken != null && lead.UploadTokenGeldigTot > DateTimeOffset.UtcNow;
         var fotoStatus = fotos.Length > 0 ? "fotosOntvangen" : tokenActief ? "linkVerstuurd" : "nogGeenFotos";
         return Ok(new
         {
-            lead.Id, lead.KlantId, lead.Kanaal, lead.Status, lead.EigenaarId, lead.Opvolgdatum,
+            lead.Id, lead.KlantId, lead.Kanaal, lead.Status, lead.StatusManueel, lead.EigenaarId, lead.Opvolgdatum,
             lead.Naam, lead.Voornaam, lead.Email, lead.Telefoon, lead.EersteVraag, lead.Prijsindicatie,
             lead.VerliesReden, lead.OmgezetProjectId, lead.TypeAanvraag,
             lead.KlantType, lead.Bedrijfsnaam, lead.BtwNummer, lead.Straat, lead.Postcode, lead.Gemeente,
             lead.GewensteTiming, lead.PrivacyAkkoord, lead.PrivacyAkkoordOp, lead.WizardGegevens,
-            lead.GearchiveerdOp, lead.AangemaaktOp, fotos, contactpersonen,
+            lead.GearchiveerdOp, lead.AangemaaktOp, fotos, contactpersonen, offertes,
             lead.UploadToken, lead.UploadTokenGeldigTot, lead.UploadLinkVerstuurdOp, tokenActief, fotoStatus,
             uploadUrl = lead.UploadToken == null ? null :
                 $"{(config["Site:Origin"] ?? config["Frontend:Origin"] ?? "").TrimEnd('/')}/upload/{lead.UploadToken}"
@@ -245,8 +252,11 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
         if (invoer.Gemeente is not null) lead.Gemeente = invoer.Gemeente;
         if (invoer.GewensteTiming is not null) lead.GewensteTiming = invoer.GewensteTiming;
         if (invoer.Opvolgdatum is { } datum) lead.Opvolgdatum = datum;
-        if (invoer.Prijsindicatie is { } prijs) lead.Prijsindicatie = prijs;
+        // Richtprijs leegmaken kan expliciet; een ingevulde richtprijs telt als prijsraming.
+        if (invoer.WisPrijsindicatie == true) lead.Prijsindicatie = null;
+        else if (invoer.Prijsindicatie is { } prijs) lead.Prijsindicatie = prijs;
         if (invoer.WizardGegevens is not null) lead.WizardGegevens = invoer.WizardGegevens;
+        await service.HerberekenKolom(lead);
         await db.SaveChangesAsync();
         return Ok(lead);
     }
@@ -393,10 +403,11 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
         return Ok(new { lead.Id, verwijderd = true });
     }
 
-    [HttpPost("{id:guid}/kwalificeer")]
+    // Slepen op het leadbord (TS-04 sectie 3).
+    [HttpPost("{id:guid}/kolom")]
     [VereistRol("verkoop")]
-    public async Task<IActionResult> Kwalificeer(Guid id, KwalificatieInvoer invoer) =>
-        Ok(await service.Kwalificeer(id, invoer.Prijsindicatie, invoer.Opvolgdatum));
+    public async Task<IActionResult> ZetKolom(Guid id, KolomInvoer invoer) =>
+        Ok(await service.ZetKolom(id, invoer.Status));
 
     [HttpPost("{id:guid}/omzetten")]
     [VereistRol("verkoop")]

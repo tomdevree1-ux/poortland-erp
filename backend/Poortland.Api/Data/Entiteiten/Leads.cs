@@ -8,6 +8,9 @@ public class Lead : BasisEntiteit
     public Guid? KlantId { get; set; }
     public LeadKanaal Kanaal { get; set; }
     public LeadStatus Status { get; set; } = LeadStatus.Nieuw;
+    // Waar: de kolom is manueel gekozen (slepen of verliezen) en wordt niet meer
+    // automatisch afgeleid tot iemand ze opnieuw wijzigt (TS-04 sectie 3, migratie 0056).
+    public bool StatusManueel { get; set; }
     public Guid EigenaarId { get; set; }
     public DateOnly? Opvolgdatum { get; set; }
     public string? Naam { get; set; }

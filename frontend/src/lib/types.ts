@@ -1,5 +1,6 @@
 // Spiegels van de backend contracten (bouwspec 6.6).
-export type LeadStatus = 'nieuw' | 'gekwalificeerd' | 'omgezet' | 'verloren'
+// De vijf kolommen van het leadbord, in de volgorde van de verkoopweg (TS-04 sectie 3).
+export type LeadStatus = 'nieuw' | 'prijsraming' | 'prijsofferte' | 'gewonnen' | 'verloren'
 export type LeadKanaal = 'telefoon' | 'email' | 'webformulier' | 'socialeMedia' | 'contactWebsite' | 'offerteaanvraagWebsite'
 export type OfferteStatus = 'nieuw' | 'verzonden' | 'goedgekeurd' | 'geweigerd' | 'verlopen'
 export type OrderStatus = 'aangemaakt' | 'inProductie' | 'externeBehandeling' | 'klaarVoorMontage' | 'gemonteerd' | 'afgesloten' | 'geannuleerd'
@@ -9,8 +10,15 @@ export type ContentStatus = 'concept' | 'gepubliceerd' | 'gearchiveerd'
 export type Rol = 'verkoop' | 'planning' | 'productie' | 'montage' | 'boekhouding' | 'beheerder'
 
 export interface LeadFoto { id: string; bestandsnaam: string; url: string }
+// Een raming of offerte zoals ze op de leadfiche staat (TS-04 sectie 11).
+export interface LeadOfferte {
+  id: string; nummer: string; soort: 'prijsraming' | 'offerte'; status: OfferteStatus
+  versieOfferte: number; totaalInclBtw: number; projectId?: string; aangemaaktOp: string
+}
 export interface Lead {
   id: string; kanaal: LeadKanaal; status: LeadStatus; eigenaarId: string
+  // Manueel versleept: de kolom volgt dan niet meer automatisch.
+  statusManueel?: boolean
   naam?: string; voornaam?: string; email?: string; telefoon?: string; eersteVraag?: string
   prijsindicatie?: number; opvolgdatum?: string; verliesReden?: string
   omgezetProjectId?: string; aangemaaktOp: string
@@ -18,6 +26,7 @@ export interface Lead {
   straat?: string; postcode?: string; gemeente?: string; gewensteTiming?: string
   privacyAkkoord?: boolean; privacyAkkoordOp?: string; wizardGegevens?: string
   gearchiveerdOp?: string
+  offertes?: LeadOfferte[]
   fotos?: LeadFoto[]
   contactpersonen?: import('../paginas/ContactpersonenPaneel').ContactpersoonRij[]
   uploadToken?: string; uploadTokenGeldigTot?: string; uploadLinkVerstuurdOp?: string; uploadUrl?: string
@@ -39,7 +48,8 @@ export interface Offerteregel {
   btw: BtwTarief; totaal?: number
 }
 export interface Offerte {
-  id: string; projectId: string; nummer: string; versieOfferte: number; status: OfferteStatus
+  // Op een project, of (zolang er geen dossier is) op een lead (TS-04 sectie 11).
+  id: string; projectId?: string; leadId?: string; nummer: string; versieOfferte: number; status: OfferteStatus
   soort?: 'prijsraming' | 'offerte'; uitRamingId?: string; btwVerlegd?: boolean; model?: string
   taal: string; geldigTot: string; kortingPercentage: number; kortingBedrag: number
   totaalExclBtw: number; totaalBtw: number; totaalInclBtw: number
@@ -125,8 +135,8 @@ export interface ServiceRij {
 
 // TS-12 rapportering
 export interface RapportOverzicht {
-  maanden: { maand: string; omzet: number; leads: number; omgezet: number }[]
-  leadconversie: number; totaalLeads: number; totaalOmgezet: number
+  maanden: { maand: string; omzet: number; leads: number; gewonnen: number }[]
+  leadconversie: number; totaalLeads: number; totaalGewonnen: number
   gemiddeldeDoorlooptijd?: number | null
   orderStatussen: { status: OrderStatus; aantal: number }[]
   serviceOpen: number; werkbonnenOpen: number

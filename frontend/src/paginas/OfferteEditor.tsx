@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useParams } from '@tanstack/react-router'
+import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { api } from '../lib/api'
 import ArtikelKiezer, { type ArtikelKeuze } from '../ArtikelKiezer'
 import { datum, euro } from '../lib/formaat'
@@ -78,20 +78,24 @@ export default function OfferteEditor() {
   })
   const actie = (pad: string, body?: unknown) => useMutation({
     mutationFn: () => api.post<unknown>(`/offertes/${offerteId}/${pad}`, body),
-    onSuccess: () => { zetFout(undefined); zetWeigerOpen(false); qc.invalidateQueries({ queryKey: ['offerte', offerteId] }) },
+    // Alles verversen: een akkoord kan een dossier maken en de lead op Gewonnen zetten.
+    onSuccess: () => { zetFout(undefined); zetWeigerOpen(false); qc.invalidateQueries() },
     onError: (f: unknown) => zetFout((f as Error).message)
   })
   const verzenden = actie('verzenden')
   const akkoord = actie('akkoord')
   // Een prijsraming wordt na het plaatsbezoek een offerte (feedback 2026-09-13).
+  // Na omzetten of een nieuwe versie meteen naar het nieuwe document gaan.
+  const navigeer = useNavigate()
+  const naarNieuw = (o: Offerte) => { qc.invalidateQueries(); navigeer({ to: '/offertes/$offerteId', params: { offerteId: o.id } }) }
   const naarOfferte = useMutation({
     mutationFn: () => api.post<Offerte>(`/offertes/${offerteId}/naar-offerte`),
-    onSuccess: () => qc.invalidateQueries(),
+    onSuccess: naarNieuw,
     onError: f => zetFout((f as Error).message)
   })
   const nieuweVersie = useMutation({
     mutationFn: () => api.post<Offerte>(`/offertes/${offerteId}/nieuwe-versie`),
-    onSuccess: () => qc.invalidateQueries(),
+    onSuccess: naarNieuw,
     onError: f => zetFout((f as Error).message)
   })
   const weigeren = useMutation({
@@ -128,8 +132,14 @@ export default function OfferteEditor() {
       <div className="mb-4 flex items-center gap-4 text-sm text-inkt-muted">
         <Badge status={offerte.status} />
         <span>Geldig tot {datum(offerte.geldigTot)}</span>
-        <Link to="/dossiers/$projectId" params={{ projectId: offerte.projectId }}
-          className="font-semibold text-bronze-600 hover:text-bronze-500">Naar het dossier</Link>
+        {offerte.projectId ? (
+          <Link to="/dossiers/$projectId" params={{ projectId: offerte.projectId }}
+            className="font-semibold text-bronze-600 hover:text-bronze-500">Naar het dossier</Link>
+        ) : offerte.leadId ? (
+          // Nog geen dossier: de raming of offerte hangt op de lead (TS-04 sectie 11).
+          <Link to="/leads/$leadId" params={{ leadId: offerte.leadId }}
+            className="font-semibold text-bronze-600 hover:text-bronze-500">Naar de lead</Link>
+        ) : null}
       </div>
       {fout && <div className="mb-4"><Melding soort="fout">{fout}</Melding></div>}
       {!magBewerken && offerte.status !== 'goedgekeurd' && (

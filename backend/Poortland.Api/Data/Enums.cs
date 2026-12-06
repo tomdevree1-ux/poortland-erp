@@ -5,7 +5,7 @@ public enum Rol { Verkoop, Planning, Productie, Montage, Boekhouding, Beheerder,
 public enum KlantType { Particulier, Bedrijf }
 public enum Taal { Nl, Fr, En }
 public enum LeadKanaal { Telefoon, Email, Webformulier, SocialeMedia, ContactWebsite, OfferteaanvraagWebsite }
-public enum LeadStatus { Nieuw, Gekwalificeerd, Omgezet, Verloren }
+public enum LeadStatus { Nieuw, Prijsraming, Prijsofferte, Gewonnen, Verloren }
 // Prijsraming (nog zonder plaatsbezoek) of definitieve offerte (feedback 2026-09-13)
 // Koopjes uit voorraad en vacatures op de website (migratie 0046).
 public enum KoopjeStatus { Concept, Zichtbaar, Verkocht, Verborgen }

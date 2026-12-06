@@ -28,12 +28,27 @@ public class OffertePdfService
     public byte[] Genereer(Offerte offerte, Bedrijfsgegevens bedrijf, string voorwaarden, int voorschotPct)
     {
         var klant = offerte.Project?.Klant;
+        // Zolang er geen dossier is (raming of offerte op de lead, TS-04 sectie 11)
+        // komen de gegevens van de lead op het document.
+        var lead = klant is null ? offerte.Lead : null;
+        var pVoornaam = klant?.Voornaam ?? lead?.Voornaam;
+        var pNaam = klant?.Naam ?? lead?.Naam;
+        var pBedrijf = klant?.Bedrijfsnaam ?? lead?.Bedrijfsnaam;
+        var pStraat = klant?.Straat ?? lead?.Straat;
+        var pPostcode = klant?.Postcode ?? lead?.Postcode;
+        var pGemeente = klant?.Gemeente ?? lead?.Gemeente;
+        var pTelefoon = klant?.Telefoon ?? lead?.Telefoon;
+        var pBtw = klant?.BtwNummer ?? lead?.BtwNummer;
+        var heeftPartij = klant is not null || lead is not null;
         // Bedrijfsklant: de bedrijfsnaam voorop met de contactpersoon als t.a.v.-regel.
-        var klantPersoon = klant is null ? "" : ($"{klant.Voornaam} {klant.Naam}").Trim();
-        var klantNaam = klant is null ? "—"
-            : (!string.IsNullOrWhiteSpace(klant.Bedrijfsnaam) ? klant.Bedrijfsnaam : klantPersoon);
-        var klantTav = klant is not null && !string.IsNullOrWhiteSpace(klant.Bedrijfsnaam) && klantPersoon.Length > 0
+        var klantPersoon = heeftPartij ? ($"{pVoornaam} {pNaam}").Trim() : "";
+        var klantNaam = !heeftPartij ? "—"
+            : (!string.IsNullOrWhiteSpace(pBedrijf) ? pBedrijf : klantPersoon);
+        var klantTav = !string.IsNullOrWhiteSpace(pBedrijf) && klantPersoon.Length > 0
             ? $"T.a.v. {klantPersoon}" : "";
+        var leadWerf = lead is null ? null : string.Join(", ", new[] { lead.Straat,
+            string.Join(" ", new[] { lead.Postcode, lead.Gemeente }.Where(x => !string.IsNullOrWhiteSpace(x))) }
+            .Where(x => !string.IsNullOrWhiteSpace(x)));
         var regels = offerte.Regels.Where(r => r.VerwijderdOp == null).OrderBy(r => r.Volgnummer).ToList();
         var producten = regels.Where(r => r.Soort == "product" || r.Soort == "vrij").ToList();
         var opties = regels.Where(r => r.Soort == "optie" || r.Soort == "accessoire").ToList();
@@ -131,16 +146,16 @@ public class OffertePdfService
                     {
                         klantNaam,
                         klantTav,
-                        klant?.Straat ?? "",
-                        $"{klant?.Postcode} {klant?.Gemeente}".Trim(),
-                        klant?.Telefoon ?? "",
-                        klant?.BtwNummer is null ? "" : $"Btw {klant.BtwNummer}"
+                        pStraat ?? "",
+                        $"{pPostcode} {pGemeente}".Trim(),
+                        pTelefoon ?? "",
+                        string.IsNullOrWhiteSpace(pBtw) ? "" : $"Btw {pBtw}"
                     });
                     partijen.ConstantItem(14);
                     Partij(partijen.RelativeItem(), "WERF", new[]
                     {
-                        offerte.Project?.Werfadres ?? "—",
-                        offerte.Project?.Omschrijving ?? "",
+                        offerte.Project?.Werfadres ?? (string.IsNullOrWhiteSpace(leadWerf) ? "—" : leadWerf),
+                        offerte.Project?.Omschrijving ?? lead?.EersteVraag ?? "",
                         // De klant miste een aanduiding van het model (feedback 2026-09-13).
                         string.IsNullOrWhiteSpace(offerte.Model) ? "" : $"Model: {offerte.Model}"
                     });

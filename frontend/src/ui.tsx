@@ -192,7 +192,7 @@ const badgeStijl: Record<string, string> = {
   kritiek: 'bg-corten-600 text-stone2-50'
 }
 export const statusToon: Record<string, string> = {
-  nieuw: 'frisgroen', gekwalificeerd: 'brons', omgezet: 'olijf', verloren: 'corten',
+  nieuw: 'frisgroen', prijsraming: 'brons', prijsofferte: 'brons', gewonnen: 'olijf', verloren: 'corten',
   verzonden: 'brons', goedgekeurd: 'olijf', geweigerd: 'kritiek', verlopen: 'corten',
   aangemaakt: 'neutraal', inProductie: 'brons', externeBehandeling: 'brons',
   klaarVoorMontage: 'brons', gemonteerd: 'olijf', afgesloten: 'olijf', geannuleerd: 'kritiek',
@@ -208,7 +208,7 @@ export const statusToon: Record<string, string> = {
   gefactureerd: 'olijf'
 }
 export const statusTekst: Record<string, string> = {
-  nieuw: 'Nieuw', gekwalificeerd: 'Gekwalificeerd', omgezet: 'Omgezet', verloren: 'Verloren',
+  nieuw: 'Nieuw', prijsraming: 'Prijsraming', prijsofferte: 'Prijsofferte', gewonnen: 'Gewonnen', verloren: 'Verloren',
   verzonden: 'Verzonden', goedgekeurd: 'Goedgekeurd', geweigerd: 'Geweigerd', verlopen: 'Verlopen',
   aangemaakt: 'Aangemaakt', inProductie: 'In productie', externeBehandeling: 'Externe behandeling',
   klaarVoorMontage: 'Klaar voor montage', gemonteerd: 'Gemonteerd', afgesloten: 'Afgesloten',

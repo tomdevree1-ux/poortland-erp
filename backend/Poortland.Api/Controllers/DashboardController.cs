@@ -19,7 +19,7 @@ public class DashboardController(PoortlandDbContext db, ClaimsContext claims) : 
         return Ok(new
         {
             openLeads = await db.Leads.CountAsync(l =>
-                (l.Status == LeadStatus.Nieuw || l.Status == LeadStatus.Gekwalificeerd) && l.VerwijderdOp == null),
+                (l.Status == LeadStatus.Nieuw || l.Status == LeadStatus.Prijsraming || l.Status == LeadStatus.Prijsofferte) && l.VerwijderdOp == null),
             verzondenOffertes = await db.Offertes.CountAsync(o =>
                 o.Status == OfferteStatus.Verzonden && o.VerwijderdOp == null),
             actieveOrders = await db.Orders.CountAsync(o =>
