@@ -217,10 +217,26 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
             nieuweBonnen++;
         }
         await db.SaveChangesAsync();
+
+        // Lijnen die intussen verwijderd of naar een andere bon verhuisd zijn, gaan van de bon
+        // (Tom 6 dec). Een getekende of gefactureerde bon blijft zoals hij is.
+        var weg = 0;
+        var nu = DateTimeOffset.UtcNow;
+        foreach (var bon in bonnen.Where(b => b.Status is not (WerkbonStatus.KlantGetekend or WerkbonStatus.VerwerktInFacturatie)))
+        {
+            var bonregels = await db.Werkbonregels
+                .Where(w => w.WerkbonId == bon.Id && w.VerwijderdOp == null && w.ProjectregelId != null).ToListAsync();
+            foreach (var w in bonregels)
+            {
+                var bron = regels.FirstOrDefault(r => r.Id == w.ProjectregelId);
+                if (bron is null || !Domein.SamenstellingService.HoortOpBon(bron, bon)) { w.VerwijderdOp = nu; weg++; }
+            }
+        }
+        await db.SaveChangesAsync();
         var nieuweLijnen = 0;
         foreach (var bon in bonnen) nieuweLijnen += await Domein.SamenstellingService.ZetOverNaarBon(db, bon, project.GevalideerdDoor);
         await db.SaveChangesAsync();
-        return Ok(new { project.Id, project.Status, project.Vergrendeld, nieuweBonnen, nieuweLijnen });
+        return Ok(new { project.Id, project.Status, project.Vergrendeld, nieuweBonnen, nieuweLijnen, verwijderdeLijnen = weg });
     }
 
     // Ontgrendelen: wie het project mag wijzigen, mag het weer openzetten (Tom 6 dec).

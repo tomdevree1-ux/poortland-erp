@@ -293,6 +293,8 @@ Bewaren via `PUT /api/v1/samenstelling/regels/{id}/behandeling`. Toegepast op de
 
 **0070 en 0071 concept en valideren (2026-12-06).** Nieuwe eerste status `concept` in `order_status` (0070 apart, een nieuwe enumwaarde is pas na de transactie bruikbaar). `project.vergrendeld`, `gevalideerd_op`, `gevalideerd_door`; standaardstatus concept; overgang concept naar aangemaakt; `systeem` krijgt RC op werkbon om bij het valideren bonnen klaar te zetten. Routes `POST /projecten/{id}/valideren` en `/ontgrendelen`; de samenstelling weigert wijzigingen aan een vergrendeld project (409), de status per lijn niet. Afdrukvoorbeeld op `/afdruk/{projectId}?sel=`.
 
+**0072 systeem wijzigt werkbon (2026-12-06).** `systeem` krijgt RCU op werkbon, zodat opnieuw valideren verwijderde lijnen van niet getekende bonnen haalt.
+
 ## Lokaal draaien
 
 1. **Databank.** De migraties staan al op het dev project (of speel ze af met de Supabase CLI:
