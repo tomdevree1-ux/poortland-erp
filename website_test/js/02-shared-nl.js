@@ -3305,7 +3305,7 @@ function OfferteModal({
       gemeente: data.stad || '',
       typeAanvraag: service === 'automatisering' ? 'automatisatie' : service || '',
       gewensteTiming: timingCodes[data.timing] || '',
-      vraag: ['Adres: ' + [data.adres, data.postcode, data.stad].filter(Boolean).join(' '), aanvraag.opmerkingen || ''].filter(Boolean).join('\n')
+      vraag: aanvraag.opmerkingen || ''
     };
     const eind = (window.POORTLAND_ERP || {}).leadEndpoint;
     if (!eind || !window.poortlandVerstuurLead) {

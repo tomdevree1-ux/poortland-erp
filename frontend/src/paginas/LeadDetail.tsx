@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { clsx } from 'clsx'
@@ -23,6 +23,50 @@ function parseWizard(json?: string): WizardStap[] | null {
     if (Array.isArray(data?.stappen)) return data.stappen as WizardStap[]
     return null
   } catch { return null }
+}
+
+function Veld({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <div className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-inkt-faint">{label}</div>
+      <div className="mt-1 text-sm text-inkt-body">{children}</div>
+    </div>
+  )
+}
+
+function RichtprijsBalk({ waarde, bewerkbaar, onBewaar }:
+  { waarde: number | null; bewerkbaar: boolean; onBewaar: (v: number | null) => void }) {
+  const [invoer, zetInvoer] = useState(waarde != null ? String(waarde) : '')
+  useEffect(() => { zetInvoer(waarde != null ? String(waarde) : '') }, [waarde])
+  const bewaar = () => {
+    const schoon = invoer.replace(/\s/g, '').replace(/\./g, '').replace(',', '.')
+    const n = schoon === '' ? null : Number(schoon)
+    if (n != null && Number.isNaN(n)) return
+    if (n === (waarde ?? null)) return
+    onBewaar(n)
+  }
+  return (
+    <section className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-bronze-300 bg-gradient-to-b from-[#F8EFDA] to-[#F2E5C8] px-6 py-4">
+      <div>
+        <div className="text-xs font-bold uppercase tracking-[0.13em] text-bronze-600">Richtprijs</div>
+        <div className="mt-0.5 text-[12.5px] text-inkt-muted">Telefonisch door te geven aan de klant</div>
+      </div>
+      {bewerkbaar ? (
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 rounded-control border border-bronze-300 bg-white px-3.5 py-2">
+            <span className="text-lg font-semibold text-inkt-muted">€</span>
+            <input value={invoer} onChange={e => zetInvoer(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); bewaar() } }}
+              onBlur={bewaar} inputMode="decimal" aria-label="Richtprijs" placeholder="0"
+              className="cijfers w-28 border-none bg-transparent p-0 text-[22px] font-bold text-inkt outline-none placeholder:text-inkt-faint" />
+          </div>
+          <Knop variant="primair" onClick={bewaar}>Opslaan</Knop>
+        </div>
+      ) : (
+        <div className="cijfers text-[22px] font-bold text-inkt">{euro(waarde)}</div>
+      )}
+    </section>
+  )
 }
 
 export default function LeadDetail() {
@@ -217,49 +261,51 @@ export default function LeadDetail() {
       </Melding></div>}
       {fout && <div className="mb-4"><Melding soort="fout">{fout}</Melding></div>}
 
-      <div className="grid grid-cols-2 gap-6">
-        <Paneel titel="Aanvraag" actie={bewerkbaar && <PotloodKnop onClick={openBewerk} />}>
-          <dl className="space-y-2 text-sm">
-            <div className="flex justify-between"><dt className="text-inkt-muted">Status</dt><dd><Badge status={lead.status} /></dd></div>
-            <div className="flex justify-between"><dt className="text-inkt-muted">Type aanvraag</dt>
-              <dd>{leeg(lead.typeAanvraag
-                ? lead.typeAanvraag.split(',').map(x => typeTekst[x.trim()] ?? x.trim()).join(', ')
-                : null)}</dd></div>
-            {lead.gewensteTiming && <div className="flex justify-between"><dt className="text-inkt-muted">Gewenste timing</dt>
-              <dd>{timingTekst[lead.gewensteTiming] ?? lead.gewensteTiming}</dd></div>}
-            <div className="flex justify-between"><dt className="text-inkt-muted">Type klant</dt>
-              <dd>{lead.klantType === 'bedrijf' ? 'Bedrijf' : 'Particulier'}</dd></div>
-            {lead.bedrijfsnaam && <div className="flex justify-between"><dt className="text-inkt-muted">Bedrijfsnaam</dt><dd>{lead.bedrijfsnaam}</dd></div>}
-            {lead.btwNummer && <div className="flex justify-between"><dt className="text-inkt-muted">Btw nummer</dt><dd>{lead.btwNummer}</dd></div>}
-            <div className="flex justify-between"><dt className="text-inkt-muted">Voornaam</dt><dd>{leeg(lead.voornaam)}</dd></div>
-            <div className="flex justify-between"><dt className="text-inkt-muted">Naam</dt><dd>{leeg(lead.naam)}</dd></div>
-            <div className="flex justify-between"><dt className="text-inkt-muted">Straat en nummer</dt><dd>{leeg(lead.straat)}</dd></div>
-            <div className="flex justify-between"><dt className="text-inkt-muted">Postcode</dt><dd>{leeg(lead.postcode)}</dd></div>
-            <div className="flex justify-between"><dt className="text-inkt-muted">Gemeente</dt><dd>{leeg(lead.gemeente)}</dd></div>
-            <div className="flex justify-between"><dt className="text-inkt-muted">Email</dt><dd>{leeg(lead.email)}</dd></div>
-            <div className="flex justify-between"><dt className="text-inkt-muted">Telefoon</dt><dd>{leeg(lead.telefoon)}</dd></div>
-            <div className="flex justify-between"><dt className="text-inkt-muted">Opvolgdatum (ten laatste)</dt><dd>{datum(lead.opvolgdatum)}</dd></div>
-            <div className="flex justify-between"><dt className="text-inkt-muted">Prijsindicatie</dt><dd className="cijfers">{euro(lead.prijsindicatie)}</dd></div>
-            {lead.privacyAkkoord && (
-              <div className="flex justify-between"><dt className="text-inkt-muted">Privacy akkoord</dt>
-                <dd>ja · {datum(lead.privacyAkkoordOp)}</dd></div>
-            )}
-            {lead.verliesReden && <div className="flex justify-between"><dt className="text-inkt-muted">Reden verlies</dt><dd>{lead.verliesReden}</dd></div>}
-          </dl>
-        </Paneel>
+      <div className="space-y-6">
+        {/* Headerbalk: alle aanvraaggegevens compact op een rij */}
+        <section className="rounded-card border border-inkt/[.07] bg-vlak-surface p-5 shadow-sm">
+          <div className="mb-4 flex items-start justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <Badge status={lead.status} />
+              <span className="text-sm text-inkt-muted">
+                <span className="font-semibold text-inkt-body">{leeg(lead.typeAanvraag
+                  ? lead.typeAanvraag.split(',').map(x => typeTekst[x.trim()] ?? x.trim()).join(', ')
+                  : null)}</span> · {lead.klantType === 'bedrijf' ? 'Bedrijf' : 'Particulier'}
+              </span>
+            </div>
+            {bewerkbaar && <PotloodKnop onClick={openBewerk} />}
+          </div>
+          <div className="grid grid-cols-2 gap-x-7 gap-y-4 md:grid-cols-4">
+            <Veld label="Naam">{weergaveNaam(lead) || '—'}</Veld>
+            {lead.bedrijfsnaam && <Veld label="Bedrijfsnaam">{lead.bedrijfsnaam}</Veld>}
+            {lead.btwNummer && <Veld label="Btw nummer">{lead.btwNummer}</Veld>}
+            <Veld label="Adres">{leeg([lead.straat, [lead.postcode, lead.gemeente].filter(Boolean).join(' ')].filter(x => x && x.trim()).join(', '))}</Veld>
+            <Veld label="Email">{leeg(lead.email)}</Veld>
+            <Veld label="Telefoon">{leeg(lead.telefoon)}</Veld>
+            {lead.gewensteTiming && <Veld label="Gewenste timing">{timingTekst[lead.gewensteTiming] ?? lead.gewensteTiming}</Veld>}
+            <Veld label="Opvolgdatum">{datum(lead.opvolgdatum)}</Veld>
+            {lead.privacyAkkoord && <Veld label="Privacy akkoord">ja · {datum(lead.privacyAkkoordOp)}</Veld>}
+            {lead.verliesReden && <Veld label="Reden verlies">{lead.verliesReden}</Veld>}
+          </div>
+        </section>
 
-        <Paneel titel="Omschrijving van het project" actie={bewerkbaar && <PotloodKnop onClick={openBewerk} />}>
-          <p className="whitespace-pre-line text-sm leading-relaxed text-inkt-body">{leeg(lead.eersteVraag)}</p>
-        </Paneel>
+        {/* Richtprijs: aparte balk, telefonisch door te geven */}
+        <RichtprijsBalk waarde={lead.prijsindicatie ?? null} bewerkbaar={bewerkbaar}
+          onBewaar={v => wijzig.mutate({ prijsindicatie: v })} />
 
-        <FotoPaneel leadId={leadId} lead={lead} bewerkbaar={bewerkbaar} onVervers={ververs} onFout={zetFout} />
-
-        <ContactpersonenPaneel basisPad={`/leads/${leadId}`}
-          personen={lead.contactpersonen ?? []} onVervers={ververs} onFout={zetFout} />
-
-        {wizard && (
-          <WizardPaneel groepen={groepen} situatieTekening={situatieTekening} bewerkbaar={bewerkbaar} onBewerk={openWizardBewerk} />
-        )}
+        <div className={clsx('items-start gap-6', wizard ? 'grid grid-cols-2' : 'space-y-6')}>
+          {wizard && (
+            <WizardPaneel groepen={groepen} situatieTekening={situatieTekening} bewerkbaar={bewerkbaar} onBewerk={openWizardBewerk} />
+          )}
+          <div className="space-y-6">
+            <FotoPaneel leadId={leadId} lead={lead} bewerkbaar={bewerkbaar} onVervers={ververs} onFout={zetFout} />
+            <Paneel titel="Omschrijving van het project" actie={bewerkbaar && <PotloodKnop onClick={openBewerk} />}>
+              <p className="whitespace-pre-line text-sm leading-relaxed text-inkt-body">{leeg(lead.eersteVraag)}</p>
+            </Paneel>
+            <ContactpersonenPaneel basisPad={`/leads/${leadId}`}
+              personen={lead.contactpersonen ?? []} onVervers={ververs} onFout={zetFout} />
+          </div>
+        </div>
         <Modaal open={wizardOpen} titel="Offerteaanvraag bewerken" onSluit={() => zetWizardOpen(false)}>
           {wizardVorm && (
             <form className="space-y-4" onSubmit={e => {
