@@ -40,7 +40,7 @@ type Samenstelling = {
   werkbonnen: { id: string; type: LsbType; plaatsingNummer?: number | null; status: string; subprojectId?: string | null; uitvoeringsdatum?: string | null }[]
   kenmerken?: Kenmerk[]
 }
-type Rubriek = 'accessoires' | 'afsluitingen' | 'automatisering' | 'hekwerk' | 'opdracht'
+type Rubriek = 'accessoires' | 'afsluitingen' | 'automatisering' | 'hekwerk' | 'opdracht' | 'materialen'
 
 // Volgorde van Tom (6 dec): Opdracht, Hekwerk, Automatisering, Accessoires, Afsluitingen.
 export const RUBRIEKEN: { sleutel: Rubriek; titel: string }[] = [
@@ -48,8 +48,15 @@ export const RUBRIEKEN: { sleutel: Rubriek; titel: string }[] = [
   { sleutel: 'hekwerk', titel: 'Hekwerk' },
   { sleutel: 'automatisering', titel: 'Automatisering' },
   { sleutel: 'accessoires', titel: 'Accessoires' },
-  { sleutel: 'afsluitingen', titel: 'Afsluitingen' }
+  { sleutel: 'afsluitingen', titel: 'Afsluitingen' },
+  { sleutel: 'materialen', titel: 'Materialen' }
 ]
+// Rubrieken per tabblad (Tom 6 dec, 0066): herstelling enkel opdracht, onderhoud opdracht en materialen.
+const RUBRIEKEN_PER_WERKSOORT: Record<string, Rubriek[]> = {
+  plaatsing: ['opdracht', 'hekwerk', 'automatisering', 'accessoires', 'afsluitingen'],
+  herstelling: ['opdracht'],
+  onderhoud: ['opdracht', 'materialen']
+}
 
 // Statussen per lijn (migratie 0053). Artikellijnen en opdrachtlijnen hebben elk
 // hun eigen set, elk met een eigen kleur. Lichte tinten, nooit een zwarte achtergrond.
@@ -317,7 +324,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
       {/* Geen knoppen Plaatsing en Naar de LSB's zetten meer op de samenstelling (Tom 6 dec). */}
         {melding && <Melding soort="ok">{melding}</Melding>}
 
-        {RUBRIEKEN.map(rb => {
+        {RUBRIEKEN.filter(rb => (RUBRIEKEN_PER_WERKSOORT[werkTab] ?? []).includes(rb.sleutel)).map(rb => {
           const regels = zichtbaar.filter(r => r.rubriek === rb.sleutel)
           const opdracht = rb.sleutel === 'opdracht'
           // LSB-vinkjes enkel nog bij Opdracht; de artikelrubrieken krijgen geen vinkjes meer (Tom 6 dec).
@@ -746,27 +753,16 @@ function WerkKaarten({ subprojectId, bonnen, actief, onKies }: {
   return (
     <div role="tablist" className="flex items-end gap-1 border-b border-inkt/10">
       {WERK_SOORTEN.map(({ type, titel, icoon: Icoon }) => {
-        const lijst = bonnen.filter(b => b.type === type && (b.subprojectId ?? null) === subprojectId)
-          .sort((a, b) => (b.uitvoeringsdatum ?? '').localeCompare(a.uitvoeringsdatum ?? ''))
-        const laatste = lijst[0]
+        // Enkel icoon en naam (Tom 6 dec): geen bonstatus of datum op het tabblad.
         const aan = actief === type
         return (
           <button key={type} type="button" role="tab" aria-selected={aan} onClick={() => onKies(type)}
-            className={clsx('focusring relative flex h-[68px] flex-1 flex-col justify-center rounded-t-card border border-t-[3px] px-4 text-left transition',
+            className={clsx('focusring relative flex h-[52px] flex-1 items-center rounded-t-card border border-t-[3px] px-4 text-left transition',
               aan
                 ? '-mb-px border-inkt/10 border-b-[#F3EEE4] border-t-bronze-500 bg-[#F3EEE4]'
                 : 'border-transparent bg-transparent hover:bg-inkt/[.03]')}>
-            {/* Vaste hoogte (Tom 6 dec): altijd twee regels, ook zonder bon. */}
-            <div className="flex items-center justify-between gap-2">
-              <span className={clsx('flex items-center gap-2 text-sm font-semibold', aan ? 'text-inkt' : 'text-inkt-muted')}>
-                <Icoon size={16} className={aan ? 'text-bronze-600' : 'text-inkt-faint'} />{titel}</span>
-              {laatste && <Badge status={laatste.status} />}
-            </div>
-            <div className="mt-1 text-xs text-inkt-muted">
-              {laatste
-                ? <>{laatste.uitvoeringsdatum ? datum(laatste.uitvoeringsdatum) : 'Geen datum'}{lijst.length > 1 && ` · ${lijst.length} bonnen`}</>
-                : <span className="text-inkt-faint">Nog geen bon</span>}
-            </div>
+            <span className={clsx('flex items-center gap-2 text-sm font-semibold', aan ? 'text-inkt' : 'text-inkt-muted')}>
+              <Icoon size={16} className={aan ? 'text-bronze-600' : 'text-inkt-faint'} />{titel}</span>
           </button>
         )
       })}

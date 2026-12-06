@@ -283,6 +283,8 @@ band van Hekwerk. Toegepast op dev op 2026-12-06.
 `toeleverancier_voorbehandeling`, `toeleverancier_lakwerk`, `leverancier`, `commentaar`.
 Bewaren via `PUT /api/v1/samenstelling/regels/{id}/behandeling`. Toegepast op dev op 2026-12-06.
 
+**0066 rubrieken per werksoort (2026-12-06).** Nieuwe rubriek `materialen`; check `projectregel_rubriek_per_werksoort`: plaatsing zonder materialen, herstelling enkel opdracht, onderhoud opdracht en materialen.
+
 ## Lokaal draaien
 
 1. **Databank.** De migraties staan al op het dev project (of speel ze af met de Supabase CLI:

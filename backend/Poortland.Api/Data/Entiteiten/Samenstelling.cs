@@ -51,7 +51,7 @@ public class Projectregel : BasisEntiteit
     public Guid ProjectId { get; set; }
     public Guid? SubprojectId { get; set; }
     public Guid? OnderdeelId { get; set; }
-    // accessoires, afsluitingen, automatisering, hekwerk of opdracht.
+    // accessoires, afsluitingen, automatisering, hekwerk, opdracht of materialen (enkel bij onderhoud, 0066).
     public string Rubriek { get; set; } = "accessoires";
     public Guid? ArtikelId { get; set; }
     public string? ArtikelCode { get; set; }
