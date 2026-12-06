@@ -29,6 +29,8 @@ public class SubprojectOnderdeel : BasisEntiteit
 
 public class Projectregel : BasisEntiteit
 {
+    // plaatsing, herstelling of onderhoud: bij welke werktegel de lijn hoort (migratie 0062).
+    public string Werksoort { get; set; } = "plaatsing";
     // Behandeling per lijn (migratie 0060, Tom 6 dec).
     public string? Voorbehandeling { get; set; }
     public string? RalCode { get; set; }
@@ -64,4 +66,6 @@ public class RubriekKenmerk : BasisEntiteit
     public string? Materiaal { get; set; }
     public string? Doorzichtigheid { get; set; }
     public string? Gewicht { get; set; }
+    // EV, DV, ESR, ESV of VH (migratie 0063).
+    public string? Poorttype { get; set; }
 }

@@ -266,6 +266,13 @@ Algemeen) en rubriek (afsluitingen of hekwerk), met RLS op het domein project. E
 project). `POST /api/v1/werkbonnen` aanvaardt `subprojectId`; zo'n bon neemt enkel de lijnen
 van dat subproject over. Toegepast op dev op 2026-12-06.
 
+**0062 lijnen per werksoort (2026-12-06).** `projectregel.werksoort` (plaatsing, herstelling,
+onderhoud; standaard plaatsing). Wordt gezet bij het aanmaken van een lijn volgens de gekozen
+werktegel. Toegepast op dev op 2026-12-06.
+
+**0063 poorttype (2026-12-06).** `rubriek_kenmerk.poorttype` (EV, DV, ESR, ESV, VH), op de
+band van Hekwerk. Toegepast op dev op 2026-12-06.
+
 ## Lokaal draaien
 
 1. **Databank.** De migraties staan al op het dev project (of speel ze af met de Supabase CLI:

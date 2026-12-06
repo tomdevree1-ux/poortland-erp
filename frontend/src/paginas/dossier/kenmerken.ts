@@ -121,6 +121,15 @@ export const POORTMODELLEN: string[] = [
   'ZURICH'
 ]
 
+// Poorttypes waarop de prijslijst rekent (Poortland de bomen, Tom 6 dec).
+export const POORTTYPES = [
+  { waarde: 'EV', tekst: 'EV · Enkele vleugel' },
+  { waarde: 'DV', tekst: 'DV · Dubbele vleugel' },
+  { waarde: 'ESR', tekst: 'ESR · Schuifpoort op rail' },
+  { waarde: 'ESV', tekst: 'ESV · Schuifpoort vrijdragend' },
+  { waarde: 'VH', tekst: 'VH · Vast hekwerk' }
+]
+
 export const MATERIALEN = [
   { waarde: 'staal', tekst: 'Staal' },
   { waarde: 'aluminium', tekst: 'Aluminium' },
@@ -155,5 +164,6 @@ export const LAKKLASSEN = [
 export type Kenmerk = {
   id?: string; subprojectId?: string | null; rubriek: 'afsluitingen' | 'hekwerk'
   model?: string | null; materiaal?: string | null; doorzichtigheid?: string | null; gewicht?: string | null
+  poorttype?: string | null
 }
 export const KENMERK_RUBRIEKEN = ['afsluitingen', 'hekwerk'] as const

@@ -19,10 +19,10 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
     public record OnderdeelInvoer(string Naam, Guid? OuderId, int? BreedteMm, int? HoogteMm);
     public record RegelInvoer(string Rubriek, Guid? SubprojectId, Guid? OnderdeelId, Guid? ArtikelId,
         string? Omschrijving, decimal? Aantal, string? OpdrachtSoort, DateOnly? GeplandeDatum,
-        WerkbonType? LsbType, int? LsbPlaatsingNummer);
+        WerkbonType? LsbType, int? LsbPlaatsingNummer, string? Werksoort = null);
     public record StatusInvoer(string? Status);
     public record KenmerkInvoer(Guid? SubprojectId, string Rubriek, string? Model, string? Materiaal,
-        string? Doorzichtigheid, string? Gewicht);
+        string? Doorzichtigheid, string? Gewicht, string? Poorttype = null);
     public record BehandelingInvoer(string? Voorbehandeling, string? RalCode, string? Lakklasse);
     static readonly string[] KenmerkRubrieken = ["afsluitingen", "hekwerk"];
     static readonly string[] Materialen = ["staal", "aluminium", "inox", "metaal_hout", "metaal_andere", "hout_massief"];
@@ -30,6 +30,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
     static readonly string[] Gewichten = ["lt20", "g20_40", "gt40"];
     static readonly string[] Voorbehandelingen = ["galvaniseren", "metaliseren", "beitsen", "nvt"];
     static readonly string[] Lakklassen = ["A", "B", "C"];
+    static readonly string[] Poorttypes = ["EV", "DV", "ESR", "ESV", "VH"];
 
     static string? Leeg(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
     static BadRequestObjectResult Fout(string tekst) => new(new { fout = tekst });
@@ -72,12 +73,12 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
             {
                 r.Id, r.Rubriek, r.SubprojectId, r.OnderdeelId, r.ArtikelId, r.ArtikelCode, r.Omschrijving,
                 r.Aantal, r.OpdrachtSoort, r.GeplandeDatum, r.LsbType, r.LsbPlaatsingNummer, r.Status,
-                r.Voorbehandeling, r.RalCode, r.Lakklasse
+                r.Voorbehandeling, r.RalCode, r.Lakklasse, r.Werksoort
             }),
             werkbonnen = bonnen,
             kenmerken = await db.RubriekKenmerken.AsNoTracking()
                 .Where(k => k.ProjectId == projectId && k.VerwijderdOp == null)
-                .Select(k => new { k.Id, k.SubprojectId, k.Rubriek, k.Model, k.Materiaal, k.Doorzichtigheid, k.Gewicht })
+                .Select(k => new { k.Id, k.SubprojectId, k.Rubriek, k.Model, k.Materiaal, k.Doorzichtigheid, k.Gewicht, k.Poorttype })
                 .ToListAsync()
         });
     }
@@ -108,6 +109,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         k.Materiaal = Keuze(invoer.Materiaal, Materialen);
         k.Doorzichtigheid = Keuze(invoer.Doorzichtigheid, Doorzichtigheden);
         k.Gewicht = Keuze(invoer.Gewicht, Gewichten);
+        k.Poorttype = Keuze(invoer.Poorttype, Poorttypes);
         await db.SaveChangesAsync();
         return Ok(new { k.Id });
     }
@@ -271,7 +273,10 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
     {
         var project = await db.Projecten.AsNoTracking().FirstOrDefaultAsync(p => p.Id == projectId && p.VerwijderdOp == null);
         if (project is null) return NotFound();
-        var regel = new Projectregel { ProjectId = projectId, AangemaaktDoor = claims.MedewerkerId };
+        // De werksoort ligt vast bij het aanmaken (de gekozen werktegel); bewerken wijzigt ze niet.
+        var werksoort = Leeg(invoer.Werksoort) ?? "plaatsing";
+        if (werksoort is not ("plaatsing" or "herstelling" or "onderhoud")) return Fout("Onbekende werksoort.");
+        var regel = new Projectregel { ProjectId = projectId, AangemaaktDoor = claims.MedewerkerId, Werksoort = werksoort };
         var fout = await Vul(regel, invoer, project, nieuw: true);
         if (fout is not null) return Fout(fout);
         regel.Volgnummer = await db.Projectregels.CountAsync(r => r.ProjectId == projectId && r.Rubriek == regel.Rubriek && r.VerwijderdOp == null);

@@ -2,12 +2,11 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
 import { CalendarClock, Hammer, PaintBucket, Plus, Wrench } from 'lucide-react'
-import { useNavigate } from '@tanstack/react-router'
 import { api } from '../../lib/api'
 import { datum } from '../../lib/formaat'
 import ArtikelKiezer, { type ArtikelKeuze } from '../../ArtikelKiezer'
 import { type Kolom, type LsbType, kiesKolom, lsbKolommen, opKolom } from './lsb'
-import { DOORZICHTIGHEDEN, GEWICHTEN, KENMERK_RUBRIEKEN, LAKKLASSEN, MATERIALEN, POORTMODELLEN, VOORBEHANDELINGEN, type Kenmerk } from './kenmerken'
+import { DOORZICHTIGHEDEN, GEWICHTEN, KENMERK_RUBRIEKEN, LAKKLASSEN, MATERIALEN, POORTMODELLEN, POORTTYPES, VOORBEHANDELINGEN, type Kenmerk } from './kenmerken'
 import { Badge, Invoer, Knop, Melding, Modaal, Paneel, PlusKnop, PotloodKnop, Selecteer, Th, Td, VuilbakKnop, Zwevend } from '../../ui'
 
 /* Samenstelling van een dossier (migratie 0051, Tom 2026-11-18).
@@ -24,6 +23,7 @@ export type Projectregel = {
   opdrachtSoort?: string | null; geplandeDatum?: string | null
   lsbType?: LsbType | null; lsbPlaatsingNummer?: number | null
   status?: string | null
+  werksoort?: 'plaatsing' | 'herstelling' | 'onderhoud'
   // Behandeling per lijn (migratie 0060).
   voorbehandeling?: string | null; ralCode?: string | null; lakklasse?: string | null
 }
@@ -34,12 +34,13 @@ type Samenstelling = {
 }
 type Rubriek = 'accessoires' | 'afsluitingen' | 'automatisering' | 'hekwerk' | 'opdracht'
 
+// Volgorde van Tom (6 dec): Opdracht, Hekwerk, Automatisering, Accessoires, Afsluitingen.
 export const RUBRIEKEN: { sleutel: Rubriek; titel: string }[] = [
-  { sleutel: 'accessoires', titel: 'Accessoires' },
-  { sleutel: 'afsluitingen', titel: 'Afsluitingen' },
-  { sleutel: 'automatisering', titel: 'Automatisering' },
+  { sleutel: 'opdracht', titel: 'Opdracht' },
   { sleutel: 'hekwerk', titel: 'Hekwerk' },
-  { sleutel: 'opdracht', titel: 'Opdracht' }
+  { sleutel: 'automatisering', titel: 'Automatisering' },
+  { sleutel: 'accessoires', titel: 'Accessoires' },
+  { sleutel: 'afsluitingen', titel: 'Afsluitingen' }
 ]
 
 // Statussen per lijn (migratie 0053). Artikellijnen en opdrachtlijnen hebben elk
@@ -112,6 +113,9 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
   const [fout, zetFout] = useState<string>()
   const [melding, zetMelding] = useState<string>()
   const [filterEigen, zetFilterEigen] = useState<string>('')
+  // Gekozen werktegel als tabblad (Tom 6 dec). Plaatsing staat standaard aan en toont
+  // de samenstelling (de rubrieken); Herstelling en Onderhoud tonen hun bonnen.
+  const [werkTab, zetWerkTab] = useState<LsbType>('plaatsing')
   const filter = filterVan ?? filterEigen
   const zetFilter = zetFilterVan ?? zetFilterEigen
   // Bewerkmodus: standaard lezen, pas na activeren kan je wijzigen (Tom 26 nov).
@@ -126,7 +130,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
   const bewaarSub = useMutation({
     mutationFn: () => {
       const v = subOpen!
-      const body = { naam: v.naam, locatie: v.locatie || null, werfadres: v.werfadres || null, soort: v.soort, type: v.type || null, vleugels: v.id ? null : Number(v.vleugels) }
+      const body = { naam: v.naam, locatie: v.locatie || null, werfadres: v.werfadres || null, soort: v.soort, type: v.type || null, vleugels: null }
       return v.id ? api.patch(`/samenstelling/subprojecten/${v.id}`, body) : api.post(`/samenstelling/projecten/${projectId}/subprojecten`, body)
     },
     onSuccess: () => { zetSubOpen(null); ververs() }, onError: bijFout
@@ -211,6 +215,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
       const v = nieuw!
       return api.post(`/samenstelling/projecten/${projectId}/regels`, {
         rubriek: v.rubriek, ...hoortBijUit(v.hoortBij), artikelId: v.artikel?.id ?? null,
+        werksoort: werkTab,
         omschrijving: v.omschrijving || null, aantal: Number(v.aantal.replace(',', '.')) || 1,
         opdrachtSoort: v.rubriek === 'opdracht' ? (v.opdrachtSoort || null) : null,
         geplandeDatum: v.rubriek === 'opdracht' ? (v.geplandeDatum || null) : null,
@@ -237,7 +242,8 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
   // Hoort bij zegt bij welk subproject (en onderdeel) een lijn hoort. Enkel zinvol in
   // 'Alle regels' van een project met subprojecten; anders staat er overal hetzelfde (Tom 6 dec).
   const toonHoortBij = !filter && data.subprojecten.length > 0
-  const zichtbaar = data.regels.filter(r => !filter || r.subprojectId === filter.slice(2))
+  // Elke werktegel (plaatsing, herstelling, onderhoud) heeft zijn eigen lijnen (migratie 0062).
+  const zichtbaar = data.regels.filter(r => (r.werksoort ?? 'plaatsing') === werkTab && (!filter || r.subprojectId === filter.slice(2)))
   const telPerSub = (id: string) => data.regels.filter(r => r.subprojectId === id).length
 
   return (
@@ -273,27 +279,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                   </span>
                 )}
               </div>
-              {s.onderdelen.length > 0 && (
-                <ul className="mt-2 space-y-1">
-                  {boom(s.onderdelen).map(({ o, diepte }) => (
-                    <li key={o.id} className="group flex items-center justify-between gap-1 text-xs" style={{ paddingLeft: diepte * 12 }}>
-                      <span className="truncate text-inkt-body">{o.naam}{maat(o) && <span className="ml-1.5 cijfers text-inkt-muted">{maat(o)}</span>}</span>
-                      {bewerkModus && (
-                        <span className="flex flex-none opacity-60 group-hover:opacity-100">
-                          <PlusKnop label="Onderdeel eronder" onClick={() => zetOnderdeelOpen({ subprojectId: s.id, ouderId: o.id, naam: '', breedte: '', hoogte: '' })} />
-                          <PotloodKnop onClick={() => zetOnderdeelOpen({ id: o.id, subprojectId: s.id, naam: o.naam, breedte: o.breedteMm?.toString() ?? '', hoogte: o.hoogteMm?.toString() ?? '' })} />
-                          <VuilbakKnop onClick={() => verwijderOnderdeel.mutate(o.id)} />
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {bewerkModus && (
-                <button type="button" onClick={() => zetOnderdeelOpen({ subprojectId: s.id, naam: '', breedte: '', hoogte: '' })}
-                  className="focusring mt-2 flex w-full items-center justify-center gap-1 rounded-control border border-dashed border-inkt/25 py-1 text-xs font-semibold text-inkt-muted hover:border-bronze-500 hover:text-bronze-600">
-                  <Plus size={13} /> Onderdeel</button>
-              )}
+              {/* Geen onderdelen (vleugels) meer op de subprojectkaart (Tom 6 dec). */}
             </div>
           )
         })}
@@ -306,7 +292,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
       {/* Werkkaarten Plaatsing, Herstelling en Onderhoud voor het gekozen subproject
           (of het hele project), voorstel A van Tom 6 dec, migratie 0061. */}
       <WerkKaarten projectId={projectId} subprojectId={filter ? filter.slice(2) : null}
-        bonnen={data.werkbonnen} onFout={bijFout} />
+        bonnen={data.werkbonnen} onFout={bijFout} actief={werkTab} onKies={zetWerkTab} />
 
       {/* Geen knoppen Plaatsing en Naar de LSB's zetten meer op de samenstelling (Tom 6 dec). */}
         {melding && <Melding soort="ok">{melding}</Melding>}
@@ -384,7 +370,8 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                               </Td>
                             )
                           })}
-                          <Td className="whitespace-nowrap">
+                          {/* Icoontjes helemaal rechts op de rij (Tom 6 dec). */}
+                          <Td className="w-px whitespace-nowrap text-right">
                             {b ? (
                               <span className="flex gap-1">
                                 <Knop variant="primair" className="h-8 px-3 text-xs" disabled={wijzigRegel.isPending}
@@ -392,7 +379,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                                 <Knop variant="ghost" className="h-8 px-2 text-xs" onClick={() => zetBewerk(null)}>Annuleren</Knop>
                               </span>
                             ) : bewerkModus ? (
-                              <span className="flex">
+                              <span className="flex justify-end">
                                 {/* Geen potlood: een lijn wijzig je door ze te verwijderen en opnieuw toe te voegen (Tom 6 dec). */}
                                 {!opdracht && <BehandelingKnop regel={r} onBewaar={v => bewaarBehandeling.mutate({ id: r.id, ...v })} />}
                                 <VuilbakKnop onClick={() => verwijderRegel.mutate(r.id)} />
@@ -439,13 +426,6 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
               <Invoer label="Type" optioneel value={subOpen.type} placeholder="Dubbele draaipoort"
                 onChange={e => zetSubOpen({ ...subOpen, type: e.target.value })} />
             </div>
-            {!subOpen.id && (
-              <Selecteer label="Vleugels klaarzetten" value={subOpen.vleugels} onChange={e => zetSubOpen({ ...subOpen, vleugels: e.target.value })}>
-                <option value="0">Geen</option>
-                <option value="1">Enkele poort: een vleugel</option>
-                <option value="2">Dubbele poort: vleugel links en vleugel rechts</option>
-              </Selecteer>
-            )}
             <div className="flex justify-end gap-2 pt-2">
               <Knop type="button" variant="ghost" onClick={() => zetSubOpen(null)}>Annuleren</Knop>
               <Knop type="submit" variant="primair" disabled={bewaarSub.isPending}>Opslaan</Knop>
@@ -579,6 +559,8 @@ function KenmerkBand({ kenmerk, onWijzig }: { kenmerk: Kenmerk; onWijzig: (k: Ke
   )
   return (
     <div className="ml-6 flex flex-1 flex-wrap items-center gap-x-4 gap-y-2">
+      {/* Poorttype (EV, DV, ...) enkel bij Hekwerk (Tom 6 dec). */}
+      {kenmerk.rubriek === 'hekwerk' && veld('Type', 'poorttype', POORTTYPES, 'w-56')}
       {veld('Model', 'model', POORTMODELLEN.map(m => ({ waarde: m, tekst: m })), 'w-40')}
       {veld('Materiaal', 'materiaal', MATERIALEN, 'w-44')}
       {veld('Doorzichtigheid', 'doorzichtigheid', DOORZICHTIGHEDEN, 'w-56')}
@@ -644,43 +626,33 @@ const WERK_SOORTEN = [
   { type: 'herstelling' as LsbType, titel: 'Herstelling', icoon: Hammer },
   { type: 'onderhoud' as LsbType, titel: 'Onderhoud', icoon: CalendarClock }
 ]
-function WerkKaarten({ projectId, subprojectId, bonnen, onFout }: {
+function WerkKaarten({ subprojectId, bonnen, actief, onKies }: {
   projectId: string; subprojectId: string | null
   bonnen: Samenstelling['werkbonnen']; onFout: (f: unknown) => void
+  actief: LsbType; onKies: (t: LsbType) => void
 }) {
-  const navigeer = useNavigate()
-  const qc = useQueryClient()
-  const maak = useMutation({
-    mutationFn: (type: LsbType) => api.post<{ id: string }>('/werkbonnen', { projectId, type, subprojectId }),
-    onSuccess: b => { qc.invalidateQueries({ queryKey: ['samenstelling', projectId] }); navigeer({ to: '/veld', search: { bon: b.id } }) },
-    onError: onFout
-  })
   return (
     <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
       {WERK_SOORTEN.map(({ type, titel, icoon: Icoon }) => {
         const lijst = bonnen.filter(b => b.type === type && (b.subprojectId ?? null) === subprojectId)
           .sort((a, b) => (b.uitvoeringsdatum ?? '').localeCompare(a.uitvoeringsdatum ?? ''))
         const laatste = lijst[0]
+        const aan = actief === type
         return (
-          <div key={type} className="rounded-card border border-inkt/[.07] bg-vlak-surface p-3 shadow-sm">
+          <button key={type} type="button" aria-pressed={aan} onClick={() => onKies(type)}
+            className={clsx('focusring rounded-card border p-3 text-left shadow-sm transition',
+              aan ? 'border-bronze-500 bg-bronze-500/10' : 'border-inkt/[.07] bg-vlak-surface hover:border-bronze-500/50')}>
             <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-2 text-sm font-semibold text-inkt"><Icoon size={16} className="text-bronze-600" />{titel}</span>
               {laatste ? <Badge status={laatste.status} /> : <span className="text-xs text-inkt-faint">Nog geen</span>}
             </div>
-            {laatste ? (
-              <button type="button" onClick={() => navigeer({ to: '/veld', search: { bon: laatste.id } })}
-                className="focusring mt-2 w-full rounded-control text-left text-xs text-inkt-muted hover:text-bronze-600">
-                {laatste.uitvoeringsdatum ? datum(laatste.uitvoeringsdatum) : 'Geen datum'}
-                {lijst.length > 1 && ` · ${lijst.length} bonnen`} · bon openen ↗
-              </button>
-            ) : (
-              <button type="button" disabled={maak.isPending} onClick={() => maak.mutate(type)}
-                className="focusring mt-2 inline-flex items-center gap-1 text-xs font-semibold text-bronze-600 hover:text-bronze-500">
-                <Plus size={13} /> Toevoegen</button>
-            )}
-          </div>
+            <div className="mt-2 text-xs text-inkt-muted">
+              {laatste ? <>{laatste.uitvoeringsdatum ? datum(laatste.uitvoeringsdatum) : 'Geen datum'}{lijst.length > 1 && ` · ${lijst.length} bonnen`}</> : 'Nog geen bon'}
+            </div>
+          </button>
         )
       })}
     </div>
   )
 }
+

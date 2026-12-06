@@ -53,19 +53,7 @@ export default function Dossiers() {
               return (
                 <tr key={sleutel} className={rijKlik} onClick={() => open(eerste.id)}>
                   <Td className="cijfers font-semibold text-bronze-600">{eerste.dossierNummer ?? '—'}</Td>
-                  <Td>
-                    <div className="font-semibold">{weergaveNaam(eerste.klant)}</div>
-                    {lijst.length > 1 && (
-                      <div className="mt-1 flex flex-wrap gap-1.5">
-                        {lijst.map(p => (
-                          <button key={p.id} type="button"
-                            onClick={e => { e.stopPropagation(); open(p.id) }}
-                            className="focusring rounded-chip border border-inkt/15 px-2 py-0.5 text-xs text-inkt-muted hover:border-bronze-500 hover:text-bronze-600">
-                            {p.naam || `Project ${p.volgnummer ?? ''}`}</button>
-                        ))}
-                      </div>
-                    )}
-                  </Td>
+                  <Td className="font-semibold">{weergaveNaam(eerste.klant)}</Td>
                   <Td className="text-inkt-muted">{leeg(adres)}</Td>
                   <Td className="whitespace-nowrap text-inkt-muted">{leeg(eerste.klant.telefoon)}</Td>
                   <Td><Badge status={eerste.status} /></Td>
