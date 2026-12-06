@@ -54,7 +54,7 @@ function RichtprijsBalk({ waarde, datum: bewaardeDag, bewerkbaar, onBewaar }:
     }).catch(() => {})
   }
   return (
-    <section className="rounded-card border border-bronze-300 bg-gradient-to-b from-[#F8EFDA] to-[#F2E5C8] px-6 py-4">
+    <section className="flex h-full flex-col justify-center rounded-card border border-bronze-300 bg-gradient-to-b from-[#F8EFDA] to-[#F2E5C8] px-6 py-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
         {/* Dit is de prijsraming van de lead: bedrag plus de dag waarop ze doorgegeven werd (Tom 2026-12-06). */}
         <div className="text-xs font-bold uppercase tracking-[0.13em] text-bronze-600">Prijsraming</div>
@@ -333,17 +333,19 @@ export default function LeadDetail() {
           <Melding soort="info">Verloren: {lead.verliesReden}</Melding>
         )}
 
-        {/* Prijsraming: bedrag en dag waarop ze doorgegeven werd */}
-        <RichtprijsBalk waarde={lead.prijsindicatie ?? null} datum={lead.prijsindicatieDoorgegevenOp ?? null} bewerkbaar={bewerkbaar}
-          onBewaar={(v, dag) => wijzig.mutateAsync(v == null ? { wisPrijsindicatie: true }
-            : { prijsindicatie: v, prijsindicatieDoorgegevenOp: dag })} />
-
-        {/* De opmerking is de tekst van de klant zelf: niet te bewerken, en zonder de
-            adresregel die de website ervoor zette (het adres staat in de kop). Tom 6 dec. */}
-        <Paneel titel="Opmerking van de klant">
-          <p className="whitespace-pre-line text-sm leading-relaxed text-inkt-body">
-            {leeg((lead.eersteVraag ?? '').split('\n').filter(r => !/^\s*Adres:/i.test(r)).join('\n').trim() || null)}</p>
-        </Paneel>
+        {/* Opmerking en prijsraming naast elkaar op één regel (Tom 6 dec). */}
+        <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2">
+          {/* De opmerking is de tekst van de klant zelf: niet te bewerken, en zonder de
+              adresregel die de website ervoor zette (het adres staat in de kop). Tom 6 dec. */}
+          <Paneel titel="Opmerking van de klant">
+            <p className="whitespace-pre-line text-sm leading-relaxed text-inkt-body">
+              {leeg((lead.eersteVraag ?? '').split('\n').filter(r => !/^\s*Adres:/i.test(r)).join('\n').trim() || null)}</p>
+          </Paneel>
+          {/* Prijsraming: bedrag en dag waarop ze doorgegeven werd */}
+          <RichtprijsBalk waarde={lead.prijsindicatie ?? null} datum={lead.prijsindicatieDoorgegevenOp ?? null} bewerkbaar={bewerkbaar}
+            onBewaar={(v, dag) => wijzig.mutateAsync(v == null ? { wisPrijsindicatie: true }
+              : { prijsindicatie: v, prijsindicatieDoorgegevenOp: dag })} />
+        </div>
 
         <div className={clsx('items-start gap-6', wizard ? 'grid grid-cols-2' : 'space-y-6')}>
           {wizard && (
