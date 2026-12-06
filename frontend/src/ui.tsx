@@ -346,8 +346,8 @@ export function LegeStaat({ titel, tekst, actie }: { titel: string; tekst: strin
   )
 }
 
-export function Modaal({ open, titel, children, onSluit }:
-  { open: boolean; titel: string; children: ReactNode; onSluit: () => void }) {
+export function Modaal({ open, titel, children, onSluit, breed }:
+  { open: boolean; titel: string; children: ReactNode; onSluit: () => void; breed?: boolean }) {
   // Elk pop-upvenster sluit met Esc (globale luisteraar, niet afhankelijk van focus)
   // en met het sluitkruisje. Klikken op de achtergrond sluit ook.
   useEffect(() => {
@@ -361,7 +361,7 @@ export function Modaal({ open, titel, children, onSluit }:
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-forest-950/50 p-4" onClick={onSluit}>
       <div role="dialog" aria-modal="true" aria-label={titel}
-        className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-card border border-inkt/10 bg-vlak-surface p-6 shadow-xl"
+        className={clsx('relative max-h-[90vh] w-full overflow-y-auto overflow-x-hidden rounded-card text-left border border-inkt/10 bg-vlak-surface p-6 shadow-xl', breed ? 'max-w-2xl' : 'max-w-lg')}
         onClick={e => e.stopPropagation()}>
         <button type="button" onClick={onSluit} aria-label="Sluiten"
           className="focusring absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-control text-xl leading-none text-inkt-muted hover:bg-inkt/[.06] hover:text-inkt">×</button>

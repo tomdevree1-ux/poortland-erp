@@ -626,7 +626,7 @@ function BehandelingKnop({ regel, onBewaar }: { regel: Projectregel; onBewaar: (
           samenvatting ? 'bg-bronze-500/15 text-bronze-600' : 'text-inkt-muted hover:text-bronze-600')}>
         <PaintBucket size={16} />
       </button>
-      <Modaal open={open} titel="Productfiche" onSluit={() => zetOpen(false)}>
+      <Modaal open={open} titel="Productfiche" breed onSluit={() => zetOpen(false)}>
         <form className="space-y-4" onSubmit={e => {
           e.preventDefault()
           const n = (v: string) => v.trim() || null
@@ -642,7 +642,7 @@ function BehandelingKnop({ regel, onBewaar }: { regel: Projectregel; onBewaar: (
         }}>
           <p className="text-sm font-semibold text-inkt">{regel.omschrijving}</p>
           {/* Veldnamen naast de velden (Tom 6 dec); velden volgens de productlijst van Jef. */}
-          <div className="grid max-h-[65vh] grid-cols-[170px_1fr] items-center gap-x-4 gap-y-3 overflow-y-auto pr-1">
+          <div className="grid max-h-[65vh] grid-cols-[150px_minmax(0,1fr)] items-center gap-x-4 gap-y-3 overflow-y-auto overflow-x-hidden pr-1">
             {kop('Product')}
             {rij('Model', <Selecteer value={vorm.model} onChange={e => zetVorm({ ...vorm, model: e.target.value })}>
               <option value="">Kies</option>
@@ -654,9 +654,9 @@ function BehandelingKnop({ regel, onBewaar }: { regel: Projectregel; onBewaar: (
                 {(['breedte', 'hoogte', 'diepte'] as const).map(k => (
                   <input key={k} inputMode="numeric" disabled={vorm.standaard} value={vorm[k]} placeholder={k[0].toUpperCase()}
                     onChange={e => zetVorm({ ...vorm, [k]: e.target.value.replace(/\D/g, '') })}
-                    className="focusring h-10 w-20 rounded-control border border-inkt/15 bg-vlak-surface px-2 text-center text-sm disabled:opacity-40" />
+                    className="focusring h-10 w-20 min-w-0 rounded-control border border-inkt/15 bg-vlak-surface px-2 text-center text-sm disabled:opacity-40" />
                 ))}
-                <label className="ml-2 flex items-center gap-1.5 text-sm text-inkt-body">
+                <label className="ml-2 flex flex-none items-center gap-1.5 text-sm text-inkt-body">
                   <input type="checkbox" checked={vorm.standaard} onChange={e => zetVorm({ ...vorm, standaard: e.target.checked })} className="h-4 w-4 accent-[#B8935A]" />
                   Standaard</label>
               </div>
