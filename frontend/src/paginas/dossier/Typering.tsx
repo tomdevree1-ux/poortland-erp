@@ -50,7 +50,7 @@ export function TyperingVelden({ waarde, zet, afgeleid }: {
   return (
     <div className="space-y-4 rounded-control bg-[#F3EEE4] p-4">
       <div className="grid grid-cols-2 gap-4">
-        <Invoer label="Model" optioneel value={waarde.model ?? ''} maxLength={120} placeholder="Dubbele poort achteraan"
+        <Invoer label="Model" optioneel value={waarde.model ?? ''} maxLength={120}
           onChange={e => zet({ ...waarde, model: e.target.value })} />
         <Selecteer label="Algemene info" optioneel value={waarde.algemeneInfo ?? ''}
           onChange={e => zet({ ...waarde, algemeneInfo: e.target.value || null })}>
@@ -64,12 +64,14 @@ export function TyperingVelden({ waarde, zet, afgeleid }: {
       )}
       <div>
         <Invoer label="Kleur" optioneel value={waarde.kleur ?? ''} maxLength={200}
-          placeholder={afgeleid ?? 'Nog geen kleur in de productfiches'}
+          placeholder={afgeleid ?? undefined}
           onChange={e => zet({ ...waarde, kleur: e.target.value })} />
-        <p className="mt-1 text-xs text-inkt-muted">
-          {afgeleid ? <>Uit de productfiches: <span className="font-semibold text-inkt-body">{afgeleid}</span>. Vul iets in om dat te overschrijven.</>
-            : 'Leeg = de kleur uit de productfiches van de lijnen.'}
-        </p>
+        {/* Enkel uitleg als er een kleur uit de productfiches is; geen voorbeeldtekst (Tom 7 dec). */}
+        {afgeleid && (
+          <p className="mt-1 text-xs text-inkt-muted">
+            Uit de productfiches: <span className="font-semibold text-inkt-body">{afgeleid}</span>. Vul iets in om dat te overschrijven.
+          </p>
+        )}
       </div>
     </div>
   )

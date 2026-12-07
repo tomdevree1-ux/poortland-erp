@@ -40,6 +40,18 @@ export function NotitieKnop({ regelId, titel, aantal = 0 }: { regelId: string; t
 }
 
 function NotitieVenster({ regelId, titel, onSluit }: { regelId: string; titel: string; onSluit: () => void }) {
+  return (
+    <Modaal open titel={titel} breed onSluit={onSluit}>
+      <NotitieJournaal regelId={regelId} onSluit={onSluit} autoFocus />
+    </Modaal>
+  )
+}
+
+/* Het journaal zelf (Tom 7 dec): hetzelfde in het ballonnetje van de planning en als
+   Commentaar in de productfiche, zodat er per lijn maar een commentaar bestaat. */
+export function NotitieJournaal({ regelId, onSluit, autoFocus, compact }: {
+  regelId: string; onSluit?: () => void; autoFocus?: boolean; compact?: boolean
+}) {
   const qc = useQueryClient()
   const [tekst, zetTekst] = useState('')
   const [fout, zetFout] = useState<string>()
@@ -62,36 +74,34 @@ function NotitieVenster({ regelId, titel, onSluit }: { regelId: string; titel: s
   const verstuur = () => { if (tekst.trim() && !bewaar.isPending) bewaar.mutate() }
 
   return (
-    <Modaal open titel={titel} breed onSluit={onSluit}>
-      <div className="flex flex-col gap-4">
-        <ol ref={lijstRef} className="max-h-[55vh] min-h-[200px] space-y-3 overflow-y-auto rounded-card bg-vlak-raised p-4">
-          {!notities ? <li className="text-sm text-inkt-muted">Laden…</li>
-            : notities.length === 0 ? <li className="py-8 text-center text-sm text-inkt-muted">Nog geen notities bij deze lijn.</li>
-            : notities.map(n => (
-              <li key={n.id} className={clsx('flex flex-col', n.vanMij ? 'items-end' : 'items-start')}>
-                <div className={clsx('max-w-[80%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm leading-relaxed text-inkt',
-                  n.vanMij ? 'rounded-br-md bg-bronze-500/15' : 'rounded-bl-md border border-inkt/10 bg-white')}>
-                  {n.tekst}
-                </div>
-                <span className="mt-1 px-1 text-xs text-inkt-muted">{n.auteur} · {tijdstip(n.aangemaaktOp)}</span>
-              </li>
-            ))}
-        </ol>
-        <div>
-          <textarea value={tekst} onChange={e => zetTekst(e.target.value)} rows={3} autoFocus
-            placeholder="Typ een notitie. Enter verstuurt, Shift+Enter voor een nieuwe regel."
-            aria-label="Nieuwe notitie"
-            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); verstuur() } }}
-            className="focusring w-full resize-y rounded-control border border-inkt/15 bg-white px-3 py-2 text-sm" />
-          {fout && <div className="mt-2"><Melding soort="fout">{fout}</Melding></div>}
-          <div className="mt-3 flex justify-end gap-2">
-            <Knop type="button" variant="ghost" onClick={onSluit}>Sluiten</Knop>
-            <Knop type="button" variant="primair" disabled={!tekst.trim() || bewaar.isPending} onClick={verstuur}>
-              <span className="flex items-center gap-1.5"><Send size={14} /> {bewaar.isPending ? 'Bezig…' : 'Toevoegen'}</span>
-            </Knop>
-          </div>
+    <div className="flex flex-col gap-3">
+      <ol ref={lijstRef} className={clsx('space-y-3 overflow-y-auto rounded-card bg-vlak-raised p-4', compact ? 'max-h-56 min-h-[96px]' : 'max-h-[55vh] min-h-[200px]')}>
+        {!notities ? <li className="text-sm text-inkt-muted">Laden…</li>
+          : notities.length === 0 ? <li className={clsx('text-center text-sm text-inkt-muted', compact ? 'py-4' : 'py-8')}>Nog geen commentaar bij deze lijn.</li>
+          : notities.map(n => (
+            <li key={n.id} className={clsx('flex flex-col', n.vanMij ? 'items-end' : 'items-start')}>
+              <div className={clsx('max-w-[80%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm leading-relaxed text-inkt',
+                n.vanMij ? 'rounded-br-md bg-bronze-500/15' : 'rounded-bl-md border border-inkt/10 bg-white')}>
+                {n.tekst}
+              </div>
+              <span className="mt-1 px-1 text-xs text-inkt-muted">{n.auteur} · {tijdstip(n.aangemaaktOp)}</span>
+            </li>
+          ))}
+      </ol>
+      <div>
+        <textarea value={tekst} onChange={e => zetTekst(e.target.value)} rows={compact ? 2 : 3} autoFocus={autoFocus}
+          aria-label="Nieuw commentaar"
+          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); verstuur() } }}
+          className="focusring w-full resize-y rounded-control border border-inkt/15 bg-white px-3 py-2 text-sm" />
+        <p className="mt-1 text-xs text-inkt-muted">Enter voegt toe, Shift+Enter voor een nieuwe regel.</p>
+        {fout && <div className="mt-2"><Melding soort="fout">{fout}</Melding></div>}
+        <div className="mt-3 flex justify-end gap-2">
+          {onSluit && <Knop type="button" variant="ghost" onClick={onSluit}>Sluiten</Knop>}
+          <Knop type="button" variant="primair" disabled={!tekst.trim() || bewaar.isPending} onClick={verstuur}>
+            <span className="flex items-center gap-1.5"><Send size={14} /> {bewaar.isPending ? 'Bezig…' : 'Toevoegen'}</span>
+          </Knop>
         </div>
       </div>
-    </Modaal>
+    </div>
   )
 }

@@ -156,9 +156,9 @@ export const VOORBEHANDELINGEN = [
   { waarde: 'nvt', tekst: 'NVT' }
 ]
 export const LAKKLASSEN = [
-  { waarde: 'A', tekst: 'A · ± open structuur' },
-  { waarde: 'B', tekst: 'B · ± 50% open structuur' },
-  { waarde: 'C', tekst: 'C · 50 tot 100% gesloten structuur' }
+  { waarde: 'A', tekst: 'A open structuur' },
+  { waarde: 'B', tekst: 'B 50% open structuur' },
+  { waarde: 'C', tekst: 'C 50 tot 100% gesloten structuur' }
 ]
 
 export type Kenmerk = {

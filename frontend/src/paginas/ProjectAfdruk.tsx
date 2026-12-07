@@ -12,7 +12,7 @@ import { ARTIKEL_STATUSSEN, OPDRACHT_STATUSSEN, RUBRIEKEN, behandelingTekst, typ
 type Sub = { id: string; naam: string; locatie?: string | null; werfadres?: string | null }
 type Bon = { id: string; type: string; plaatsingNummer?: number | null; subprojectId?: string | null; uitvoeringsdatum?: string | null }
 type Kenmerk = { rubriek: string; subprojectId?: string | null; poorttype?: string | null }
-type Samenstelling = { subprojecten: Sub[]; regels: (Projectregel & { werksoort?: string; leverancier?: string | null; commentaar?: string | null })[]; werkbonnen: Bon[]; kenmerken?: Kenmerk[] }
+type Samenstelling = { subprojecten: Sub[]; regels: (Projectregel & { werksoort?: string; leverancier?: string | null; commentaar?: string | null; notities?: string[] })[]; werkbonnen: Bon[]; kenmerken?: Kenmerk[] }
 type ProjectData = {
   project: { id: string; nummer?: number; naam?: string; volgnummer?: number; werfadres: string; status: string; dossierId: string
     gevalideerdOp?: string | null; klant: Klant & { mobiel?: string | null } }
@@ -166,7 +166,7 @@ export default function ProjectAfdruk() {
                           <tr key={r.id}>
                             <td className="font-mono">{r.artikelCode ?? ''}</td>
                             <td style={{ textAlign: 'right' }}>{r.aantal}</td>
-                            <td>{r.omschrijving}{r.commentaar && <div className="mt-0.5 italic text-[#6B6557]">{r.commentaar}</div>}</td>
+                            <td>{r.omschrijving}{[r.commentaar, ...(r.notities ?? [])].filter(Boolean).map((t, i) => <div key={i} className="mt-0.5 italic text-[#6B6557]">{t}</div>)}</td>
                             <td>{fiche || '—'}</td>
                             <td>{ARTIKEL_STATUSSEN.find(x => x.code === r.status)?.label ?? '—'}</td>
                           </tr>

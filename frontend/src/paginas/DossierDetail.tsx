@@ -239,7 +239,7 @@ export default function DossierDetail() {
                   className={clsx('focusring flex-1 whitespace-nowrap py-2 text-left text-sm font-semibold', aan ? 'text-inkt' : 'text-inkt-muted')}>
                   {`Project ${p.volgnummer}`}
                 </button>
-                <Badge status={p.status} />
+                {/* Geen status op de projecttab (Tom 7 dec); die staat in de planningkanban. */}
                 <ProjectMenu project={{ id: p.id, naam: `Project ${p.volgnummer}` }} vergrendeld={!!p.vergrendeld}
                   magVerwijderen={isBeheerder} onVerwijderd={() => {
                     // Naar een ander project van dit dossier, of terug naar de dossiers als er geen meer is.

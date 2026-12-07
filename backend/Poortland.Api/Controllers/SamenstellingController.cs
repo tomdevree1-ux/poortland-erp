@@ -76,6 +76,11 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
             .Where(n => regelIds.Contains(n.ProjectregelId) && n.VerwijderdOp == null)
             .GroupBy(n => n.ProjectregelId).Select(g => new { g.Key, Aantal = g.Count() })
             .ToDictionaryAsync(x => x.Key, x => x.Aantal);
+        // De tekst van het commentaar voor de afdruk (Tom 7 dec, 0085): het journaal is het enige commentaar.
+        var notitieTeksten = (await db.ProjectregelNotities.AsNoTracking()
+            .Where(n => regelIds.Contains(n.ProjectregelId) && n.VerwijderdOp == null)
+            .OrderBy(n => n.AangemaaktOp).Select(n => new { n.ProjectregelId, n.Tekst }).ToListAsync())
+            .GroupBy(n => n.ProjectregelId).ToDictionary(g => g.Key, g => g.Select(n => n.Tekst).ToList());
         var bonnen = await db.Werkbonnen.AsNoTracking()
             .Where(w => w.ProjectId == projectId && w.VerwijderdOp == null)
             .Select(w => new { w.Id, w.Type, w.PlaatsingNummer, w.Status, w.SubprojectId, w.Uitvoeringsdatum }).ToListAsync();
@@ -100,6 +105,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
                 r.Id, r.Rubriek, r.SubprojectId, r.OnderdeelId, r.ArtikelId, r.ArtikelCode, r.Omschrijving,
                 r.Aantal, r.OpdrachtSoort, r.GeplandeDatum, r.LsbType, r.LsbPlaatsingNummer, r.Status, r.WerkbonId,
                 aantalNotities = notities.GetValueOrDefault(r.Id),
+                notities = notitieTeksten.GetValueOrDefault(r.Id) ?? [],
                 r.Voorbehandeling, r.RalCode, r.Lakklasse, r.Werksoort,
                 r.Model, r.Materiaal, r.BreedteMm, r.HoogteMm, r.DiepteMm, r.MaatStandaard, r.Doorzichtigheid, r.Gewicht,
                 r.ToeleverancierVoorbehandeling, r.ToeleverancierLakwerk, r.Leverancier, r.Commentaar

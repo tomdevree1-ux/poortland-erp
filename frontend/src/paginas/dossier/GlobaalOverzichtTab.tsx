@@ -2,10 +2,11 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
 import { useNavigate } from '@tanstack/react-router'
-import { Box, CalendarClock, Hammer, PaintBucket, Plus, ShieldCheck, Wrench } from 'lucide-react'
+import { Box, CalendarClock, Hammer, MoreHorizontal, PaintBucket, Plus, ShieldCheck, Wrench } from 'lucide-react'
 import { api } from '../../lib/api'
 import { datum } from '../../lib/formaat'
 import ArtikelKiezer, { type ArtikelKeuze } from '../../ArtikelKiezer'
+import { NotitieJournaal } from './Notities'
 import { TyperingVelden, afgeleideKleur, algemeneInfoTekst, type Typering } from './Typering'
 import { type Kolom, type LsbType, kiesKolom, lsbKolommen, opKolom } from './lsb'
 import { RAL_KLEUREN, type RalKleur } from './ral'
@@ -479,10 +480,13 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                   className="text-sm font-semibold text-bronze-600 hover:underline">Open bon ↗</button>
               ) : undefined}>
               <div className="overflow-x-auto">
-                <table className="w-full border-separate border-spacing-0">
+                {/* Hekwerk, Automatisering, Accessoires en Afsluitingen hebben dezelfde tabelopbouw met vaste
+                    kolombreedtes, zonder Hoort bij en Details (Tom 7 dec). */}
+                <table className={clsx('w-full border-separate border-spacing-0', !opdracht && 'table-fixed')}>
+                  {!opdracht && <colgroup><col className="w-28" /><col className="w-36" /><col className="w-24" /><col /><col className="w-24" /></colgroup>}
                   <thead><tr>
                     {/* Status vooraan (Tom 6 dec). */}
-                    <Th>Status</Th>{!opdracht && <><Th>Code</Th><Th midden>Aantal</Th></>}<Th>Omschrijving</Th>{toonHoortBij && <Th>Hoort bij</Th>}{!opdracht && <Th>Details</Th>}
+                    <Th>Status</Th>{!opdracht && <><Th>Code</Th><Th midden>Aantal</Th></>}<Th>Omschrijving</Th>{opdracht && toonHoortBij && <Th>Hoort bij</Th>}
                     {/* Geen kolom Gepland meer: de datum uit de planning staat naast de titel (Tom 6 dec). */}
                     {opdracht && !vastWerk && <Th>Soort</Th>}
                     {kolommenRb.map(k => (
@@ -513,12 +517,11 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                             ? <input value={b.omschrijving} onChange={e => zetBewerk({ ...b, omschrijving: e.target.value })}
                                 className="focusring h-8 w-full rounded-control border border-inkt/15 bg-vlak-surface px-2 text-sm" />
                             : r.omschrijving}</Td>
-                          {toonHoortBij && <Td className="min-w-40 text-inkt-muted">{b
+                          {opdracht && toonHoortBij && <Td className="min-w-40 text-inkt-muted">{b
                             ? <Selecteer klein value={hoortBijWaarde(b)} onChange={e => zetBewerk({ ...b, ...hoortBijUit(e.target.value) })}>
                                 {hoortBijOpties.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}</Selecteer>
                             : [subNaam(r.subprojectId), onderdeelNaam(r)].filter(Boolean).join(' · ') || 'Algemeen'}</Td>}
                           {/* De gekozen behandeling in een eigen kolom (Tom 6 dec). */}
-                          {!opdracht && <Td className="text-sm text-inkt-body">{behandelingTekst(r)}</Td>}
                           {opdracht && <>
                             {!vastWerk && <Td className="min-w-36">{b
                               ? <Selecteer klein value={b.opdrachtSoort ?? ''} onChange={e => zetBewerk({ ...b, opdrachtSoort: e.target.value || null })}>
@@ -993,7 +996,8 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen }: { regel: Projectregel
         onClick={() => { zetVorm(uit(regel)); zetOpen(true) }}
         className={clsx('focusring inline-flex h-8 w-8 items-center justify-center rounded-control transition',
           samenvatting ? 'bg-bronze-500/15 text-bronze-600' : 'text-inkt-muted hover:text-bronze-600')}>
-        <PaintBucket size={16} />
+        {/* Drie puntjes in plaats van het verfpotje (Tom 7 dec); opent de productfiche. */}
+        <MoreHorizontal size={16} />
       </button>
       {/* Layout A (Tom 7 dec): bosgroene kop met de productnaam, twee kolommen met
           Product links en Voorbehandeling en Lakken rechts, labels boven de velden,
@@ -1055,12 +1059,14 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen }: { regel: Projectregel
                 ))}
               </div>
             </div>
-            {veld('Commentaar', (
-              <textarea value={vorm.commentaar} onChange={e => zetVorm({ ...vorm, commentaar: e.target.value })} rows={3}
-                className="focusring w-full rounded-control border border-inkt/15 bg-white px-3 py-2 text-sm" />
-            ))}
           </div>
           </fieldset>
+          {/* Commentaar is hetzelfde journaal als het ballonnetje in de planning (Tom 7 dec, 0085):
+              met tijdstip en auteur, ook toe te voegen als de fiche alleen te lezen is. */}
+          <div className="px-6 pb-5">
+            <div className="mb-1.5 text-sm font-semibold text-inkt">Commentaar</div>
+            <NotitieJournaal regelId={regel.id} compact />
+          </div>
           <div className="sticky bottom-0 flex justify-end gap-2 border-t border-inkt/10 bg-[#F7F2E8] px-6 py-3">
             <Knop type="button" variant="ghost" onClick={() => zetOpen(false)}>{alleenLezen ? 'Sluiten' : 'Annuleren'}</Knop>
             {!alleenLezen && <Knop type="submit" variant="primair">Opslaan</Knop>}
@@ -1082,10 +1088,8 @@ function ProjectBoom({ subprojecten, regels, filter, werkTab, bewerkbaar, onKies
   onKies: (filter: string, t: LsbType) => void; onNieuw: () => void; onBewerk: (s: Sub) => void; onVerwijder: (s: Sub) => void
   typering: Hoofdproject; onBewerkProject: () => void
 }) {
-  const tel = (f: string, t: LsbType) => regels.filter(r => (r.werksoort ?? 'plaatsing') === t && (!f || r.subprojectId === f.slice(2))).length
   const soorten = (f: string, ingesprongen: boolean) => WERK_SOORTEN.map(({ type, titel, icoon: Icoon }) => {
     const aan = filter === f && werkTab === type
-    const n = tel(f, type)
     return (
       <li key={type}>
         <button type="button" onClick={() => onKies(f, type)} aria-current={aan}
@@ -1093,7 +1097,7 @@ function ProjectBoom({ subprojecten, regels, filter, werkTab, bewerkbaar, onKies
             ingesprongen ? 'pl-7' : 'pl-2',
             aan ? 'bg-bronze-500/15 font-semibold text-bronze-600' : 'text-inkt-body hover:bg-bronze-500/[.06]')}>
           <Icoon size={15} className={aan ? 'text-bronze-600' : 'text-inkt-faint'} />{titel}
-          {n > 0 && <span className="ml-auto text-xs text-inkt-muted">{n}</span>}
+          {/* Geen aantallen meer achter de werksoorten in de boom (Tom 7 dec). */}
         </button>
       </li>
     )
