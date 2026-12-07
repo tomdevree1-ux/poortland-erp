@@ -15,7 +15,8 @@ public enum VacatureStatus { Concept, Zichtbaar, Gesloten }
 public enum FotoberichtStatus { Nieuw, Behandeld }
 
 public enum OfferteSoort { Prijsraming, Offerte }
-public enum OfferteStatus { Nieuw, Verzonden, Goedgekeurd, Geweigerd, Verlopen }
+// Vervangen: een oudere versie zodra een nieuwe versie verzonden is (0073, TS-05 L13).
+public enum OfferteStatus { Nieuw, Verzonden, Goedgekeurd, Geweigerd, Verlopen, Vervangen }
 public enum OrderStatus { Concept, Aangemaakt, InProductie, ExterneBehandeling, KlaarVoorMontage, Gemonteerd, Afgesloten, Geannuleerd }
 public enum BtwTarief { P0, P6, P21 }
 public enum OnderdeelStatus { Besteld, InProductie, Voorbehandeling, Lakwerk, KlaarVoorMontage, Gemonteerd }

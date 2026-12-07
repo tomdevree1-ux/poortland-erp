@@ -278,7 +278,7 @@ const badgeStijl: Record<string, string> = {
 }
 export const statusToon: Record<string, string> = {
   nieuw: 'frisgroen', prijsraming: 'brons', prijsofferte: 'brons', gewonnen: 'olijf', verloren: 'corten',
-  verzonden: 'brons', goedgekeurd: 'olijf', geweigerd: 'kritiek', verlopen: 'corten',
+  verzonden: 'brons', goedgekeurd: 'olijf', geweigerd: 'kritiek', verlopen: 'corten', vervangen: 'neutraal',
   aangemaakt: 'neutraal', inProductie: 'brons', externeBehandeling: 'brons',
   klaarVoorMontage: 'brons', gemonteerd: 'olijf', afgesloten: 'olijf', geannuleerd: 'kritiek',
   concept: 'neutraal', gepubliceerd: 'olijf', gearchiveerd: 'neutraal',
@@ -294,7 +294,7 @@ export const statusToon: Record<string, string> = {
 }
 export const statusTekst: Record<string, string> = {
   nieuw: 'Nieuw', prijsraming: 'Prijsraming', prijsofferte: 'Prijsofferte', gewonnen: 'Gewonnen', verloren: 'Verloren',
-  verzonden: 'Verzonden', goedgekeurd: 'Goedgekeurd', geweigerd: 'Geweigerd', verlopen: 'Verlopen',
+  verzonden: 'Verzonden', goedgekeurd: 'Goedgekeurd', geweigerd: 'Geweigerd', verlopen: 'Verlopen', vervangen: 'Vervangen',
   aangemaakt: 'Aangemaakt', inProductie: 'In productie', externeBehandeling: 'Externe behandeling',
   klaarVoorMontage: 'Klaar voor montage', gemonteerd: 'Gemonteerd', afgesloten: 'Afgesloten',
   geannuleerd: 'Geannuleerd', concept: 'Concept', gepubliceerd: 'Gepubliceerd', gearchiveerd: 'Gearchiveerd',
@@ -436,6 +436,23 @@ export function Td({ children, rechts, className }: { children?: ReactNode; rech
   return <td className={clsx('border-b border-inkt/[.06] px-3 py-2.5 text-sm', rechts && 'cijfers text-right', className)}>{children}</td>
 }
 
+
+/* Esc annuleert overal een bewerking die op de pagina zelf openstaat (Tom 7 dec,
+   platformregel). Een pop-up of zwevend paneel gaat voor: dat sluit eerst met Esc. */
+export function useEscAnnuleer(actief: boolean, annuleer: () => void) {
+  const terug = useRef(annuleer)
+  terug.current = annuleer
+  useEffect(() => {
+    if (!actief) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      if (document.querySelector('[role="dialog"], [data-zwevend]')) return
+      terug.current()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [actief])
+}
 
 /* Platform UX regels (README): rijen zijn klikbaar zonder Openen knoppen en
    bewerken start altijd bewust via het potlood, met Opslaan en Annuleren. */

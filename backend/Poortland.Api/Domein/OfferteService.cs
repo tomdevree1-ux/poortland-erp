@@ -38,7 +38,10 @@ public class OfferteService(
         return offerte;
     }
 
-    async Task<Offerte> MaakIntern(Guid? projectId, Guid? leadId, Taal? taal, OfferteSoort soort)
+    // Nummer en versie (TS-05 L13): een nieuwe offerte krijgt een nieuw nummer en versie 1,
+    // een nieuwe versie geeft het nummer van de bron en de volgende versie mee.
+    async Task<Offerte> MaakIntern(Guid? projectId, Guid? leadId, Taal? taal, OfferteSoort soort,
+        string? nummerVanBron = null, int versie = 1)
     {
         Project? project = null;
         if (projectId is { } pid)
@@ -48,12 +51,7 @@ public class OfferteService(
         if (project is null && lead is null)
             throw new DomeinFout("Een raming of offerte hoort bij een dossier of een lead.");
         var dagen = await instellingen.Getal("offerte_geldigheid_dagen", 30);
-        var nummer = await VolgendNummer();
-        // Versies tellen per project, of per lead zolang er geen dossier is.
-        var reeks = projectId is { } p2
-            ? db.Offertes.Where(o => o.ProjectId == p2)
-            : db.Offertes.Where(o => o.LeadId == leadId && o.ProjectId == null);
-        var versie = (await reeks.MaxAsync(o => (int?)o.VersieOfferte) ?? 0) + 1;
+        var nummer = nummerVanBron ?? await VolgendNummer();
         // Btw verlegd voorstellen bij een onderneming met btw nummer; de
         // verkoper kan dit altijd zelf uitzetten (feedback 2026-09-13).
         var btwVerlegd = project is not null
@@ -82,7 +80,14 @@ public class OfferteService(
     {
         var bron = await db.Offertes.Include(o => o.Regels).Include(o => o.Bijlagen).FirstOrDefaultAsync(o => o.Id == offerteId)
             ?? throw new DomeinFout("Offerte niet gevonden.");
-        var nieuw = await MaakIntern(bron.ProjectId, bron.LeadId, bron.Taal, bron.Soort);
+        // Een nieuwe versie vertrekt van de laatste verzonden versie van dit nummer (TS-05 L13).
+        if (bron.Status is not (OfferteStatus.Verzonden or OfferteStatus.Geweigerd or OfferteStatus.Verlopen))
+            throw new DomeinFout("Enkel van een verzonden, geweigerde of verlopen offerte maak je een nieuwe versie.");
+        var hoogste = await db.Offertes.Where(o => o.Nummer == bron.Nummer && o.VerwijderdOp == null)
+            .MaxAsync(o => o.VersieOfferte);
+        if (hoogste != bron.VersieOfferte)
+            throw new DomeinFout($"Er bestaat al een nieuwere versie (v{hoogste}) van {bron.Nummer}.");
+        var nieuw = await MaakIntern(bron.ProjectId, bron.LeadId, bron.Taal, bron.Soort, bron.Nummer, hoogste + 1);
         nieuw.KortingPercentage = bron.KortingPercentage;
         nieuw.KortingBedrag = bron.KortingBedrag;
         nieuw.BtwVerlegd = bron.BtwVerlegd;
@@ -372,6 +377,8 @@ public class OfferteService(
     public async Task<Offerte> Verzenden(Guid id, VerzendInvoer? invoer = null)
     {
         var offerte = await Laad(id);
+        if (offerte.Status is OfferteStatus.Vervangen or OfferteStatus.Goedgekeurd)
+            throw new DomeinFout("Deze versie kan niet meer verzonden worden.");
         if (!offerte.Regels.Any(r => r.VerwijderdOp is null))
             throw new DomeinFout("Een offerte zonder regels kan niet verzonden worden.");
         // Ontvanger: de klant van het dossier, of de lead zolang er nog geen dossier is.
@@ -389,6 +396,12 @@ public class OfferteService(
         var tekstInvoer = string.IsNullOrWhiteSpace(invoer?.Tekst) ? voorstel.Tekst : invoer!.Tekst!.Trim();
         offerte.Status = OfferteStatus.Verzonden;
         offerte.VerzondenOp = DateTimeOffset.UtcNow;
+        // Oudere versies van hetzelfde nummer gelden niet meer (TS-05 L13).
+        var ouder = await db.Offertes.Where(o => o.Nummer == offerte.Nummer && o.VersieOfferte < offerte.VersieOfferte
+                && o.VerwijderdOp == null
+                && (o.Status == OfferteStatus.Verzonden || o.Status == OfferteStatus.Verlopen || o.Status == OfferteStatus.Geweigerd))
+            .ToListAsync();
+        foreach (var o in ouder) o.Status = OfferteStatus.Vervangen;
 
         var (bedrijf, voorwaarden, voorschotPct) = await LaadSjabloonGegevens();
         var pdfBytes = pdf.Genereer(offerte, bedrijf, voorwaarden, voorschotPct, await FotoBytes(offerte.Id), klant);

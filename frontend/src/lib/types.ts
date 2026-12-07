@@ -2,7 +2,7 @@
 // De vijf kolommen van het leadbord, in de volgorde van de verkoopweg (TS-04 sectie 3).
 export type LeadStatus = 'nieuw' | 'prijsraming' | 'prijsofferte' | 'gewonnen' | 'verloren'
 export type LeadKanaal = 'telefoon' | 'email' | 'webformulier' | 'socialeMedia' | 'contactWebsite' | 'offerteaanvraagWebsite'
-export type OfferteStatus = 'nieuw' | 'verzonden' | 'goedgekeurd' | 'geweigerd' | 'verlopen'
+export type OfferteStatus = 'nieuw' | 'verzonden' | 'goedgekeurd' | 'geweigerd' | 'verlopen' | 'vervangen'
 export type OrderStatus = 'aangemaakt' | 'inProductie' | 'externeBehandeling' | 'klaarVoorMontage' | 'gemonteerd' | 'afgesloten' | 'geannuleerd'
 export type BtwTarief = 'p0' | 'p6' | 'p21'
 export type Eenheid = 'stuk' | 'lopendeMeter' | 'vierkanteMeter'

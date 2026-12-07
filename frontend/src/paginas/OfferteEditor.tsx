@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { Plus, Send, Trash2, X } from 'lucide-react'
+import { FileDown, Plus, Send, Trash2, X } from 'lucide-react'
 import { clsx } from 'clsx'
 import { api } from '../lib/api'
 import { datum, euro } from '../lib/formaat'
 import type { BtwTarief, Lead, Offerte, Offerteregel } from '../lib/types'
 import VerzendWizard from './VerzendWizard'
 import ContactHeader, { bewaarNaarBron, contactUit, KopChip } from '../ContactHeader'
-import { Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, TekstVak, Th, statusTekst } from '../ui'
+import { Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, useEscAnnuleer, TekstVak, Th, statusTekst } from '../ui'
 
 /* Offerte editor (TS-05, opbouw Tom 2026-12-06).
    Algemeen: offertedatum (standaard vandaag), geldigheid in dagen, model, btw verlegd,
@@ -142,6 +142,8 @@ export default function OfferteEditor() {
     if (offerte) laadUit(offerte)
     zetFout(undefined); zetBewerkModus(false)
   }
+  // Esc annuleert het bewerken, zoals de knop Annuleren (Tom 7 dec).
+  useEscAnnuleer(bewerkModus, annuleerBewerken)
 
   const leegRegel = (): Offerteregel => ({ soort: 'vrij', omschrijving: '', aantal: 1, eenheid: 'stuk', eenheidsprijs: 0,
     kortingBedrag: 0, kortingSoort: 'procent', kortingWaarde: 0, btw: 'p21' })
@@ -218,7 +220,11 @@ export default function OfferteEditor() {
           <div className="flex items-center gap-2">
             {/* Bewerken via het potlood (platformregel); geen aparte omzetstap meer: een bewaard document is de offerte (Tom 6 dec). */}
             {magBewerken && <PotloodKnop onClick={() => zetBewerkModus(true)} label="Offerte bewerken" />}
-            <Knop variant="neutraal" onClick={() => api.download(`/offertes/${offerte.id}/pdf`)}>PDF</Knop>
+            {/* PDF als icoon in dezelfde lijn als potlood en vliegertje (Tom 7 dec). */}
+            <button type="button" onClick={() => api.download(`/offertes/${offerte.id}/pdf`)} aria-label="PDF downloaden" title="PDF downloaden"
+              className="focusring flex h-8 w-8 items-center justify-center rounded-control text-inkt-muted hover:bg-bronze-500/10 hover:text-bronze-600">
+              <FileDown size={15} strokeWidth={1.8} />
+            </button>
             {magBewerken && offerte.regels.length > 0 &&
               <button type="button" onClick={() => zetVerzendOpen(true)} aria-label="Verzenden" title="Verzenden"
                 className="focusring flex h-8 w-8 items-center justify-center rounded-control text-inkt-muted hover:bg-bronze-500/10 hover:text-bronze-600">
@@ -226,7 +232,8 @@ export default function OfferteEditor() {
               </button>}
             {offerte.status === 'verzonden' && <Knop variant="primair" onClick={() => akkoord.mutate()}>Akkoord klant ↗</Knop>}
             {offerte.status === 'verzonden' && <Knop variant="ghost" onClick={() => zetWeigerOpen(true)}>Weigeren</Knop>}
-            {(offerte.status === 'verzonden' || offerte.status === 'goedgekeurd' || offerte.status === 'geweigerd' || offerte.status === 'verlopen') &&
+            {/* Nieuwe versie: zelfde nummer, versie plus één (TS-05 L13). */}
+            {(offerte.status === 'verzonden' || offerte.status === 'geweigerd' || offerte.status === 'verlopen') &&
               <Knop variant="neutraal" onClick={() => nieuweVersie.mutate()}>Nieuwe versie</Knop>}
           </div>
         )} />
@@ -252,7 +259,9 @@ export default function OfferteEditor() {
       {fout && <div className="mb-4"><Melding soort="fout">{fout}</Melding></div>}
       {!magBewerken && offerte.status !== 'goedgekeurd' && (
         <div className="mb-4"><Melding soort="info">
-          Deze versie is {statusTekst[offerte.status]?.toLowerCase() ?? offerte.status}. Wijzigingen vragen een nieuwe versie (TS-05).
+          {offerte.status === 'vervangen'
+            ? <>Deze versie is vervangen door een nieuwere versie van {offerte.nummer}.</>
+            : <>Deze versie is {statusTekst[offerte.status]?.toLowerCase() ?? offerte.status}. Wijzigingen vragen een nieuwe versie (TS-05).</>}
         </Melding></div>
       )}
 

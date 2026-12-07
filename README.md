@@ -34,6 +34,7 @@ Controleer bij elk nieuw of gewijzigd scherm automatisch of ze kloppen.
   duidelijke knop Bewerken. Pas dan worden velden bewerkbaar en verschijnen
   Opslaan en Annuleren. Na opslaan of annuleren keert het scherm terug naar
   leesmodus.
+- Esc annuleert elke bewerking die op de pagina openstaat, net als de knop Annuleren (`useEscAnnuleer` uit ui.tsx). Een pop-up of zwevend paneel sluit eerst. Elk nieuw bewerkvak op een pagina krijgt deze hook (Tom 7 dec).
 - Domeinacties (kwalificeren, verzenden, publiceren, archiveren en dergelijke)
   zijn geen bewerkingen en blijven gewone actieknoppen.
 
@@ -294,6 +295,8 @@ Bewaren via `PUT /api/v1/samenstelling/regels/{id}/behandeling`. Toegepast op de
 **0070 en 0071 concept en valideren (2026-12-06).** Nieuwe eerste status `concept` in `order_status` (0070 apart, een nieuwe enumwaarde is pas na de transactie bruikbaar). `project.vergrendeld`, `gevalideerd_op`, `gevalideerd_door`; standaardstatus concept; overgang concept naar aangemaakt; `systeem` krijgt RC op werkbon om bij het valideren bonnen klaar te zetten. Routes `POST /projecten/{id}/valideren` en `/ontgrendelen`; de samenstelling weigert wijzigingen aan een vergrendeld project (409), de status per lijn niet. Afdrukvoorbeeld op `/afdruk/{projectId}?sel=`.
 
 **0072 systeem wijzigt werkbon (2026-12-06).** `systeem` krijgt RCU op werkbon, zodat opnieuw valideren verwijderde lijnen van niet getekende bonnen haalt.
+
+**0073 en 0074 offerteversies (2026-12-07).** Nieuwe status `vervangen` (0073, eigen migratie omdat een nieuwe enumwaarde niet in dezelfde transactie bruikbaar is). 0074: uniek wordt (nummer, versie) in plaats van het nummer alleen, de index per project valt weg, overgangen naar vervangen en alle bestaande offertes terug op versie 1. Een nieuwe offerte krijgt een nieuw nummer en v1; een nieuwe versie houdt het nummer en zet bij verzenden de oudere versies op vervangen (TS-05 L13).
 
 ## Lokaal draaien
 

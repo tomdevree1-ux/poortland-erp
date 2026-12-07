@@ -9,7 +9,7 @@ import ArtikelKiezer, { type ArtikelKeuze } from '../../ArtikelKiezer'
 import { type Kolom, type LsbType, kiesKolom, lsbKolommen, opKolom } from './lsb'
 import { RAL_KLEUREN, type RalKleur } from './ral'
 import { DOORZICHTIGHEDEN, GEWICHTEN, KENMERK_RUBRIEKEN, LAKKLASSEN, MATERIALEN, POORTMODELLEN, POORTTYPES, VOORBEHANDELINGEN, type Kenmerk } from './kenmerken'
-import { Badge, Invoer, Knop, Melding, Modaal, Paneel, PlusKnop, PotloodKnop, Selecteer, Th, Td, VuilbakKnop, Zwevend } from '../../ui'
+import { Badge, Invoer, Knop, Melding, Modaal, Paneel, PlusKnop, PotloodKnop, Selecteer, Th, Td, VuilbakKnop, Zwevend, useEscAnnuleer } from '../../ui'
 
 /* Samenstelling van een dossier (migratie 0051, Tom 2026-11-18).
    Links de subprojecten met hun onderdelen en vleugelmaten, rechts het globaal
@@ -252,6 +252,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
     onSuccess: () => { zetNieuw(null); ververs() }, onError: bijFout
   })
   const [bewerk, zetBewerk] = useState<Projectregel | null>(null)
+  useEscAnnuleer(!!bewerk, () => zetBewerk(null)) // Esc = Annuleren (Tom 7 dec)
 
   if (!data) return null
   const kolommen = lsbKolommen(data.lsbPlaatsingen)
@@ -730,7 +731,8 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen }: { regel: Projectregel
           samenvatting ? 'bg-bronze-500/15 text-bronze-600' : 'text-inkt-muted hover:text-bronze-600')}>
         <PaintBucket size={16} />
       </button>
-      <Modaal open={open} titel="Productfiche" breed onSluit={() => zetOpen(false)}>
+      {/* Titel is het product zelf, geen kop "Productfiche" (Tom 7 dec). */}
+      <Modaal open={open} titel={regel.omschrijving || 'Product'} breed onSluit={() => zetOpen(false)}>
         <form className="space-y-4" onSubmit={e => {
           e.preventDefault()
           const n = (v: string) => v.trim() || null
@@ -744,7 +746,6 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen }: { regel: Projectregel
           })
           zetOpen(false)
         }}>
-          <p className="text-sm font-semibold text-inkt">{regel.omschrijving}</p>
           {/* Veldnamen naast de velden (Tom 6 dec); velden volgens de productlijst van Jef. */}
           <fieldset disabled={alleenLezen} className="contents">
           <div className="grid max-h-[65vh] grid-cols-[150px_minmax(0,1fr)] items-center gap-x-4 gap-y-3 overflow-y-auto overflow-x-hidden pr-1">

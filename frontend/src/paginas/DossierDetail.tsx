@@ -9,6 +9,8 @@ import { OpdrachtgeverKop } from '../Opdrachtgever'
 import { ProjectMenu } from './dossier/ProjectActies'
 import type { Klant, MedewerkerKeuze, Offerte, Onderdeel, OnderdeelStatus, PlanningsItemRij, ProductieData, WerkbonRij } from '../lib/types'
 import { faseTekst } from './Planning'
+import { groepeerVersies } from '../lib/offertes'
+import { ChevronDown } from 'lucide-react'
 import { werkbonTitel } from './Veld'
 import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PlusKnop, PotloodKnop, Selecteer, Selectievak, Th, Td, VuilbakKnop, rijKlik, statusTekst } from '../ui'
 import ProductieTab from './dossier/ProductieTab'
@@ -47,6 +49,7 @@ export default function DossierDetail() {
   const navigeer = useNavigate()
   const qc = useQueryClient()
   const [tab, zetTab] = useState<'globaal' | 'overzicht' | 'productie' | 'offertes' | 'facturatie' | 'communicatie'>('globaal')
+  const [offerteOpen, zetOfferteOpen] = useState<string | null>(null) // uitgeklapte versies per offertenummer
   const [openFactuur, zetOpenFactuur] = useState<string | null>(null)
   // Gekozen subproject in de projectenlijst links (filtert de samenstelling).
   const [subFilter, zetSubFilter] = useState('')
@@ -175,7 +178,7 @@ export default function DossierDetail() {
   const tabs = [
     ['globaal', 'Projecten'],
     ['communicatie', 'Communicatie'],
-    ['offertes', `Offertes (${fin?.offertes.length ?? offertes.length})`],
+    ['offertes', `Offertes (${(fin ? groepeerVersies(fin.offertes) : groepeerVersies(offertes)).length})`],
     ['facturatie', `Facturatie (${fin?.facturen.length ?? 0})`]
   ] as const
   const projectNaam = (id?: string) => {
@@ -396,12 +399,28 @@ export default function DossierDetail() {
           <table className="w-full border-separate border-spacing-0">
             <thead><tr><Th>Nummer</Th><Th>Project</Th><Th>Soort</Th><Th>Datum</Th><Th>Status</Th><Th>Order</Th><Th rechts>Totaal excl.</Th></tr></thead>
             <tbody>
-              {(fin?.offertes ?? []).map(o => {
+              {/* Eén rij per offertenummer, oudere versies via het pijltje (TS-05 L13). */}
+              {groepeerVersies(fin?.offertes ?? []).flatMap(({ laatste, ouder }) => [laatste, ...(offerteOpen === laatste.nummer ? ouder : [])].map((o, i) => {
                 const ord = fin?.orders.find(x => x.offerteId === o.id)
+                const oud = i > 0
                 return (
-                  <tr key={o.id} className={rijKlik}
+                  <tr key={o.id} className={clsx(rijKlik, oud && 'bg-inkt/[.02] text-inkt-muted')}
                     onClick={() => navigeer({ to: '/offertes/$offerteId', params: { offerteId: o.id } })}>
-                    <Td className="font-semibold">{o.nummer} <span className="font-normal text-inkt-muted">v{o.versieOfferte}</span></Td>
+                    <Td className={oud ? 'pl-8' : 'font-semibold'}>
+                      <span className="inline-flex items-center gap-1">
+                        {oud ? <span>v{o.versieOfferte}</span>
+                          : <>{o.nummer} <span className="font-normal text-inkt-muted">v{o.versieOfferte}</span></>}
+                        {!oud && ouder.length > 0 && (
+                          <button type="button" aria-expanded={offerteOpen === o.nummer}
+                            aria-label={offerteOpen === o.nummer ? 'Vorige versies verbergen' : 'Vorige versies tonen'}
+                            title={offerteOpen === o.nummer ? 'Vorige versies verbergen' : `Vorige versies tonen (${ouder.length})`}
+                            onClick={e => { e.stopPropagation(); zetOfferteOpen(offerteOpen === o.nummer ? null : o.nummer) }}
+                            className="focusring ml-1 flex h-7 w-7 items-center justify-center rounded-control text-inkt-muted hover:bg-bronze-500/10 hover:text-bronze-600">
+                            <ChevronDown size={15} strokeWidth={1.8} className={clsx('transition', offerteOpen === o.nummer && 'rotate-180')} />
+                          </button>
+                        )}
+                      </span>
+                    </Td>
                     <Td>{projectNaam(o.projectId)}</Td>
                     <Td>{o.soort === 'prijsraming' ? 'Prijsraming' : 'Offerte'}</Td>
                     <Td className="whitespace-nowrap">{datum(o.offerteDatum)}</Td>
@@ -410,7 +429,7 @@ export default function DossierDetail() {
                     <Td rechts>{euro(o.totaalExclBtw)}</Td>
                   </tr>
                 )
-              })}
+              }))}
               {fin && !fin.offertes.length && <tr><Td className="text-inkt-muted">Nog geen offertes in dit dossier.</Td></tr>}
             </tbody>
           </table>
