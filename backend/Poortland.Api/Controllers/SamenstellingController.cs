@@ -17,7 +17,8 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
 {
     public record SubprojectInvoer(string Naam, string? Locatie, string? Soort, string? Type, int? Vleugels, string? Werfadres,
         string? Model = null, string? Kleur = null, string? AlgemeneInfo = null, string? AlgemeneInfoVrij = null);
-    public record TyperingInvoer(string? Model, string? Kleur, string? AlgemeneInfo, string? AlgemeneInfoVrij);
+    public record TyperingInvoer(string? Model, string? Kleur, string? AlgemeneInfo, string? AlgemeneInfoVrij,
+        string? Naam = null, string? Locatie = null, string? Werfadres = null, string? Soort = null, string? Type = null);
     static readonly string[] AlgemeneInfoCodes = ["EV", "DV", "VH", "SR", "DSR", "SV", "DSV", "AFSP", "balustrade", "trapleuning", "raambeveiliging", "vrij"];
     // Controleert de typering; geeft een fouttekst of null (0082).
     static string? TyperingFout(string? model, string? kleur, string? info, string? vrij)
@@ -86,7 +87,8 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         return Ok(new
         {
             lsbPlaatsingen = hoogste,
-            typering = new { project.Model, project.Kleur, project.AlgemeneInfo, project.AlgemeneInfoVrij },
+            typering = new { project.Model, project.Kleur, project.AlgemeneInfo, project.AlgemeneInfoVrij,
+                project.Naam, project.Locatie, project.Werfadres, project.Soort, project.Type },
             subprojecten = subprojecten.Select(s => new
             {
                 s.Id, s.Naam, s.Locatie, s.Werfadres, s.Soort, s.Type, s.Volgnummer, s.Model, s.Kleur, s.AlgemeneInfo, s.AlgemeneInfoVrij,
@@ -210,6 +212,13 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         if (TyperingFout(Leeg(invoer.Model), Leeg(invoer.Kleur), Leeg(invoer.AlgemeneInfo), Leeg(invoer.AlgemeneInfoVrij)) is { } tf) return Fout(tf);
         project.Model = Leeg(invoer.Model); project.Kleur = Leeg(invoer.Kleur); project.AlgemeneInfo = Leeg(invoer.AlgemeneInfo);
         project.AlgemeneInfoVrij = project.AlgemeneInfo == "vrij" ? Leeg(invoer.AlgemeneInfoVrij) : null;
+        // Hoofdproject: dezelfde gegevens als een subproject (0083, Tom 7 dec).
+        if (Leeg(invoer.Soort) is { } soort && !SamenstellingService.Soorten.Contains(soort)) return Fout("Onbekend soort.");
+        if (Leeg(invoer.Locatie) is { Length: > 200 }) return Fout("De locatie is hoogstens 200 tekens.");
+        if (Leeg(invoer.Type) is { Length: > 120 }) return Fout("Het type is hoogstens 120 tekens.");
+        if (Leeg(invoer.Naam) is { } naam) project.Naam = naam;
+        project.Locatie = Leeg(invoer.Locatie); project.Soort = Leeg(invoer.Soort); project.Type = Leeg(invoer.Type);
+        project.Werfadres = Leeg(invoer.Werfadres) ?? "";
         await db.SaveChangesAsync();
         return Ok(new { project.Id });
     }

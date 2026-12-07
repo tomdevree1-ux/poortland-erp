@@ -25,6 +25,10 @@ public class Project : BasisEntiteit
     public string? Kleur { get; set; }
     public string? AlgemeneInfo { get; set; }
     public string? AlgemeneInfoVrij { get; set; }
+    // Hoofdproject zoals een subproject (0083): locatie, soort en type.
+    public string? Locatie { get; set; }
+    public string? Soort { get; set; }
+    public string? Type { get; set; }
     public DateTimeOffset? GevalideerdOp { get; set; }
     public Guid? GevalideerdDoor { get; set; }
     public int GarantieMaanden { get; set; } = 24;

@@ -29,12 +29,19 @@ public class PlanningController(PoortlandDbContext db, ClaimsContext claims) : C
             .ToDictionaryAsync(m => m.Id, m => ($"{m.Voornaam} {m.Naam}").Trim());
         var ploegen = await db.Ploegen.AsNoTracking().Where(p => p.VerwijderdOp == null)
             .ToDictionaryAsync(p => p.Id, p => p.Naam);
+        // Inschatting van de plaatsing per project (0080, 0081, Tom 7 dec).
+        var projectIds = items.Select(i => i.ProjectId).Distinct().ToList();
+        var inschattingen = (await db.RubriekKenmerken.AsNoTracking()
+            .Where(k => projectIds.Contains(k.ProjectId) && k.Rubriek == "opdracht" && k.VerwijderdOp == null)
+            .Select(k => new { k.ProjectId, k.SubprojectId, k.AantalPlaatsers, k.DagenWerk, k.UrenWerk, k.Transport })
+            .ToListAsync()).GroupBy(k => k.ProjectId).ToDictionary(g => g.Key, g => g.ToList());
         return Ok(items.Select(p => new
         {
             p.Id, p.ProjectId, p.Fase, p.GeplandeDatum, p.Status, p.BenodigdeMaterialen, p.Klantafspraken,
             p.MedewerkerId, p.PloegId,
             toegewezene = p.PloegId is { } pl && ploegen.TryGetValue(pl, out var pn) ? pn
                 : (p.MedewerkerId is { } me && medewerkers.TryGetValue(me, out var mn) ? mn : "—"),
+            inschatting = inschattingen.GetValueOrDefault(p.ProjectId) ?? [],
             project = new
             {
                 p.Project!.Id, p.Project.Nummer, p.Project.Werfadres,

@@ -6,7 +6,7 @@ import { Box, CalendarClock, Hammer, PaintBucket, Plus, ShieldCheck, Wrench } fr
 import { api } from '../../lib/api'
 import { datum } from '../../lib/formaat'
 import ArtikelKiezer, { type ArtikelKeuze } from '../../ArtikelKiezer'
-import { TyperingVelden, afgeleideKleur, typeringTekst, type Typering } from './Typering'
+import { TyperingVelden, afgeleideKleur, algemeneInfoTekst, type Typering } from './Typering'
 import { type Kolom, type LsbType, kiesKolom, lsbKolommen, opKolom } from './lsb'
 import { RAL_KLEUREN, type RalKleur } from './ral'
 import { DOORZICHTIGHEDEN, GEWICHTEN, KENMERK_RUBRIEKEN, LAKKLASSEN, MATERIALEN, POORTMODELLEN, POORTTYPES, VOORBEHANDELINGEN, type Kenmerk } from './kenmerken'
@@ -20,6 +20,8 @@ import { Badge, Invoer, Knop, Melding, Modaal, Paneel, PlusKnop, PotloodKnop, Se
 
 type OnderdeelS = { id: string; ouderId?: string | null; naam: string; breedteMm?: number | null; hoogteMm?: number | null }
 type Bon = Samenstelling['werkbonnen'][number]
+// Hoofdproject (Tom 7 dec): dezelfde gegevens als een subproject (0082, 0083).
+type Hoofdproject = Typering & { naam?: string | null; locatie?: string | null; werfadres?: string | null; soort?: string | null; type?: string | null }
 type Sub = { id: string; naam: string; locatie?: string | null; werfadres?: string | null; soort: string; type?: string | null; onderdelen: OnderdeelS[] } & Typering
 export type Projectregel = {
   id: string; rubriek: Rubriek; subprojectId?: string | null; onderdeelId?: string | null
@@ -41,7 +43,7 @@ type Productfiche = Pick<Projectregel, 'voorbehandeling' | 'ralCode' | 'lakklass
   | 'diepteMm' | 'maatStandaard' | 'doorzichtigheid' | 'gewicht' | 'toeleverancierVoorbehandeling' | 'toeleverancierLakwerk'
   | 'leverancier' | 'commentaar'>
 type Samenstelling = {
-  lsbPlaatsingen: number; subprojecten: Sub[]; regels: Projectregel[]; typering?: Typering
+  lsbPlaatsingen: number; subprojecten: Sub[]; regels: Projectregel[]; typering?: Hoofdproject
   werkbonnen: { id: string; type: LsbType; plaatsingNummer?: number | null; status: string; subprojectId?: string | null; uitvoeringsdatum?: string | null }[]
   kenmerken?: Kenmerk[]
 }
@@ -172,14 +174,17 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
     mutationFn: (id: string) => api.del(`/samenstelling/subprojecten/${id}`),
     onSuccess: () => { if (filter.startsWith('s:')) zetFilter(''); ververs() }, onError: bijFout
   })
-  // Typering van het project zelf, via het potlood naast Volledig project (Tom 7 dec, 0082).
-  const [projTyp, zetProjTyp] = useState<Typering | null>(null)
+  // Het hoofdproject (vroeger Volledig project): dezelfde gegevens als een subproject, via het potlood in de boom (Tom 7 dec, 0082, 0083).
+  const [projTyp, zetProjTyp] = useState<Hoofdproject | null>(null)
   const bewaarProjTyp = useMutation({
     mutationFn: () => api.patch(`/samenstelling/projecten/${projectId}/typering`, {
       model: projTyp!.model || null, kleur: projTyp!.kleur || null,
-      algemeneInfo: projTyp!.algemeneInfo || null, algemeneInfoVrij: projTyp!.algemeneInfoVrij || null
+      algemeneInfo: projTyp!.algemeneInfo || null, algemeneInfoVrij: projTyp!.algemeneInfoVrij || null,
+      naam: projTyp!.naam || null, locatie: projTyp!.locatie || null, werfadres: projTyp!.werfadres || null,
+      soort: projTyp!.soort || null, type: projTyp!.type || null
     }),
-    onSuccess: () => { zetProjTyp(null); ververs() }, onError: bijFout
+    onSuccess: () => { zetProjTyp(null); ververs(); qc.invalidateQueries({ queryKey: ['dossier', projectId] }); qc.invalidateQueries({ queryKey: ['dossier-shell'] }) },
+    onError: bijFout
   })
   const [onderdeelOpen, zetOnderdeelOpen] = useState<null | { id?: string; subprojectId: string; ouderId?: string; naam: string; breedte: string; hoogte: string }>(null)
   const bewaarOnderdeel = useMutation({
@@ -279,6 +284,21 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
   const [bewerk, zetBewerk] = useState<Projectregel | null>(null)
   useEscAnnuleer(!!bewerk, () => zetBewerk(null)) // Esc = Annuleren (Tom 7 dec)
 
+  // Plaatsingsbonnen: elke aangevinkte plaatsing per (sub)project wordt een LSB Plaatsing (Tom 7 dec).
+  const plaatsingsbonnen = useMutation({
+    mutationFn: () => api.post<{ nieuweBonnen: number; nieuweLijnen: number; bijgewerkt: number; verwijderdeLijnen: number }>(`/projecten/${projectId}/plaatsingsbonnen`, {}),
+    onSuccess: a => {
+      const delen = [
+        a.nieuweBonnen ? `${a.nieuweBonnen} ${a.nieuweBonnen === 1 ? 'bon' : 'bonnen'} aangemaakt` : '',
+        a.nieuweLijnen ? `${a.nieuweLijnen} ${a.nieuweLijnen === 1 ? 'lijn' : 'lijnen'} toegevoegd` : '',
+        a.bijgewerkt ? `${a.bijgewerkt} bijgewerkt` : '',
+        a.verwijderdeLijnen ? `${a.verwijderdeLijnen} van de bon gehaald` : ''
+      ].filter(Boolean)
+      zetMelding(delen.length ? `Plaatsingsbonnen: ${delen.join(', ')}.` : 'De plaatsingsbonnen waren al up-to-date.')
+      ververs(); qc.invalidateQueries({ queryKey: ['dossier-werkbonnen', projectId] }); qc.invalidateQueries({ queryKey: ['dossier', projectId] })
+    },
+    onError: bijFout
+  })
   // Nieuw bezoek (herstelling of onderhoud) of lijnen bij een open bezoek (TS-06 L35).
   const [bezoekInvoer, zetBezoekInvoer] = useState<string | null>(null) // 'nieuw' of het id van een open bon
   const bezoek = useMutation({
@@ -433,12 +453,14 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                 })()}
               </span>
             )}
-              actie={rb.sleutel === 'hekwerk' ? (() => {
-                const subId = filter ? filter.slice(2) : null
-                const k: Kenmerk = data.kenmerken?.find(x => x.rubriek === rb.sleutel && (x.subprojectId ?? null) === subId)
-                  ?? { rubriek: rb.sleutel as Kenmerk['rubriek'], subprojectId: subId }
-                return <KenmerkBand kenmerk={{ ...k, subprojectId: subId }} vast={vast} onWijzig={v => bewaarKenmerk.mutate(v)} />
-              })() : groep.bon ? (
+              actie={opdracht && werkTab === 'plaatsing' ? (
+                /* Plaatsingsbonnen aanmaken of bijwerken (Tom 7 dec, TS-06 L51); vervangt Valideren.
+                   Geen Type meer bij Hekwerk: dat staat nu als algemene info op het (sub)project. */
+                <Knop type="button" variant="primair" disabled={plaatsingsbonnen.isPending || data.regels.every(r => (r.werksoort ?? 'plaatsing') !== 'plaatsing')}
+                  onClick={() => plaatsingsbonnen.mutate()}>
+                  {plaatsingsbonnen.isPending ? 'Bezig…' : data.werkbonnen.some(b => b.type === 'plaatsing') ? 'Bonnen bijwerken' : 'Aanmaken'}
+                </Knop>
+              ) : groep.bon ? (
                 <button type="button" onClick={() => naarBon({ to: '/veld', search: { bon: groep.bon!.id } })}
                   className="text-sm font-semibold text-bronze-600 hover:underline">Open bon ↗</button>
               ) : undefined}>
@@ -583,9 +605,19 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
         )}
       </Modaal>
 
-      <Modaal open={!!projTyp} titel="Volledig project bewerken" onSluit={() => zetProjTyp(null)}>
+      <Modaal open={!!projTyp} titel="Hoofdproject bewerken" onSluit={() => zetProjTyp(null)}>
         {projTyp && (
           <form className="space-y-4" onSubmit={e => { e.preventDefault(); bewaarProjTyp.mutate() }}>
+            <Invoer label="Naam" optioneel value={projTyp.naam ?? ''} onChange={e => zetProjTyp({ ...projTyp, naam: e.target.value })} />
+            <Invoer label="Locatie" optioneel value={projTyp.locatie ?? ''} onChange={e => zetProjTyp({ ...projTyp, locatie: e.target.value })} />
+            <Invoer label="Werfadres" optioneel value={projTyp.werfadres ?? ''} onChange={e => zetProjTyp({ ...projTyp, werfadres: e.target.value })} />
+            <div className="grid grid-cols-2 gap-4">
+              <Selecteer label="Soort" optioneel value={projTyp.soort ?? ''} onChange={e => zetProjTyp({ ...projTyp, soort: e.target.value || null })}>
+                <option value="">Kies</option>
+                {SOORTEN.map(s => <option key={s.waarde} value={s.waarde}>{s.tekst}</option>)}
+              </Selecteer>
+              <Invoer label="Type" optioneel value={projTyp.type ?? ''} onChange={e => zetProjTyp({ ...projTyp, type: e.target.value })} />
+            </div>
             <TyperingVelden waarde={projTyp} zet={zetProjTyp}
               afgeleid={afgeleideKleur(data.regels.filter(r => !r.subprojectId))} />
             <div className="flex justify-end gap-2 pt-2">
@@ -853,7 +885,7 @@ function InschattingBand({ kenmerk, onWijzig, vast }: { kenmerk: Kenmerk; onWijz
   )
   const eenheid = (naam: string, waarde: string, zet: (v: string) => void, label: string, modus: 'numeric' | 'decimal') => (
     <span className="flex items-center gap-1">
-      <input value={waarde} disabled={vast} aria-label={label} inputMode={modus} placeholder="0"
+      <input value={waarde} disabled={vast} aria-label={label} inputMode={modus}
         onChange={e => zet(e.target.value)} onBlur={bewaar}
         onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
         className="focusring h-8 w-12 rounded-control border border-inkt/15 bg-vlak-surface px-2 text-sm font-normal text-inkt disabled:opacity-60" />
@@ -862,14 +894,14 @@ function InschattingBand({ kenmerk, onWijzig, vast }: { kenmerk: Kenmerk; onWijz
   )
   return (
     <span className="ml-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-      {vak('Plaatsers', plaatsers, v => zetPlaatsers(v.replace(/\D/g, '').slice(0, 2)), 'w-14', { inputMode: 'numeric', placeholder: '2' })}
+      {vak('Plaatsers', plaatsers, v => zetPlaatsers(v.replace(/\D/g, '').slice(0, 2)), 'w-14', { inputMode: 'numeric' })}
       {/* Werktijd in dagen en uren (Tom 7 dec). */}
       <span className="flex flex-none items-center gap-1.5">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-inkt-faint">Werktijd</span>
         {eenheid('dagen', dagen, v => zetDagen(v.replace(/\D/g, '').slice(0, 3)), 'Dagen', 'numeric')}
         {eenheid('uren', uren, v => zetUren(v.replace(/[^\d,.]/g, '').slice(0, 5)), 'Uren', 'decimal')}
       </span>
-      {vak('Transport', transport, v => zetTransport(v.slice(0, 200)), 'w-44', { placeholder: 'Bestelwagen' })}
+      {vak('Transport', transport, v => zetTransport(v.slice(0, 200)), 'w-44')}
     </span>
   )
 }
@@ -1034,7 +1066,7 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen }: { regel: Projectregel
 function ProjectBoom({ subprojecten, regels, filter, werkTab, bewerkbaar, onKies, onNieuw, onBewerk, onVerwijder, typering, onBewerkProject }: {
   subprojecten: Sub[]; regels: Projectregel[]; filter: string; werkTab: LsbType; bewerkbaar: boolean
   onKies: (filter: string, t: LsbType) => void; onNieuw: () => void; onBewerk: (s: Sub) => void; onVerwijder: (s: Sub) => void
-  typering: Typering; onBewerkProject: () => void
+  typering: Hoofdproject; onBewerkProject: () => void
 }) {
   const tel = (f: string, t: LsbType) => regels.filter(r => (r.werksoort ?? 'plaatsing') === t && (!f || r.subprojectId === f.slice(2))).length
   const soorten = (f: string, ingesprongen: boolean) => WERK_SOORTEN.map(({ type, titel, icoon: Icoon }) => {
@@ -1052,38 +1084,31 @@ function ProjectBoom({ subprojecten, regels, filter, werkTab, bewerkbaar, onKies
       </li>
     )
   })
-  // Model, algemene info en kleur onder de naam (Tom 7 dec).
-  const samenvatting = (t: Typering, subId: string | null) => {
-    const tekst = typeringTekst(t, afgeleideKleur(regels.filter(r => (r.subprojectId ?? null) === subId)))
-    return tekst ? <span className="block truncate text-xs font-normal text-inkt-muted" title={tekst}>{tekst}</span> : null
-  }
-  const kop = (f: string, naam: ReactNode, s?: Sub) => (
-    <div className={clsx('group mt-2 flex items-center gap-1 rounded-control px-2 py-1 first:mt-0', filter === f && 'text-bronze-600')}>
-      <button type="button" onClick={() => onKies(f, werkTab)} className="focusring min-w-0 flex-1 truncate text-left text-sm font-semibold text-inkt">
-        {naam}</button>
-      {!s && bewerkbaar && (
+  // Model, algemene info en kleur staan niet meer onder de naam; een klik op de naam toont
+  // ze in een klein kaartje (Tom 7 dec).
+  const kop = (f: string, naam: string, t: Typering, s?: Sub) => (
+    <BoomKop key={f || 'project'} naam={naam} actief={filter === f} onKies={() => onKies(f, werkTab)}
+      typering={t} afgeleid={afgeleideKleur(regels.filter(r => (r.subprojectId ?? null) === (s?.id ?? null)))} gegevens={s ?? typering} hoofd={!s}
+      knoppen={bewerkbaar ? (
         <span className="flex flex-none opacity-60 group-hover:opacity-100">
-          <PotloodKnop label="Volledig project bewerken" onClick={onBewerkProject} />
+          {s ? <>
+            <PotloodKnop label="Subproject bewerken" onClick={() => onBewerk(s)} />
+            <VuilbakKnop onClick={() => onVerwijder(s)} />
+          </> : <PotloodKnop label="Hoofdproject bewerken" onClick={onBewerkProject} />}
         </span>
-      )}
-      {s && bewerkbaar && (
-        <span className="flex flex-none opacity-60 group-hover:opacity-100">
-          <PotloodKnop label="Subproject bewerken" onClick={() => onBewerk(s)} />
-          <VuilbakKnop onClick={() => onVerwijder(s)} />
-        </span>
-      )}
-    </div>
+      ) : null} />
   )
   return (
     <nav aria-label="Subprojecten en werksoorten" className="w-60 flex-none rounded-card border border-inkt/[.07] bg-vlak-surface p-2 shadow-sm">
-      {/* Volledig project staat er altijd, met een potlood voor de typering van het project (Tom 7 dec). */}
-      {kop('', <>Volledig project{samenvatting(typering, null)}</>)}
+      {/* Hoofdproject (vroeger Volledig project) staat er altijd, met dezelfde gegevens en
+          hetzelfde kaartje als een subproject (Tom 7 dec). */}
+      {kop('', 'Hoofdproject', typering)}
       <ul>{soorten('', true)}</ul>
       {subprojecten.length > 0 && (
         <>
           {subprojecten.map(s => (
             <div key={s.id}>
-              {kop(`s:${s.id}`, <>{s.naam}{samenvatting(s, s.id)}{s.werfadres && <span className="block truncate text-xs font-normal text-bronze-600">Werf: {s.werfadres}</span>}</>, s)}
+              {kop(`s:${s.id}`, s.naam, s, s)}
               <ul>{soorten(`s:${s.id}`, true)}</ul>
             </div>
           ))}
@@ -1095,6 +1120,52 @@ function ProjectBoom({ subprojecten, regels, filter, werkTab, bewerkbaar, onKies
           <Plus size={14} /> Subproject</button>
       )}
     </nav>
+  )
+}
+
+/* Naam in de boom (Tom 7 dec): een klik kiest het (sub)project en toont een klein kaartje met
+   model, algemene info, kleur, locatie, soort, type en werfadres; voor het hoofdproject ook de naam. */
+function BoomKop({ naam, actief, onKies, typering, afgeleid, gegevens, hoofd, knoppen }: {
+  naam: string; actief: boolean; onKies: () => void; typering: Typering; afgeleid: string | null
+  gegevens: { naam?: string | null; locatie?: string | null; soort?: string | null; type?: string | null; werfadres?: string | null }
+  hoofd: boolean; knoppen: ReactNode
+}) {
+  const [open, zetOpen] = useState(false)
+  const anker = useRef<HTMLButtonElement>(null)
+  useEscAnnuleer(open, () => zetOpen(false))
+  const rijen: [string, ReactNode][] = [
+    ['Model', typering.model],
+    ['Algemene info', algemeneInfoTekst(typering)],
+    ['Kleur', typering.kleur || afgeleid ? <>{typering.kleur || afgeleid}{!typering.kleur && <span className="block text-2xs text-inkt-faint">uit de productfiches</span>}</> : null],
+    ...(hoofd ? [['Naam', gegevens.naam] as [string, ReactNode]] : []),
+    ['Locatie', gegevens.locatie],
+    ['Soort', SOORTEN.find(x => x.waarde === gegevens.soort)?.tekst],
+    ['Type', gegevens.type],
+    ['Werfadres', gegevens.werfadres]
+  ]
+  const gevuld = rijen.filter(([, w]) => w)
+  return (
+    <div className={clsx('group mt-2 flex items-center gap-1 rounded-control px-2 py-1 first:mt-0', actief && 'text-bronze-600')}>
+      <button ref={anker} type="button" onClick={() => { onKies(); zetOpen(!open) }} aria-expanded={open}
+        onBlur={e => { if (!(e.relatedTarget as Element | null)?.closest?.('[data-zwevend]')) zetOpen(false) }}
+        className="focusring min-w-0 flex-1 truncate text-left text-sm font-semibold text-inkt">{naam}</button>
+      {knoppen}
+      <Zwevend anker={anker} open={open} breedte={260}>
+        <div className="p-3 text-sm">
+          <div className="mb-2 font-semibold text-inkt">{naam}</div>
+          {gevuld.length === 0 ? <p className="text-xs text-inkt-muted">Nog niets ingevuld. Vul de gegevens in met het potlood.</p> : (
+            <dl className="space-y-1.5">
+              {gevuld.map(([l, w]) => (
+                <div key={l} className="grid grid-cols-[96px_1fr] gap-2">
+                  <dt className="text-xs font-semibold uppercase tracking-wider text-inkt-faint">{l}</dt>
+                  <dd className="text-inkt-body">{w}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+      </Zwevend>
+    </div>
   )
 }
 

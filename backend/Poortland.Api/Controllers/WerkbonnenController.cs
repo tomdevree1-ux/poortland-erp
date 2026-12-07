@@ -31,7 +31,9 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
     // (audit performantie 1, patroon uit PlanningController).
     async Task<Dictionary<Guid, string>> LaadPlaatsers(IEnumerable<Werkbon> bonnen)
     {
-        var ids = bonnen.Select(w => w.PlaatserId).Distinct().ToList();
+        // Ook wie de bon aanmaakte, voor de auteur in het journaal (Tom 7 dec).
+        var ids = bonnen.Select(w => w.PlaatserId)
+            .Concat(bonnen.Where(w => w.AangemaaktDoor != null).Select(w => w.AangemaaktDoor!.Value)).Distinct().ToList();
         return await db.Medewerkers.AsNoTracking()
             .Where(m => ids.Contains(m.Id))
             .ToDictionaryAsync(m => m.Id, m => ($"{m.Voornaam} {m.Naam}").Trim());
@@ -46,14 +48,26 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
             try { url = await opslag.SignedUrl(Bucket, f.BestandPad, 600); } catch { }
             return (object)new { f.Id, f.Moment, f.Bestandsnaam, f.GpsLat, f.GpsLon, f.AangemaaktOp, url };
         }));
+        // Inschatting bij een plaatsingsbon (Tom 7 dec): van het subproject, anders van het project.
+        object? inschatting = null;
+        if (w.Type == WerkbonType.Plaatsing)
+        {
+            var kandidaten = await db.RubriekKenmerken.AsNoTracking()
+                .Where(k => k.ProjectId == w.ProjectId && k.Rubriek == "opdracht" && k.VerwijderdOp == null
+                    && (k.SubprojectId == w.SubprojectId || k.SubprojectId == null))
+                .Select(k => new { k.SubprojectId, k.AantalPlaatsers, k.DagenWerk, k.UrenWerk, k.Transport }).ToListAsync();
+            inschatting = kandidaten.FirstOrDefault(k => k.SubprojectId == w.SubprojectId) ?? kandidaten.FirstOrDefault();
+        }
         string? handtekeningUrl = null;
         if (w.KlanthandtekeningPad is not null)
             try { handtekeningUrl = await opslag.SignedUrl(Bucket, w.KlanthandtekeningPad, 600); } catch { }
         return new
         {
             w.Id, w.ProjectId, w.PlaatserId, w.Type, w.PlaatsingNummer, w.Status, w.Uitvoeringsdatum, w.UrenBegin, w.UrenEinde,
-            w.Opmerkingen, w.GetekendOp, handtekeningUrl,
+            w.Opmerkingen, w.GetekendOp, handtekeningUrl, inschatting,
             plaatser = plaatsers.GetValueOrDefault(w.PlaatserId, "—"),
+            w.AangemaaktOp,
+            auteur = w.AangemaaktDoor is { } door ? plaatsers.GetValueOrDefault(door, "—") : "—",
             project = w.Project is null ? null : new
             {
                 w.Project.Id, w.Project.Nummer, w.Project.Werfadres,
@@ -61,7 +75,7 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
             },
             regels = w.Regels.Where(r => r.VerwijderdOp == null).OrderBy(r => r.AangemaaktOp)
                 .Select(r => new { r.Id, r.Soort, r.Omschrijving, r.Aantal, r.Eenheid,
-                    r.AfwijkingVanStuklijst, r.ArtikelId, r.ArtikelCode }),
+                    r.AfwijkingVanStuklijst, r.ArtikelId, r.ArtikelCode, r.ProjectregelId }),
             fotos
         };
     }

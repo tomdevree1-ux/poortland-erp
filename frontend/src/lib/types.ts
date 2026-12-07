@@ -111,6 +111,21 @@ export interface WerkbonFotoRij {
   id: string; moment: 'voor' | 'na'; bestandsnaam: string; gpsLat?: number; gpsLon?: number
   aangemaaktOp: string; url?: string
 }
+// Inschatting van de plaatsing per (sub)project (Tom 7 dec, 0080, 0081).
+export interface Inschatting { subprojectId?: string | null; aantalPlaatsers?: number | null; dagenWerk?: number | null; urenWerk?: number | null; transport?: string | null }
+// Korte tekst, bv. "2 plaatsers · 1 d 4 u · Bestelwagen". Meerdere (sub)projecten: hoogste
+// aantal plaatsers, werktijd opgeteld en elk transport een keer.
+export function inschattingTekst(lijst: (Inschatting | null | undefined)[] | Inschatting | null | undefined) {
+  const items = (Array.isArray(lijst) ? lijst : [lijst]).filter((x): x is Inschatting => !!x)
+  if (!items.length) return ''
+  const plaatsers = Math.max(0, ...items.map(i => i.aantalPlaatsers ?? 0))
+  const dagen = items.reduce((t, i) => t + (i.dagenWerk ?? 0), 0)
+  const uren = items.reduce((t, i) => t + (i.urenWerk ?? 0), 0)
+  const transport = [...new Set(items.map(i => i.transport).filter(Boolean))].join(', ')
+  const tijd = [dagen ? `${dagen} d` : '', uren ? `${String(uren).replace('.', ',')} u` : ''].filter(Boolean).join(' ')
+  return [plaatsers ? `${plaatsers} ${plaatsers === 1 ? 'plaatser' : 'plaatsers'}` : '', tijd, transport].filter(Boolean).join(' · ')
+}
+
 export interface WerkbonRij {
   id: string; projectId: string; plaatserId: string
   type: 'plaatsing' | 'automatisatie' | 'onderhoud' | 'herstelling'
@@ -118,6 +133,7 @@ export interface WerkbonRij {
   status: 'open' | 'uitgevoerd' | 'klantGetekend' | 'verwerktInFacturatie'
   uitvoeringsdatum?: string; urenBegin?: string; urenEinde?: string; opmerkingen?: string
   getekendOp?: string; handtekeningUrl?: string; plaatser: string
+  inschatting?: Inschatting | null
   project?: { id: string; nummer?: number; werfadres: string; klant: { naam: string; voornaam?: string; bedrijfsnaam?: string } }
   regels: WerkbonRegelRij[]
   fotos: WerkbonFotoRij[]
@@ -130,6 +146,7 @@ export interface PlanningsItemRij {
   status: 'gepland' | 'bevestigd' | 'uitgevoerd'
   benodigdeMaterialen?: string; klantafspraken?: string
   medewerkerId?: string; ploegId?: string; toegewezene: string
+  inschatting?: Inschatting[]
   project: { id: string; nummer?: number; werfadres: string; klant: { naam: string; voornaam?: string; bedrijfsnaam?: string } }
 }
 export interface PloegRij { id: string; naam: string; isActief: boolean; leden: string[] }

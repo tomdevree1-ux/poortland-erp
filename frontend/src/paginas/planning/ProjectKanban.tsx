@@ -9,6 +9,7 @@ import { Melding } from '../../ui'
 import { ValideerVenster } from '../dossier/ProjectActies'
 import { NotitieKnop } from '../dossier/Notities'
 import { ARTIKEL_STATUSSEN, StatusKiezer, type Projectregel } from '../dossier/GlobaalOverzichtTab'
+import { inschattingTekst, type Inschatting } from '../../lib/types'
 
 /* Projectkanban (Tom 6 dec): elk project als kaart in de kolom van zijn status.
    Slepen naar een andere kolom wijzigt de status; welke overgang welke rol mag,
@@ -18,6 +19,7 @@ type ProjectKaart = {
   id: string; nummer?: number; naam?: string; volgnummer: number; werfadres: string; status: string
   dossierNummer?: number
   klant: { naam: string; voornaam?: string; bedrijfsnaam?: string; gemeente?: string }
+  inschatting?: Inschatting[]
 }
 
 const KOLOMMEN: { status: string; titel: string; tint: string }[] = [
@@ -111,6 +113,8 @@ export default function ProjectKanban() {
                     {(p.klant.gemeente || p.werfadres) && (
                       <div className="mt-0.5 truncate text-xs text-inkt-muted">{p.werfadres || p.klant.gemeente}</div>
                     )}
+                    {/* Inschatting van de plaatsing (Tom 7 dec). */}
+                    {inschattingTekst(p.inschatting) && <div className="mt-0.5 truncate text-xs font-semibold text-bronze-600">{inschattingTekst(p.inschatting)}</div>}
                   </button>
                 ))}
                 {alle.length > kaarten.length && (

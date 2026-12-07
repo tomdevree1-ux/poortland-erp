@@ -122,6 +122,7 @@ export default function ProjectAfdruk() {
           const opdracht = regels.filter(r => r.rubriek === 'opdracht')
           const bonnen = s.werkbonnen.filter(b => b.type === werksoort && (b.subprojectId ?? null) === subId)
           const gepland = bonnen.map(b => b.uitvoeringsdatum).filter(Boolean).sort().map(d => datum(d!))
+          // Geen hekwerktype meer (Tom 7 dec); oude projecten tonen het nog als het ingevuld was.
           const poorttype = s.kenmerken?.find(x => x.rubriek === 'hekwerk' && (x.subprojectId ?? null) === subId)?.poorttype
           return (
             <section key={`${groep.id}-${werksoort}`} className="pt-6">

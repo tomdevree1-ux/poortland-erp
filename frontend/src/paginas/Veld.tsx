@@ -5,7 +5,7 @@ import { useSearch } from '@tanstack/react-router'
 import { api } from '../lib/api'
 import ArtikelKiezer, { eenheidKort, type ArtikelKeuze } from '../ArtikelKiezer'
 import { datum, leeg, weergaveNaam } from '../lib/formaat'
-import type { WerkbonRij } from '../lib/types'
+import { inschattingTekst, type WerkbonRij } from '../lib/types'
 import { Badge, Invoer, Knop, LegeStaat, Melding, Modaal, PaginaKop, Paneel, Selecteer, Selectievak, Th, Td, rijKlik } from '../ui'
 
 /* TS-09: het veldscherm van de plaatser. De eigen werkbonnen met het
@@ -215,6 +215,8 @@ export default function Veld() {
               <div className="flex justify-between"><dt className="text-inkt-muted">Werfadres</dt><dd className="font-semibold">{bon.project?.werfadres}</dd></div>
               <div className="flex justify-between"><dt className="text-inkt-muted">Datum</dt><dd>{datum(bon.uitvoeringsdatum)}</dd></div>
               <div className="flex justify-between"><dt className="text-inkt-muted">Plaatser</dt><dd>{bon.plaatser}</dd></div>
+              {/* Inschatting uit de opdracht: plaatsers, werktijd en transport (Tom 7 dec). */}
+              {inschattingTekst(bon.inschatting) && <div className="col-span-2 flex justify-between"><dt className="text-inkt-muted">Inschatting</dt><dd className="font-semibold">{inschattingTekst(bon.inschatting)}</dd></div>}
               {bon.getekendOp && <div className="flex justify-between"><dt className="text-inkt-muted">Getekend</dt><dd>{datum(bon.getekendOp)}</dd></div>}
             </dl>
             {bewerkbaar && (

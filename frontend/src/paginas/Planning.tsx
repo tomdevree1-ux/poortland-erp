@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
 import { api } from '../lib/api'
 import { datum, weergaveNaam } from '../lib/formaat'
-import type { MedewerkerKeuze, PlanningsItemRij, PloegRij, Projectfase } from '../lib/types'
+import { inschattingTekst, type MedewerkerKeuze, type PlanningsItemRij, type PloegRij, type Projectfase } from '../lib/types'
 import { Invoer, Knop, Melding, Modaal, PaginaKop, Selecteer, Selectievak, TekstVak } from '../ui'
 import ProjectKanban from './planning/ProjectKanban'
 
@@ -153,6 +153,8 @@ export default function Planning() {
           statusKleur[item.status], groot ? 'px-4 py-3 text-sm' : 'px-2 py-1.5 text-xs')}>
         <div className="font-semibold">{item.project.nummer ? `${item.project.nummer} · ` : ''}{weergaveNaam(item.project.klant)}</div>
         <div className="text-inkt-muted">{faseTekst[item.fase]} · {item.toegewezene}</div>
+        {/* Inschatting van de plaatsing (Tom 7 dec). */}
+        {inschattingTekst(item.inschatting) && <div className="font-semibold text-bronze-600">{inschattingTekst(item.inschatting)}</div>}
         {groot && (
           <div className="mt-1.5 space-y-0.5 text-xs text-inkt-muted">
             <div>{item.project.werfadres}</div>

@@ -36,6 +36,9 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
                 // Het dossier boven het project: de lijst toont één rij per dossier (Tom 6 dec).
                 p.DossierId, DossierNummer = p.Dossier!.Nummer,
                 Klant = new { p.Klant!.Id, p.Klant.Naam, p.Klant.Voornaam, p.Klant.Bedrijfsnaam, p.Klant.Gemeente, p.Klant.Telefoon },
+                // Inschatting van de plaatsing per (sub)project (0080, 0081), voor de planning (Tom 7 dec).
+                Inschatting = db.RubriekKenmerken.Where(k => k.ProjectId == p.Id && k.Rubriek == "opdracht" && k.VerwijderdOp == null)
+                    .Select(k => new { k.SubprojectId, k.AantalPlaatsers, k.DagenWerk, k.UrenWerk, k.Transport }).ToList(),
                 OfferteWaarde = p.Offertes.Where(o => o.VerwijderdOp == null)
                     .OrderByDescending(o => o.VersieOfferte)
                     .Select(o => (decimal?)o.TotaalExclBtw).FirstOrDefault()
@@ -175,7 +178,7 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
         if (project.Status == invoer.Status) return Ok(new { project.Id, project.Status });
         // Van Concept naar Aangemaakt gaat enkel via Valideren (vergrendelen en bonnen klaarzetten).
         if (project.Status == OrderStatus.Concept && invoer.Status == OrderStatus.Aangemaakt)
-            return BadRequest(new { fout = "Gebruik Valideren om een concept naar Aangemaakt te zetten." });
+            return BadRequest(new { fout = "Maak eerst de plaatsingsbonnen aan met Aanmaken bij de opdracht." });
         project.Status = invoer.Status;
         await db.SaveChangesAsync();
         return Ok(new { project.Id, project.Status });
@@ -260,6 +263,76 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
         return Ok(new { project.Id, project.Status, project.Vergrendeld, nieuweBonnen, nieuweLijnen, verwijderdeLijnen = weg });
     }
 
+    // Plaatsingsbonnen aanmaken of bijwerken (Tom 7 dec, TS-06 L51): de knop Aanmaken bij de
+    // opdracht van de plaatsing. Elke aangevinkte plaatsing per (sub)project wordt een eigen
+    // LSB Plaatsing; de regels gaan mee. Opnieuw klikken werkt de bonnen bij: gewijzigde tekst
+    // en aantallen volgen, wat niet meer op een bon hoort gaat eraf. Het project wordt niet
+    // vergrendeld; een concept wordt Aangemaakt. Getekende of gefactureerde bonnen blijven zo.
+    [HttpPost("{id:guid}/plaatsingsbonnen")]
+    [VereistRol("verkoop", "planning", "productie")]
+    public async Task<IActionResult> Plaatsingsbonnen(Guid id)
+    {
+        var project = await db.Projecten.FirstOrDefaultAsync(p => p.Id == id && p.VerwijderdOp == null);
+        if (project is null) return NotFound();
+        if (project.Status == OrderStatus.Geannuleerd) return BadRequest(new { fout = "Een geannuleerd project krijgt geen bonnen meer." });
+        var medewerker = claims.MedewerkerId ?? throw new InvalidOperationException("Geen medewerker.");
+        var eigenRollen = claims.Rollen.ToList();
+        if (project.Status == OrderStatus.Concept) project.Status = OrderStatus.Aangemaakt;
+
+        // Lijnen van de plaatsing zonder bon gaan naar plaatsing 1 (zoals bij valideren).
+        var regels = await db.Projectregels.Where(r => r.ProjectId == id && r.VerwijderdOp == null
+            && (r.Werksoort == null || r.Werksoort == "plaatsing")).ToListAsync();
+        foreach (var r in regels.Where(r => r.LsbType == null))
+        {
+            r.LsbType = WerkbonType.Plaatsing;
+            r.LsbPlaatsingNummer = 1;
+        }
+        await db.SaveChangesAsync();
+        var plaatsing = regels.Where(r => r.LsbType == WerkbonType.Plaatsing).ToList();
+        if (plaatsing.Count == 0) return BadRequest(new { fout = "Er staan nog geen lijnen bij de plaatsing." });
+
+        // De bonnen zelf onder systeem (0071); de medewerker blijft als maker bewaard.
+        claims.VulAlsSysteem();
+        DbClaims.Wissel(db, claims);
+        var bonnen = await db.Werkbonnen.Where(w => w.ProjectId == id && w.VerwijderdOp == null && w.Type == WerkbonType.Plaatsing).ToListAsync();
+        var nieuweBonnen = 0;
+        foreach (var r in plaatsing)
+        {
+            if (bonnen.Any(b => Domein.SamenstellingService.HoortOpBon(r, b))) continue;
+            var bon = new Werkbon
+            {
+                ProjectId = id, Type = WerkbonType.Plaatsing, SubprojectId = r.SubprojectId,
+                PlaatsingNummer = r.LsbPlaatsingNummer ?? 1, PlaatserId = medewerker, AangemaaktDoor = medewerker
+            };
+            db.Werkbonnen.Add(bon);
+            bonnen.Add(bon);
+            nieuweBonnen++;
+        }
+        await db.SaveChangesAsync();
+
+        var nu = DateTimeOffset.UtcNow;
+        var weg = 0; var bijgewerkt = 0;
+        foreach (var bon in bonnen.Where(b => b.Status is not (WerkbonStatus.KlantGetekend or WerkbonStatus.VerwerktInFacturatie)))
+        {
+            var bonregels = await db.Werkbonregels
+                .Where(w => w.WerkbonId == bon.Id && w.VerwijderdOp == null && w.ProjectregelId != null).ToListAsync();
+            foreach (var w in bonregels)
+            {
+                var bron = plaatsing.FirstOrDefault(r => r.Id == w.ProjectregelId);
+                if (bron is null || !Domein.SamenstellingService.HoortOpBon(bron, bon)) { w.VerwijderdOp = nu; weg++; continue; }
+                if (w.Omschrijving != bron.Omschrijving || w.Aantal != bron.Aantal)
+                {
+                    w.Omschrijving = bron.Omschrijving ?? w.Omschrijving; w.Aantal = bron.Aantal; bijgewerkt++;
+                }
+            }
+        }
+        await db.SaveChangesAsync();
+        var nieuweLijnen = 0;
+        foreach (var bon in bonnen) nieuweLijnen += await Domein.SamenstellingService.ZetOverNaarBon(db, bon, medewerker);
+        await db.SaveChangesAsync();
+        return Ok(new { project.Id, project.Status, nieuweBonnen, nieuweLijnen, bijgewerkt, verwijderdeLijnen = weg });
+    }
+
     // Nieuwe herstelling of nieuw onderhoudsbezoek (Tom 7 dec, TS-06 L35): een eigen bon met
     // eigen lijnen, ook op een vergrendeld project, want nazorg raakt de plaatsing niet.
     // Met werkbonId komen de lijnen bij een bezoek dat nog open staat.
@@ -321,6 +394,73 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
         return Ok(new { werkbonId = bon.Id, lijnen = lijnen.Count });
     }
 
+    // Een aangemaakte herstelling of onderhoud achteraf wijzigen (Tom 7 dec, TS-06 L47): de
+    // lijnen van het bezoek worden vervangen door de nieuwe lijst. Gewijzigde, nieuwe en
+    // verwijderde lijnen volgen meteen op de bon. Kan zolang de bon open staat.
+    [HttpPut("{id:guid}/bezoeken/{werkbonId:guid}")]
+    [VereistRol("verkoop", "planning", "productie")]
+    public async Task<IActionResult> WijzigBezoek(Guid id, Guid werkbonId, BezoekWijziging invoer)
+    {
+        var lijnen = (invoer.Lijnen ?? []).Select(l => new { l.Id, Tekst = (l.Omschrijving ?? "").Trim() })
+            .Where(l => l.Tekst != "").ToList();
+        if (lijnen.Count == 0) return BadRequest(new { fout = "Vul minstens één lijn in." });
+        if (lijnen.Any(l => l.Tekst.Length > 2000)) return BadRequest(new { fout = "Een lijn is hoogstens 2000 tekens." });
+        var medewerker = claims.MedewerkerId ?? throw new InvalidOperationException("Geen medewerker.");
+        var eigenRollen = claims.Rollen.ToList();
+
+        // 1. De bon nakijken (onder systeem, zoals bij aanmaken).
+        claims.VulAlsSysteem();
+        DbClaims.Wissel(db, claims);
+        var bon = await db.Werkbonnen.FirstOrDefaultAsync(w => w.Id == werkbonId && w.ProjectId == id && w.VerwijderdOp == null);
+        if (bon is null) return NotFound();
+        if (bon.Type is not (WerkbonType.Herstelling or WerkbonType.Onderhoud))
+            return BadRequest(new { fout = "Enkel een herstelling of onderhoud kan je hier wijzigen." });
+        if (bon.Status != WerkbonStatus.Open)
+            return Conflict(new { fout = "Deze bon is al uitgevoerd en kan niet meer gewijzigd worden." });
+
+        // 2. De lijnen van het project, als de medewerker zelf.
+        claims.VulMedewerkerAan(medewerker, eigenRollen);
+        DbClaims.Wissel(db, claims);
+        var bestaand = await db.Projectregels
+            .Where(r => r.ProjectId == id && r.WerkbonId == bon.Id && r.Rubriek == "opdracht" && r.VerwijderdOp == null)
+            .ToListAsync();
+        var nu = DateTimeOffset.UtcNow;
+        var gewijzigd = new Dictionary<Guid, string>();
+        var weg = new List<Guid>();
+        foreach (var r in bestaand)
+        {
+            var nieuweTekst = lijnen.FirstOrDefault(l => l.Id == r.Id)?.Tekst;
+            if (nieuweTekst is null) { r.VerwijderdOp = nu; weg.Add(r.Id); }
+            else if (nieuweTekst != r.Omschrijving) { r.Omschrijving = nieuweTekst; gewijzigd[r.Id] = nieuweTekst; }
+        }
+        var volgnummer = await db.Projectregels.CountAsync(r => r.ProjectId == id && r.Rubriek == "opdracht" && r.VerwijderdOp == null);
+        var bekend = bestaand.Select(r => r.Id).ToHashSet();
+        foreach (var l in lijnen.Where(l => l.Id is null || !bekend.Contains(l.Id.Value)))
+            db.Projectregels.Add(new Projectregel
+            {
+                ProjectId = id, Rubriek = "opdracht", Werksoort = bon.Type == WerkbonType.Herstelling ? "herstelling" : "onderhoud",
+                SubprojectId = bon.SubprojectId, Omschrijving = l.Tekst, Aantal = 1, LsbType = bon.Type, WerkbonId = bon.Id,
+                Volgnummer = volgnummer++, AangemaaktDoor = medewerker
+            });
+        await db.SaveChangesAsync();
+
+        // 3. De bon volgt: tekst bijwerken, verwijderde lijnen weg, nieuwe erbij.
+        claims.VulAlsSysteem();
+        DbClaims.Wissel(db, claims);
+        var bonregels = await db.Werkbonregels
+            .Where(w => w.WerkbonId == bon.Id && w.VerwijderdOp == null && w.ProjectregelId != null)
+            .ToListAsync();
+        foreach (var w in bonregels)
+        {
+            if (weg.Contains(w.ProjectregelId!.Value)) w.VerwijderdOp = nu;
+            else if (gewijzigd.TryGetValue(w.ProjectregelId!.Value, out var t)) w.Omschrijving = t;
+        }
+        await db.SaveChangesAsync();
+        await Domein.SamenstellingService.ZetOverNaarBon(db, bon, medewerker);
+        await db.SaveChangesAsync();
+        return Ok(new { werkbonId = bon.Id, lijnen = lijnen.Count });
+    }
+
     // Ontgrendelen: wie het project mag wijzigen, mag het weer openzetten (Tom 6 dec).
     [HttpPost("{id:guid}/ontgrendelen")]
     [VereistRol("verkoop", "planning", "productie")]
@@ -350,4 +490,6 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
 public record ProjectAanmaken(Guid DossierId, string? Naam, string? Werfadres);
 public record ProjectWijziging(string? Naam, string? Werfadres);
 public record ProjectStatusInvoer(OrderStatus Status);
+public record BezoekLijn(Guid? Id, string? Omschrijving);
+public record BezoekWijziging(List<BezoekLijn>? Lijnen);
 public record BezoekInvoer(string? Type, Guid? SubprojectId, List<string>? Lijnen, Guid? WerkbonId);
