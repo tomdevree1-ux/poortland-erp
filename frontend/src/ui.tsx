@@ -1,6 +1,6 @@
 import { Children, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2, X } from 'lucide-react'
 import { clsx } from 'clsx'
 import type { ReactNode, ButtonHTMLAttributes, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react'
 
@@ -430,13 +430,22 @@ export function Modaal({ open, titel, children, onSluit, breed, extraBreed, donk
   )
 }
 
-export function Melding({ soort, children }: { soort: 'ok' | 'info' | 'fout'; children: ReactNode }) {
+// Met onSluit krijgt de melding een kruisje om ze weg te klikken (Tom 7 dec).
+export function Melding({ soort, children, onSluit }: { soort: 'ok' | 'info' | 'fout'; children: ReactNode; onSluit?: () => void }) {
   const stijl = {
     ok: 'border-olive-500/40 bg-olive-500/10 text-olive-600',
     info: 'border-bronze-500/40 bg-bronze-500/10 text-bronze-600',
     fout: 'border-corten-500/40 bg-corten-500/10 text-corten-600'
   }
-  return <div className={clsx('rounded-control border px-3 py-2 text-sm', stijl[soort])}>{children}</div>
+  if (!onSluit) return <div className={clsx('rounded-control border px-3 py-2 text-sm', stijl[soort])}>{children}</div>
+  return (
+    <div className={clsx('flex items-start gap-3 rounded-control border px-3 py-2 text-sm', stijl[soort])}>
+      <div className="min-w-0 flex-1">{children}</div>
+      <button type="button" onClick={onSluit} aria-label="Melding sluiten" title="Sluiten"
+        className="focusring -mr-1 flex h-6 w-6 flex-none items-center justify-center rounded-control opacity-70 transition hover:bg-black/5 hover:opacity-100">
+        <X size={15} /></button>
+    </div>
+  )
 }
 
 export function Th({ children, rechts, midden }: { children?: ReactNode; rechts?: boolean; midden?: boolean }) {

@@ -152,9 +152,14 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
   const werkTabExtern = !!werkTabVan
   const filter = filterVan ?? filterEigen
   const zetFilter = zetFilterVan ?? zetFilterEigen
+  // Een melding hoort bij wat je net deed: ze verdwijnt als je naar een ander tabblad of (sub)project gaat (Tom 7 dec).
+  useEffect(() => { zetMelding(undefined) }, [werkTab, filter])
   // Bewerkmodus: standaard lezen, pas na activeren kan je wijzigen (Tom 26 nov).
   // Geen aparte bewerkmodus meer: alles is meteen bewerkbaar (Tom 6 dec).
   const bewerkModus = !vast
+  // Plaatsing (Tom 7 dec): na Aanmaken staat de samenstelling van de plaatsing dicht. Het
+  // potlood opent ze; Opslaan werkt de plaatsingsbonnen bij en zet ze weer dicht.
+  const [plaatsingOpen, zetPlaatsingOpen] = useState(false)
   // Ook de projectenlijst links (subprojecten) mee verversen.
   const ververs = () => { zetFout(undefined); qc.invalidateQueries({ queryKey: sleutel }); qc.invalidateQueries({ queryKey: ['dossier-shell'] }) }
   const bijFout = (f: unknown) => zetFout((f as Error).message)
@@ -288,6 +293,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
   const plaatsingsbonnen = useMutation({
     mutationFn: () => api.post<{ nieuweBonnen: number; nieuweLijnen: number; bijgewerkt: number; verwijderdeLijnen: number }>(`/projecten/${projectId}/plaatsingsbonnen`, {}),
     onSuccess: a => {
+      zetPlaatsingOpen(false)
       const delen = [
         a.nieuweBonnen ? `${a.nieuweBonnen} ${a.nieuweBonnen === 1 ? 'bon' : 'bonnen'} aangemaakt` : '',
         a.nieuweLijnen ? `${a.nieuweLijnen} ${a.nieuweLijnen === 1 ? 'lijn' : 'lijnen'} toegevoegd` : '',
@@ -308,6 +314,9 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
     onError: bijFout
   })
   if (!data) return null
+  const plaatsingAangemaakt = data.werkbonnen.some(b => b.type === 'plaatsing')
+  // Lijnen wijzigen kan op herstelling en onderhoud altijd, op de plaatsing enkel voor Aanmaken of na het potlood.
+  const regelsBewerkbaar = bewerkModus && (werkTab !== 'plaatsing' || !plaatsingAangemaakt || plaatsingOpen)
   const kolommen = lsbKolommen(data.lsbPlaatsingen)
   const bonBestaat = (k: Kolom) => data.werkbonnen.some(b => b.type === k.type && (k.type !== 'plaatsing' || b.plaatsingNummer === k.nummer))
   const subNaam = (id?: string | null) => data.subprojecten.find(s => s.id === id)?.naam
@@ -342,7 +351,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
 
   return (
     <div className="space-y-5">
-      {fout && <Melding soort="fout">{fout}</Melding>}
+      {fout && <Melding soort="fout" onSluit={() => zetFout(undefined)}>{fout}</Melding>}
 
       {/* Subprojecten als kaarten boven de rubrieken; klikken filtert (voorstel 2, Tom 28 nov).
           In de boomweergave staan ze links in de boom. */}
@@ -404,7 +413,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
       <div className={werkTabExtern ? 'space-y-5' : 'space-y-5 rounded-b-card border border-t-0 border-inkt/10 bg-[#F3EEE4] p-4'}>
 
       {/* Geen knoppen Plaatsing en Naar de LSB's zetten meer op de samenstelling (Tom 6 dec). */}
-        {melding && <Melding soort="ok">{melding}</Melding>}
+        {melding && <Melding soort="ok" onSluit={() => zetMelding(undefined)}>{melding}</Melding>}
 
         {/* Nieuwe herstelling of nieuw onderhoudsbezoek: een eigen bon, ook op een vergrendeld project (Tom 7 dec). */}
         {bezoekTab && (bezoekInvoer === 'nieuw' ? (
@@ -449,17 +458,21 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                   const subId = filter ? filter.slice(2) : null
                   const k: Kenmerk = data.kenmerken?.find(x => x.rubriek === 'opdracht' && (x.subprojectId ?? null) === subId)
                     ?? { rubriek: 'opdracht', subprojectId: subId }
-                  return <InschattingBand kenmerk={{ ...k, subprojectId: subId }} vast={vast} onWijzig={v => bewaarKenmerk.mutate(v)} />
+                  return <InschattingBand kenmerk={{ ...k, subprojectId: subId }} vast={!regelsBewerkbaar} onWijzig={v => bewaarKenmerk.mutate(v)} />
                 })()}
               </span>
             )}
               actie={opdracht && werkTab === 'plaatsing' ? (
                 /* Plaatsingsbonnen aanmaken of bijwerken (Tom 7 dec, TS-06 L51); vervangt Valideren.
                    Geen Type meer bij Hekwerk: dat staat nu als algemene info op het (sub)project. */
-                <Knop type="button" variant="primair" disabled={plaatsingsbonnen.isPending || data.regels.every(r => (r.werksoort ?? 'plaatsing') !== 'plaatsing')}
-                  onClick={() => plaatsingsbonnen.mutate()}>
-                  {plaatsingsbonnen.isPending ? 'Bezig…' : data.werkbonnen.some(b => b.type === 'plaatsing') ? 'Bonnen bijwerken' : 'Aanmaken'}
-                </Knop>
+                plaatsingAangemaakt && !plaatsingOpen ? (
+                  bewerkModus ? <PotloodKnop label="Plaatsing wijzigen" onClick={() => zetPlaatsingOpen(true)} /> : undefined
+                ) : (
+                  <Knop type="button" variant="primair" disabled={!bewerkModus || plaatsingsbonnen.isPending || data.regels.every(r => (r.werksoort ?? 'plaatsing') !== 'plaatsing')}
+                    onClick={() => plaatsingsbonnen.mutate()}>
+                    {plaatsingsbonnen.isPending ? 'Bezig…' : plaatsingAangemaakt ? 'Opslaan' : 'Aanmaken'}
+                  </Knop>
+                )
               ) : groep.bon ? (
                 <button type="button" onClick={() => naarBon({ to: '/veld', search: { bon: groep.bon!.id } })}
                   className="text-sm font-semibold text-bronze-600 hover:underline">Open bon ↗</button>
@@ -517,7 +530,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                             return (
                               <Td key={`${k.type}${k.nummer ?? ''}`} className="text-center">
                                 <button type="button" aria-pressed={aan} aria-label={`${r.omschrijving} op LSB ${k.titel}`}
-                                  disabled={!bewerkModus}
+                                  disabled={!regelsBewerkbaar}
                                   onClick={() => wijzigRegel.mutate({ ...r, ...kiesKolom(r, k) })}
                                   className={clsx('focusring inline-flex h-[18px] w-[18px] items-center justify-center rounded-[4px] border text-[11px] font-bold transition',
                                     aan ? 'border-bronze-500 bg-bronze-500 text-stone2-50' : 'border-inkt/25 text-transparent hover:border-bronze-500')}>
@@ -537,8 +550,8 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                               <span className="flex justify-end">
                                 {/* Geen potlood: een lijn wijzig je door ze te verwijderen en opnieuw toe te voegen (Tom 6 dec).
                                     Na valideren blijft de productfiche te bekijken, niet te wijzigen. */}
-                                {!opdracht && <BehandelingKnop regel={r} alleenLezen={!bewerkModus} onBewaar={v => bewaarBehandeling.mutate({ id: r.id, ...v })} />}
-                                {(bewerkModus || !!groep.bon) && <VuilbakKnop onClick={() => verwijderRegel.mutate(r.id)} />}
+                                {!opdracht && <BehandelingKnop regel={r} alleenLezen={!regelsBewerkbaar} onBewaar={v => bewaarBehandeling.mutate({ id: r.id, ...v })} />}
+                                {(regelsBewerkbaar || !!groep.bon) && <VuilbakKnop onClick={() => verwijderRegel.mutate(r.id)} />}
                               </span>
                             )}
                           </Td>
@@ -564,7 +577,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                 : <button type="button" onClick={() => zetBezoekInvoer(groep.bon!.id)}
                     className="focusring mt-3 flex w-full items-center justify-center gap-1.5 rounded-control border border-dashed border-inkt/25 py-2 text-sm font-semibold text-inkt-muted hover:border-bronze-500 hover:text-bronze-600">
                     <Plus size={15} /> Lijn toevoegen</button>)}
-              {!groep.bon && bewerkModus && nieuw?.rubriek !== rb.sleutel && (
+              {!groep.bon && regelsBewerkbaar && nieuw?.rubriek !== rb.sleutel && (
                 <button type="button"
                   onClick={() => zetNieuw({ rubriek: rb.sleutel, artikel: null, omschrijving: '', aantal: '1', opdrachtSoort: rb.sleutel === 'opdracht' && werkTab !== 'onderhoud' ? werkTab : '', geplandeDatum: '', hoortBij: filter })}
                   className="focusring mt-3 flex w-full items-center justify-center gap-1.5 rounded-control border border-dashed border-inkt/25 py-2 text-sm font-semibold text-inkt-muted hover:border-bronze-500 hover:text-bronze-600">

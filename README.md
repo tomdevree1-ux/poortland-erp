@@ -316,6 +316,8 @@ Bewaren via `PUT /api/v1/samenstelling/regels/{id}/behandeling`. Toegepast op de
 
 **Plaatsingsbonnen en hoofdproject (2026-12-07).** `POST /api/v1/projecten/{id}/plaatsingsbonnen` maakt of werkt de LSB Plaatsing bij per aangevinkte plaatsing en (sub)project, zonder te vergrendelen (TS-06 L51). Planning, projectlijst en werkbon geven `inschatting` mee. 0083: `project.locatie`, `soort`, `type` voor het hoofdproject (TS-06 L52).
 
+**0084 losse bezoeklijnen (2026-12-07).** Eenmalige datamigratie: lijnen van herstelling en onderhoud zonder bon krijgen per (project, subproject, type) een open bon met werkbonregels. `Melding` in `ui.tsx` heeft een optionele `onSluit` (kruisje) (TS-06 L53).
+
 **Identiteit wisselen tijdens een verzoek.** `claims.VulAlsSysteem()` alleen bereikt de databank niet, want SaveChanges leest de identiteit die de middleware bij het begin vastzette. Roep daarna altijd `DbClaims.Wissel(db, claims)` op (ook na `VulMedewerkerAan`). Hersteld in valideren en nieuwe bezoeken (TS-06 L39).
 
 ## Lokaal draaien
