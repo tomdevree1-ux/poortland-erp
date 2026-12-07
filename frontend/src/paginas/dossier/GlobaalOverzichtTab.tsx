@@ -7,7 +7,7 @@ import { api } from '../../lib/api'
 import { datum } from '../../lib/formaat'
 import ArtikelKiezer, { type ArtikelKeuze } from '../../ArtikelKiezer'
 import { NotitieJournaal } from './Notities'
-import { TyperingVelden, afgeleideKleur, algemeneInfoTekst, type Typering } from './Typering'
+import { TyperingVelden, afgeleideKleur, algemeneInfoTekst, doorzichtTekst, materiaalTekst, matenTekst, typeringBody, type Typering } from './Typering'
 import { type Kolom, type LsbType, kiesKolom, lsbKolommen, opKolom } from './lsb'
 import { RAL_KLEUREN, type RalKleur } from './ral'
 import { DOORZICHTIGHEDEN, GEWICHTEN, KENMERK_RUBRIEKEN, LAKKLASSEN, MATERIALEN, POORTMODELLEN, POORTTYPES, VOORBEHANDELINGEN, type Kenmerk } from './kenmerken'
@@ -171,7 +171,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
     mutationFn: () => {
       const v = subOpen!
       const body = { naam: v.naam, locatie: v.locatie || null, werfadres: v.werfadres || null, soort: v.soort, type: v.type || null, vleugels: null,
-        model: v.model || null, kleur: v.kleur || null, algemeneInfo: v.algemeneInfo || null, algemeneInfoVrij: v.algemeneInfoVrij || null }
+        ...typeringBody(v) }
       return v.id ? api.patch(`/samenstelling/subprojecten/${v.id}`, body) : api.post(`/samenstelling/projecten/${projectId}/subprojecten`, body)
     },
     onSuccess: () => { zetSubOpen(null); ververs() }, onError: bijFout
@@ -184,8 +184,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
   const [projTyp, zetProjTyp] = useState<Hoofdproject | null>(null)
   const bewaarProjTyp = useMutation({
     mutationFn: () => api.patch(`/samenstelling/projecten/${projectId}/typering`, {
-      model: projTyp!.model || null, kleur: projTyp!.kleur || null,
-      algemeneInfo: projTyp!.algemeneInfo || null, algemeneInfoVrij: projTyp!.algemeneInfoVrij || null,
+      ...typeringBody(projTyp!),
       naam: projTyp!.naam || null, locatie: projTyp!.locatie || null, werfadres: projTyp!.werfadres || null,
       soort: projTyp!.soort || null, type: projTyp!.type || null
     }),
@@ -379,7 +378,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                 </button>
                 {bewerkModus && (
                   <span className="flex flex-none">
-                    <PotloodKnop label="Subproject bewerken" onClick={() => zetSubOpen({ id: s.id, naam: s.naam, locatie: s.locatie ?? '', soort: s.soort, type: s.type ?? '', vleugels: '0', werfadres: s.werfadres ?? '', model: s.model, kleur: s.kleur, algemeneInfo: s.algemeneInfo, algemeneInfoVrij: s.algemeneInfoVrij })} />
+                    <PotloodKnop label="Subproject bewerken" onClick={() => zetSubOpen({ id: s.id, naam: s.naam, locatie: s.locatie ?? '', soort: s.soort, type: s.type ?? '', vleugels: '0', werfadres: s.werfadres ?? '', model: s.model, kleur: s.kleur, algemeneInfo: s.algemeneInfo, algemeneInfoVrij: s.algemeneInfoVrij, materiaal: s.materiaal, breedteMm: s.breedteMm, hoogteMm: s.hoogteMm, diepteMm: s.diepteMm, doorzichtigheid: s.doorzichtigheid })} />
                     <VuilbakKnop onClick={() => { if (confirm(`${s.naam} verwijderen? De regels blijven op het project staan.`)) verwijderSub.mutate(s.id) }} />
                   </span>
                 )}
@@ -403,7 +402,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
           bewerkbaar={bewerkModus}
           onKies={(f, t) => { zetFilter(f); zetWerkTab(t) }}
           onNieuw={() => zetSubOpen({ naam: '', locatie: '', soort: 'poort', type: '', vleugels: '0', werfadres: '' })}
-          onBewerk={s => zetSubOpen({ id: s.id, naam: s.naam, locatie: s.locatie ?? '', soort: s.soort, type: s.type ?? '', vleugels: '0', werfadres: s.werfadres ?? '', model: s.model, kleur: s.kleur, algemeneInfo: s.algemeneInfo, algemeneInfoVrij: s.algemeneInfoVrij })}
+          onBewerk={s => zetSubOpen({ id: s.id, naam: s.naam, locatie: s.locatie ?? '', soort: s.soort, type: s.type ?? '', vleugels: '0', werfadres: s.werfadres ?? '', model: s.model, kleur: s.kleur, algemeneInfo: s.algemeneInfo, algemeneInfoVrij: s.algemeneInfoVrij, materiaal: s.materiaal, breedteMm: s.breedteMm, hoogteMm: s.hoogteMm, diepteMm: s.diepteMm, doorzichtigheid: s.doorzichtigheid })}
           onVerwijder={s => { if (confirm(`${s.naam} verwijderen? De regels blijven op het project staan.`)) verwijderSub.mutate(s.id) }}
           typering={data.typering ?? {}} onBewerkProject={() => zetProjTyp({ ...(data.typering ?? {}) })} />
       )}
@@ -1009,9 +1008,9 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen }: { regel: Projectregel
           e.preventDefault()
           const n = (v: string) => v.trim() || null
           onBewaar({
-            model: n(vorm.model), materiaal: n(vorm.materiaal), maatStandaard: vorm.standaard,
-            breedteMm: vorm.standaard ? null : getal(vorm.breedte), hoogteMm: vorm.standaard ? null : getal(vorm.hoogte),
-            diepteMm: vorm.standaard ? null : getal(vorm.diepte), doorzichtigheid: n(vorm.doorzichtigheid), gewicht: n(vorm.gewicht),
+            // Geen vinkje Standaard meer (Tom 7 dec): enkel de maten.
+            model: n(vorm.model), materiaal: n(vorm.materiaal), maatStandaard: false,
+            breedteMm: getal(vorm.breedte), hoogteMm: getal(vorm.hoogte), diepteMm: getal(vorm.diepte), doorzichtigheid: n(vorm.doorzichtigheid), gewicht: n(vorm.gewicht),
             voorbehandeling: n(vorm.voorbehandeling), toeleverancierVoorbehandeling: n(vorm.toeVoor),
             ralCode: n(vorm.ralCode), lakklasse: n(vorm.lakklasse), toeleverancierLakwerk: n(vorm.toeLak),
             leverancier: n(vorm.leverancier), commentaar: n(vorm.commentaar)
@@ -1031,11 +1030,10 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen }: { regel: Projectregel
                   <div className="col-span-2">{veld('B x H x D (mm)', (
                     <div className="flex items-center gap-2">
                       {(['breedte', 'hoogte', 'diepte'] as const).map(k => (
-                        <input key={k} inputMode="numeric" disabled={vorm.standaard} value={vorm[k]} placeholder={k[0].toUpperCase()}
+                        <input key={k} inputMode="numeric" value={vorm[k]} placeholder={k[0].toUpperCase()}
                           aria-label={k} onChange={e => zetVorm({ ...vorm, [k]: e.target.value.replace(/\D/g, '') })}
                           className="focusring h-10 w-24 min-w-0 rounded-control border border-inkt/15 bg-white px-2 text-center text-sm disabled:opacity-40" />
                       ))}
-                      <Selectievak className="ml-2" checked={vorm.standaard} onChange={v => zetVorm({ ...vorm, standaard: v })}>Standaard</Selectievak>
                     </div>
                   ))}</div>
                   {veld('Doorzichtigheid', keuze('doorzichtigheid', DOORZICHTIGHEDEN))}
@@ -1167,6 +1165,9 @@ function BoomKop({ naam, actief, onKies, typering, afgeleid, gegevens, hoofd, kn
     ...(hoofd ? [['Naam', gegevens.naam] as [string, ReactNode]] : []),
     ['Model', typering.model],
     ['Algemene info', algemeneInfoTekst(typering)],
+    ['Materiaal', materiaalTekst(typering.materiaal)],
+    ['Maten', matenTekst(typering)],
+    ['Doorzichtigheid', doorzichtTekst(typering.doorzichtigheid)],
     ['Kleur', kleur],
     ['Locatie', gegevens.locatie],
     ['Soort', SOORTEN.find(x => x.waarde === gegevens.soort)?.tekst],

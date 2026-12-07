@@ -1,5 +1,5 @@
 import { Invoer, Selecteer } from '../../ui'
-import { VOORBEHANDELINGEN } from './kenmerken'
+import { DOORZICHTIGHEDEN, MATERIALEN, POORTMODELLEN, VOORBEHANDELINGEN } from './kenmerken'
 
 /* Typering van een project of subproject (Tom 7 dec, migratie 0082): model, algemene info
    uit een lijst (met vrije ingave) en de kleur. De kleur komt uit de productfiches van de
@@ -15,6 +15,24 @@ export const ALGEMENE_INFO = [
 
 export type Typering = {
   model?: string | null; kleur?: string | null; algemeneInfo?: string | null; algemeneInfoVrij?: string | null
+  // Zoals de productfiche, zonder gewicht (0086, Tom 7 dec).
+  materiaal?: string | null; breedteMm?: number | null; hoogteMm?: number | null; diepteMm?: number | null; doorzichtigheid?: string | null
+}
+
+// Velden voor het opslaan, telkens dezelfde voor project en subproject.
+export function typeringBody(t: Typering) {
+  return {
+    model: t.model || null, kleur: t.kleur || null, algemeneInfo: t.algemeneInfo || null, algemeneInfoVrij: t.algemeneInfoVrij || null,
+    materiaal: t.materiaal || null, breedteMm: t.breedteMm || null, hoogteMm: t.hoogteMm || null, diepteMm: t.diepteMm || null,
+    doorzichtigheid: t.doorzichtigheid || null
+  }
+}
+
+export const materiaalTekst = (w?: string | null) => MATERIALEN.find(o => o.waarde === w)?.tekst ?? w ?? null
+export const doorzichtTekst = (w?: string | null) => DOORZICHTIGHEDEN.find(o => o.waarde === w)?.tekst ?? w ?? null
+export function matenTekst(t: Typering) {
+  const m = [t.breedteMm, t.hoogteMm, t.diepteMm]
+  return m.some(Boolean) ? `${m.map(x => x ?? '?').join(' x ')} mm` : null
 }
 
 type Kleurbron = { voorbehandeling?: string | null; ralCode?: string | null; lakklasse?: string | null }
@@ -50,8 +68,30 @@ export function TyperingVelden({ waarde, zet, afgeleid }: {
   return (
     <div className="space-y-4 rounded-control bg-[#F3EEE4] p-4">
       <div className="grid grid-cols-2 gap-4">
-        <Invoer label="Model" optioneel value={waarde.model ?? ''} maxLength={120}
-          onChange={e => zet({ ...waarde, model: e.target.value })} />
+        <Selecteer label="Model" optioneel value={waarde.model ?? ''} onChange={e => zet({ ...waarde, model: e.target.value || null })}>
+          <option value="">Kies</option>
+          {waarde.model && !POORTMODELLEN.includes(waarde.model) && <option value={waarde.model}>{waarde.model}</option>}
+          {POORTMODELLEN.map(m => <option key={m} value={m}>{m}</option>)}
+        </Selecteer>
+        <Selecteer label="Materiaal" optioneel value={waarde.materiaal ?? ''} onChange={e => zet({ ...waarde, materiaal: e.target.value || null })}>
+          <option value="">Kies</option>
+          {MATERIALEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
+        </Selecteer>
+        <div>
+          <span className="mb-1.5 block text-sm font-semibold text-inkt">B x H x D (mm) <span className="font-normal text-inkt-muted">· optioneel</span></span>
+          <div className="flex items-center gap-2">
+            {(['breedteMm', 'hoogteMm', 'diepteMm'] as const).map((k, i) => (
+              <input key={k} inputMode="numeric" aria-label={['Breedte', 'Hoogte', 'Diepte'][i]} placeholder={'BHD'[i]}
+                value={waarde[k]?.toString() ?? ''}
+                onChange={e => { const v = e.target.value.replace(/\D/g, '').slice(0, 6); zet({ ...waarde, [k]: v ? Number(v) : null }) }}
+                className="focusring h-10 w-full min-w-0 rounded-control border border-inkt/15 bg-white px-2 text-center text-sm" />
+            ))}
+          </div>
+        </div>
+        <Selecteer label="Doorzichtigheid" optioneel value={waarde.doorzichtigheid ?? ''} onChange={e => zet({ ...waarde, doorzichtigheid: e.target.value || null })}>
+          <option value="">Kies</option>
+          {DOORZICHTIGHEDEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
+        </Selecteer>
         <Selecteer label="Algemene info" optioneel value={waarde.algemeneInfo ?? ''}
           onChange={e => zet({ ...waarde, algemeneInfo: e.target.value || null })}>
           <option value="">Kies</option>

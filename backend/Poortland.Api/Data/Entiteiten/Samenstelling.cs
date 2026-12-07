@@ -20,6 +20,12 @@ public class Subproject : BasisEntiteit
     public string? Kleur { get; set; }
     public string? AlgemeneInfo { get; set; }
     public string? AlgemeneInfoVrij { get; set; }
+    // Zoals de productfiche, zonder gewicht (0086, Tom 7 dec).
+    public string? Materiaal { get; set; }
+    public int? BreedteMm { get; set; }
+    public int? HoogteMm { get; set; }
+    public int? DiepteMm { get; set; }
+    public string? Doorzichtigheid { get; set; }
 }
 
 public class SubprojectOnderdeel : BasisEntiteit

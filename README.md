@@ -320,6 +320,8 @@ Bewaren via `PUT /api/v1/samenstelling/regels/{id}/behandeling`. Toegepast op de
 
 **0085 commentaar als notities (2026-12-07).** `projectregel.commentaar` wordt niet meer gebruikt; commentaar per lijn loopt via `projectregel_notitie`. De samenstelling geeft per regel `notities` (teksten) mee voor de afdruk (TS-06 L56).
 
+**0086 productvelden op (sub)project (2026-12-07).** `project` en `subproject` kregen `materiaal`, `breedte_mm`, `hoogte_mm`, `diepte_mm`, `doorzichtigheid` (en een ongebruikte `maat_standaard`); via dezelfde subproject- en typering-endpoints (TS-06 L57).
+
 **Identiteit wisselen tijdens een verzoek.** `claims.VulAlsSysteem()` alleen bereikt de databank niet, want SaveChanges leest de identiteit die de middleware bij het begin vastzette. Roep daarna altijd `DbClaims.Wissel(db, claims)` op (ook na `VulMedewerkerAan`). Hersteld in valideren en nieuwe bezoeken (TS-06 L39).
 
 ## Lokaal draaien

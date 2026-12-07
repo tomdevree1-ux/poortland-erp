@@ -16,9 +16,19 @@ namespace Poortland.Api.Controllers;
 public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims) : ControllerBase
 {
     public record SubprojectInvoer(string Naam, string? Locatie, string? Soort, string? Type, int? Vleugels, string? Werfadres,
-        string? Model = null, string? Kleur = null, string? AlgemeneInfo = null, string? AlgemeneInfoVrij = null);
+        string? Model = null, string? Kleur = null, string? AlgemeneInfo = null, string? AlgemeneInfoVrij = null,
+        string? Materiaal = null, int? BreedteMm = null, int? HoogteMm = null, int? DiepteMm = null, string? Doorzichtigheid = null);
     public record TyperingInvoer(string? Model, string? Kleur, string? AlgemeneInfo, string? AlgemeneInfoVrij,
-        string? Naam = null, string? Locatie = null, string? Werfadres = null, string? Soort = null, string? Type = null);
+        string? Naam = null, string? Locatie = null, string? Werfadres = null, string? Soort = null, string? Type = null,
+        string? Materiaal = null, int? BreedteMm = null, int? HoogteMm = null, int? DiepteMm = null, string? Doorzichtigheid = null);
+    // Productvelden van de typering (0086): controleert en geeft een fouttekst of null.
+    string? ProductFout(string? materiaal, int? b, int? h, int? d, string? doorzicht)
+    {
+        if (materiaal is not null && !Materialen.Contains(materiaal)) return "Onbekend materiaal.";
+        if (doorzicht is not null && !Doorzichtigheden.Contains(doorzicht)) return "Onbekende doorzichtigheid.";
+        if (new[] { b, h, d }.Any(x => x is < 1 or > 100000)) return "Een maat ligt tussen 1 en 100000 mm.";
+        return null;
+    }
     static readonly string[] AlgemeneInfoCodes = ["EV", "DV", "VH", "SR", "DSR", "SV", "DSV", "AFSP", "balustrade", "trapleuning", "raambeveiliging", "vrij"];
     // Controleert de typering; geeft een fouttekst of null (0082).
     static string? TyperingFout(string? model, string? kleur, string? info, string? vrij)
@@ -93,10 +103,12 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         {
             lsbPlaatsingen = hoogste,
             typering = new { project.Model, project.Kleur, project.AlgemeneInfo, project.AlgemeneInfoVrij,
-                project.Naam, project.Locatie, project.Werfadres, project.Soort, project.Type },
+                project.Naam, project.Locatie, project.Werfadres, project.Soort, project.Type,
+                project.Materiaal, project.BreedteMm, project.HoogteMm, project.DiepteMm, project.Doorzichtigheid },
             subprojecten = subprojecten.Select(s => new
             {
                 s.Id, s.Naam, s.Locatie, s.Werfadres, s.Soort, s.Type, s.Volgnummer, s.Model, s.Kleur, s.AlgemeneInfo, s.AlgemeneInfoVrij,
+                s.Materiaal, s.BreedteMm, s.HoogteMm, s.DiepteMm, s.Doorzichtigheid,
                 onderdelen = onderdelen.Where(o => o.SubprojectId == s.Id)
                     .Select(o => new { o.Id, o.OuderId, o.Naam, o.BreedteMm, o.HoogteMm, o.Volgnummer })
             }),
@@ -218,6 +230,9 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         if (TyperingFout(Leeg(invoer.Model), Leeg(invoer.Kleur), Leeg(invoer.AlgemeneInfo), Leeg(invoer.AlgemeneInfoVrij)) is { } tf) return Fout(tf);
         project.Model = Leeg(invoer.Model); project.Kleur = Leeg(invoer.Kleur); project.AlgemeneInfo = Leeg(invoer.AlgemeneInfo);
         project.AlgemeneInfoVrij = project.AlgemeneInfo == "vrij" ? Leeg(invoer.AlgemeneInfoVrij) : null;
+        if (ProductFout(Leeg(invoer.Materiaal), invoer.BreedteMm, invoer.HoogteMm, invoer.DiepteMm, Leeg(invoer.Doorzichtigheid)) is { } pf) return Fout(pf);
+        project.Materiaal = Leeg(invoer.Materiaal); project.BreedteMm = invoer.BreedteMm; project.HoogteMm = invoer.HoogteMm;
+        project.DiepteMm = invoer.DiepteMm; project.Doorzichtigheid = Leeg(invoer.Doorzichtigheid);
         // Hoofdproject: dezelfde gegevens als een subproject (0083, Tom 7 dec).
         if (Leeg(invoer.Soort) is { } soort && !SamenstellingService.Soorten.Contains(soort)) return Fout("Onbekend soort.");
         if (Leeg(invoer.Locatie) is { Length: > 200 }) return Fout("De locatie is hoogstens 200 tekens.");
@@ -241,6 +256,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         var soort = invoer.Soort ?? "poort";
         if (!SamenstellingService.Soorten.Contains(soort)) return Fout("Onbekend soort subproject.");
         if (invoer.Vleugels is { } v && v is < 0 or > 2) return Fout("Een poort heeft een of twee vleugels.");
+        if (ProductFout(Leeg(invoer.Materiaal), invoer.BreedteMm, invoer.HoogteMm, invoer.DiepteMm, Leeg(invoer.Doorzichtigheid)) is { } pf) return Fout(pf);
         if (TyperingFout(Leeg(invoer.Model), Leeg(invoer.Kleur), Leeg(invoer.AlgemeneInfo), Leeg(invoer.AlgemeneInfoVrij)) is { } tf) return Fout(tf);
         var volgnummer = await db.Subprojecten.CountAsync(s => s.ProjectId == projectId && s.VerwijderdOp == null);
         var sub = new Subproject
@@ -248,7 +264,9 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
             ProjectId = projectId, Naam = naam, Locatie = Leeg(invoer.Locatie), Werfadres = Leeg(invoer.Werfadres), Soort = soort,
             Type = Leeg(invoer.Type), Volgnummer = volgnummer, AangemaaktDoor = claims.MedewerkerId,
             Model = Leeg(invoer.Model), Kleur = Leeg(invoer.Kleur), AlgemeneInfo = Leeg(invoer.AlgemeneInfo),
-            AlgemeneInfoVrij = Leeg(invoer.AlgemeneInfo) == "vrij" ? Leeg(invoer.AlgemeneInfoVrij) : null
+            AlgemeneInfoVrij = Leeg(invoer.AlgemeneInfo) == "vrij" ? Leeg(invoer.AlgemeneInfoVrij) : null,
+            Materiaal = Leeg(invoer.Materiaal), BreedteMm = invoer.BreedteMm, HoogteMm = invoer.HoogteMm, DiepteMm = invoer.DiepteMm,
+            Doorzichtigheid = Leeg(invoer.Doorzichtigheid)
         };
         db.Subprojecten.Add(sub);
         // Een enkele poort vraagt de maten van een vleugel, een dubbele van twee (Tom 2026-11-18).
@@ -281,6 +299,9 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         sub.Naam = naam; sub.Locatie = Leeg(invoer.Locatie); sub.Werfadres = Leeg(invoer.Werfadres); sub.Soort = soort; sub.Type = Leeg(invoer.Type);
         sub.Model = Leeg(invoer.Model); sub.Kleur = Leeg(invoer.Kleur); sub.AlgemeneInfo = Leeg(invoer.AlgemeneInfo);
         sub.AlgemeneInfoVrij = sub.AlgemeneInfo == "vrij" ? Leeg(invoer.AlgemeneInfoVrij) : null;
+        if (ProductFout(Leeg(invoer.Materiaal), invoer.BreedteMm, invoer.HoogteMm, invoer.DiepteMm, Leeg(invoer.Doorzichtigheid)) is { } pf) return Fout(pf);
+        sub.Materiaal = Leeg(invoer.Materiaal); sub.BreedteMm = invoer.BreedteMm; sub.HoogteMm = invoer.HoogteMm;
+        sub.DiepteMm = invoer.DiepteMm; sub.Doorzichtigheid = Leeg(invoer.Doorzichtigheid);
         await db.SaveChangesAsync();
         return Ok(new { sub.Id });
     }
