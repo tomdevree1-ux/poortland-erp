@@ -145,20 +145,20 @@ export function OpdrachtgeverInKop({ opdrachtgever, uitsluitenId, onZet, vast }:
   const navigeer = useNavigate()
   const [kiezen, zetKiezen] = useState(false)
   const [gegevens, zetGegevens] = useState(false)
-  const link = 'text-xs font-semibold text-[#E4D6B6] underline-offset-2 hover:underline'
+  const link = 'text-xs font-semibold text-white underline-offset-2 hover:underline'
   return (
     <div className="min-w-0">
-      <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#C9BC9C]">Opdrachtgever</div>
+      <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#F1E6CF]">Opdrachtgever</div>
       {opdrachtgever ? (
         <>
-          <div className="truncate text-sm font-semibold text-[#F4EEE1]">
+          <div className="truncate text-sm font-semibold text-[#FBF8F1]">
             {weergaveNaam(opdrachtgever) || opdrachtgever.naam}
-            <span className="font-normal text-[#C9BC9C]"> · {opdrachtgever.type === 'bedrijf' ? 'firma' : 'natuurlijk persoon'}</span>
+            <span className="font-normal text-[#F1E6CF]"> · {opdrachtgever.type === 'bedrijf' ? 'firma' : 'natuurlijk persoon'}</span>
           </div>
           <div className="mt-0.5 flex flex-wrap gap-3">
             <button type="button" className={link} onClick={() => zetGegevens(true)}>Gegevens</button>
             <button type="button" className={link} onClick={() => navigeer({ to: '/klanten/$klantId', params: { klantId: opdrachtgever.id } })}>Contactpersonen ↗</button>
-            {!vast && <button type="button" className="text-xs font-semibold text-[#CFC6AD] underline-offset-2 hover:underline"
+            {!vast && <button type="button" className="text-xs font-semibold text-[#F1E6CF] underline-offset-2 hover:underline"
               onClick={async () => { await onZet(null); await qc.invalidateQueries() }}>Loskoppelen</button>}
           </div>
           <Modaal open={gegevens} titel="Opdrachtgever" extraBreed onSluit={() => zetGegevens(false)}>
@@ -168,10 +168,10 @@ export function OpdrachtgeverInKop({ opdrachtgever, uitsluitenId, onZet, vast }:
           </Modaal>
         </>
       ) : vast ? (
-        <div className="text-sm text-[#C9BC9C]">Geen</div>
+        <div className="text-sm text-[#F1E6CF]">Geen</div>
       ) : (
         <button type="button" onClick={() => zetKiezen(true)}
-          className="mt-0.5 rounded-control border border-dashed border-white/25 px-3 py-1 text-xs font-semibold text-[#E4D6B6] hover:border-white/50">
+          className="mt-0.5 rounded-control border border-dashed border-white/50 px-3 py-1 text-xs font-semibold text-white hover:border-white">
           + Opdrachtgever</button>
       )}
       <OpdrachtgeverKiezer open={kiezen} uitsluitenId={uitsluitenId} onSluit={() => zetKiezen(false)}

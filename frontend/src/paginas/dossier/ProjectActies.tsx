@@ -81,9 +81,9 @@ export function ProjectMenu({ project, vergrendeld, magVerwijderen, onVerwijderd
         <MoreHorizontal size={16} />
       </button>
       <Zwevend anker={anker} open={open} uitlijning="rechts" breedte={180}>
-        {vergrendeld
-          ? <button type="button" className={item} onClick={() => { zetOpen(false); zetVenster('ontgrendel') }}>Ontgrendelen</button>
-          : <button type="button" className={item} onClick={() => { zetOpen(false); zetVenster('valideer') }}>Valideren</button>}
+        {/* Geen Valideren meer in dit menu (Tom 7 dec): herstelling en onderhoud worden aangemaakt
+            met Aanmaken; de plaatsing valideer je in de planning. Ontgrendelen blijft. */}
+        {vergrendeld && <button type="button" className={item} onClick={() => { zetOpen(false); zetVenster('ontgrendel') }}>Ontgrendelen</button>}
         <button type="button" className={item} onClick={() => { zetOpen(false); zetVenster('afdruk') }}>Afdrukken</button>
         {magVerwijderen && <button type="button" className={clsx(item, 'border-t border-inkt/[.07] text-corten-600 hover:bg-corten-500/10')}
           onClick={() => { zetOpen(false); zetVenster('verwijder') }}>Verwijderen</button>}

@@ -260,27 +260,28 @@ export default function DossierDetail() {
       <div className={clsx('flex min-h-[100vh] items-start gap-6',
         tab === 'globaal' && 'rounded-b-card border border-t-0 border-inkt/10 bg-[#F3EEE4] p-4')}>
         <div className="min-w-0 flex-1">
-          {/* Projectkop (Tom 7 dec): alles wat voor het hele project geldt, in het groen zoals
-              de contactkop: naam met potlood, werfadres, gevalideerd, opdrachtgever en wie de
+          {/* Projectkop (Tom 7 dec): alles wat voor het hele project geldt, in brons uit de huisstijl
+              (Tom 7 dec, eerst groen): naam met potlood, werfadres, gevalideerd, opdrachtgever en wie de
               offerte en factuur krijgt. */}
           {tab === 'globaal' && (
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-card bg-[#2A3329] px-5 py-4">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-card bg-bronze-600 px-5 py-4">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="truncate text-lg font-semibold text-[#F4EEE1]">{project.naam || 'Project'}</span>
+                  {/* Titel is altijd Project N, zoals het tabblad (Tom 7 dec). */}
+                  <span className="truncate text-lg font-semibold text-[#FBF8F1]">{project.volgnummer ? `Project ${project.volgnummer}` : 'Project'}</span>
                   {!project.vergrendeld && (
                     <button type="button" aria-label="Project bewerken" title="Project bewerken"
                       onClick={() => zetProjBewerk({ naam: project.naam ?? '', werfadres: project.werfadres ?? '' })}
-                      className="focusring flex h-7 w-7 items-center justify-center rounded-control text-[#C9BC9C] hover:bg-white/10 hover:text-white">
+                      className="focusring flex h-7 w-7 items-center justify-center rounded-control text-[#F1E6CF] hover:bg-white/15 hover:text-white">
                       <Pencil size={14} /></button>
                   )}
                   {project.vergrendeld && (
                     <span title="De inhoud ligt vast tot iemand ontgrendelt; de status per lijn blijft wijzigbaar."
-                      className="rounded-chip bg-olive-500/30 px-2 py-0.5 text-[11px] font-semibold text-[#DDE3B8]">
+                      className="rounded-chip bg-white/20 px-2 py-0.5 text-[11px] font-semibold text-white">
                       Gevalideerd{project.gevalideerdOp ? ` op ${datum(project.gevalideerdOp)}` : ''}</span>
                   )}
                 </div>
-                <div className="mt-0.5 text-sm text-[#C9BC9C]">{project.werfadres || 'Nog geen werfadres'}</div>
+                <div className="mt-0.5 text-sm text-[#F1E6CF]">{project.werfadres || 'Nog geen werfadres'}</div>
               </div>
               <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
                 {/* Opdrachtgever per project, volgens het schema van Poortland (migratie 0069). */}
@@ -380,7 +381,7 @@ export default function DossierDetail() {
 
       {tab === 'globaal' && <GlobaalOverzichtTab projectId={projectId} projectNaam={project.naam || 'Project'}
         filter={subFilter} zetFilter={zetSubFilter} vast={!!project.vergrendeld}
-        werkTab={werkSoort} zetWerkTab={zetWerkSoort} boom projectLabel={project.volgnummer ? `Project ${project.volgnummer}` : 'Project'}
+        werkTab={werkSoort} zetWerkTab={zetWerkSoort} boom
         onHernoem={() => zetProjBewerk({ naam: project.naam ?? '', werfadres: project.werfadres ?? '' })} />}
 
       {tab === 'productie' && <ProductieTab projectId={projectId} />}
@@ -583,13 +584,14 @@ function FactuurAanKeuze({ projectId, waarde, vast, donker }: { projectId: strin
     onSuccess: () => qc.invalidateQueries({ queryKey: ['dossier', projectId] })
   })
   return (
-    <span className={clsx('flex items-center gap-2 text-xs', donker ? 'flex-col items-start gap-1 text-[#C9BC9C]' : 'ml-auto text-inkt-muted')}>
+    <span className={clsx('flex items-center gap-2 text-xs', donker ? 'flex-col items-start gap-1 text-[#F1E6CF]' : 'ml-auto text-inkt-muted')}>
       <span className={donker ? 'text-[11px] font-semibold uppercase tracking-[0.12em]' : ''}>Offerte en factuur aan</span>
-      <span className={clsx('inline-flex overflow-hidden rounded-control border', donker ? 'border-white/20' : 'border-inkt/15')}>
+      <span className={clsx('inline-flex overflow-hidden rounded-control border', donker ? 'border-white/35' : 'border-inkt/15')}>
         {(['eindklant', 'opdrachtgever'] as const).map(v => (
           <button key={v} type="button" onClick={() => zet.mutate(v)} disabled={zet.isPending || vast}
-            className={clsx('px-2.5 py-1 font-semibold', waarde === v ? 'bg-bronze-500 text-stone2-50'
-              : donker ? 'bg-transparent text-[#C9BC9C] hover:text-white' : 'bg-vlak-surface text-inkt-muted hover:text-inkt')}>
+            className={clsx('px-2.5 py-1 font-semibold',
+              donker ? (waarde === v ? 'bg-[#FBF8F1] text-bronze-600' : 'bg-transparent text-[#F1E6CF] hover:text-white')
+                : waarde === v ? 'bg-bronze-500 text-stone2-50' : 'bg-vlak-surface text-inkt-muted hover:text-inkt')}>
             {v === 'eindklant' ? 'Eindklant' : 'Opdrachtgever'}</button>
         ))}
       </span>
