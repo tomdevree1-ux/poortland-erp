@@ -20,12 +20,17 @@ public class Project : BasisEntiteit
     public OrderStatus Status { get; set; } = OrderStatus.Concept;
     // Gevalideerd: de inhoud ligt vast tot iemand het project ontgrendelt (migratie 0071).
     public bool Vergrendeld { get; set; }
+    // Typering (0082, Tom 7 dec): model, kleur (leeg = uit de productfiches) en algemene info.
+    public string? Model { get; set; }
+    public string? Kleur { get; set; }
+    public string? AlgemeneInfo { get; set; }
+    public string? AlgemeneInfoVrij { get; set; }
     public DateTimeOffset? GevalideerdOp { get; set; }
     public Guid? GevalideerdDoor { get; set; }
     public int GarantieMaanden { get; set; } = 24;
     public DateOnly? VerwachteOpleverdatum { get; set; }
     // Aantal plaatsingskolommen in het globaal overzicht (migratie 0051).
-    public int LsbPlaatsingen { get; set; } = 1;
+    public int LsbPlaatsingen { get; set; } = 3;
     // eindklant of opdrachtgever: wie de offerte en factuur krijgt (migratie 0064).
     public string FactuurAan { get; set; } = "eindklant";
     // Opdrachtgever die voor de eindklant bestelt, per project (migratie 0069; was op het dossier).

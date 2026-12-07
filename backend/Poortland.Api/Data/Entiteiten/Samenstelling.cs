@@ -15,6 +15,11 @@ public class Subproject : BasisEntiteit
     public string Soort { get; set; } = "poort";
     public string? Type { get; set; }
     public int Volgnummer { get; set; }
+    // Typering (0082, Tom 7 dec): model, kleur (leeg = uit de productfiches) en algemene info.
+    public string? Model { get; set; }
+    public string? Kleur { get; set; }
+    public string? AlgemeneInfo { get; set; }
+    public string? AlgemeneInfoVrij { get; set; }
 }
 
 public class SubprojectOnderdeel : BasisEntiteit
@@ -83,6 +88,11 @@ public class RubriekKenmerk : BasisEntiteit
     public string? Gewicht { get; set; }
     // EV, DV, ESR, ESV of VH (migratie 0063).
     public string? Poorttype { get; set; }
+    // Inschatting bij de opdracht van de plaatsing (0080, Tom 7 dec).
+    public int? AantalPlaatsers { get; set; }
+    public int? DagenWerk { get; set; }
+    public decimal? UrenWerk { get; set; }
+    public string? Transport { get; set; }
 }
 
 // Notitie bij een lijn (0076, TS-06 L37): een journaal, enkel bijschrijven.

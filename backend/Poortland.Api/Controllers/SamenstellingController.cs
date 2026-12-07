@@ -15,20 +15,33 @@ namespace Poortland.Api.Controllers;
 [Authorize]
 public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims) : ControllerBase
 {
-    public record SubprojectInvoer(string Naam, string? Locatie, string? Soort, string? Type, int? Vleugels, string? Werfadres);
+    public record SubprojectInvoer(string Naam, string? Locatie, string? Soort, string? Type, int? Vleugels, string? Werfadres,
+        string? Model = null, string? Kleur = null, string? AlgemeneInfo = null, string? AlgemeneInfoVrij = null);
+    public record TyperingInvoer(string? Model, string? Kleur, string? AlgemeneInfo, string? AlgemeneInfoVrij);
+    static readonly string[] AlgemeneInfoCodes = ["EV", "DV", "VH", "SR", "DSR", "SV", "DSV", "AFSP", "balustrade", "trapleuning", "raambeveiliging", "vrij"];
+    // Controleert de typering; geeft een fouttekst of null (0082).
+    static string? TyperingFout(string? model, string? kleur, string? info, string? vrij)
+    {
+        if (model is { Length: > 120 }) return "Het model is hoogstens 120 tekens.";
+        if (kleur is { Length: > 200 }) return "De kleur is hoogstens 200 tekens.";
+        if (info is not null && !AlgemeneInfoCodes.Contains(info)) return "Kies de algemene info uit de lijst.";
+        if (vrij is { Length: > 200 }) return "De vrije ingave is hoogstens 200 tekens.";
+        return null;
+    }
     public record OnderdeelInvoer(string Naam, Guid? OuderId, int? BreedteMm, int? HoogteMm);
     public record RegelInvoer(string Rubriek, Guid? SubprojectId, Guid? OnderdeelId, Guid? ArtikelId,
         string? Omschrijving, decimal? Aantal, string? OpdrachtSoort, DateOnly? GeplandeDatum,
         WerkbonType? LsbType, int? LsbPlaatsingNummer, string? Werksoort = null);
     public record StatusInvoer(string? Status);
     public record KenmerkInvoer(Guid? SubprojectId, string Rubriek, string? Model, string? Materiaal,
-        string? Doorzichtigheid, string? Gewicht, string? Poorttype = null);
+        string? Doorzichtigheid, string? Gewicht, string? Poorttype = null,
+        int? AantalPlaatsers = null, decimal? UrenWerk = null, string? Transport = null, int? DagenWerk = null);
     public record BehandelingInvoer(string? Voorbehandeling, string? RalCode, string? Lakklasse,
         string? Model = null, string? Materiaal = null, int? BreedteMm = null, int? HoogteMm = null, int? DiepteMm = null,
         bool MaatStandaard = false, string? Doorzichtigheid = null, string? Gewicht = null,
         string? ToeleverancierVoorbehandeling = null, string? ToeleverancierLakwerk = null, string? Leverancier = null,
         string? Commentaar = null);
-    static readonly string[] KenmerkRubrieken = ["afsluitingen", "hekwerk"];
+    static readonly string[] KenmerkRubrieken = ["afsluitingen", "hekwerk", "opdracht"];
     static readonly string[] Materialen = ["staal", "aluminium", "inox", "metaal_hout", "metaal_andere", "hout_massief"];
     static readonly string[] Doorzichtigheden = ["d0", "d0_25", "d25_80", "d80_100"];
     static readonly string[] Gewichten = ["lt20", "g20_40", "gt40"];
@@ -66,16 +79,17 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
             .Where(w => w.ProjectId == projectId && w.VerwijderdOp == null)
             .Select(w => new { w.Id, w.Type, w.PlaatsingNummer, w.Status, w.SubprojectId, w.Uitvoeringsdatum }).ToListAsync();
         // Hoogste plaatsing die al ergens gebruikt wordt, zodat er nooit een kolom verdwijnt.
-        var hoogste = new[] { project.LsbPlaatsingen }
+        var hoogste = new[] { 3, project.LsbPlaatsingen }
             .Concat(regels.Where(r => r.LsbPlaatsingNummer != null).Select(r => r.LsbPlaatsingNummer!.Value))
             .Concat(bonnen.Where(b => b.PlaatsingNummer != null).Select(b => b.PlaatsingNummer!.Value))
             .Max();
         return Ok(new
         {
             lsbPlaatsingen = hoogste,
+            typering = new { project.Model, project.Kleur, project.AlgemeneInfo, project.AlgemeneInfoVrij },
             subprojecten = subprojecten.Select(s => new
             {
-                s.Id, s.Naam, s.Locatie, s.Werfadres, s.Soort, s.Type, s.Volgnummer,
+                s.Id, s.Naam, s.Locatie, s.Werfadres, s.Soort, s.Type, s.Volgnummer, s.Model, s.Kleur, s.AlgemeneInfo, s.AlgemeneInfoVrij,
                 onderdelen = onderdelen.Where(o => o.SubprojectId == s.Id)
                     .Select(o => new { o.Id, o.OuderId, o.Naam, o.BreedteMm, o.HoogteMm, o.Volgnummer })
             }),
@@ -91,7 +105,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
             werkbonnen = bonnen,
             kenmerken = await db.RubriekKenmerken.AsNoTracking()
                 .Where(k => k.ProjectId == projectId && k.VerwijderdOp == null)
-                .Select(k => new { k.Id, k.SubprojectId, k.Rubriek, k.Model, k.Materiaal, k.Doorzichtigheid, k.Gewicht, k.Poorttype })
+                .Select(k => new { k.Id, k.SubprojectId, k.Rubriek, k.Model, k.Materiaal, k.Doorzichtigheid, k.Gewicht, k.Poorttype, k.AantalPlaatsers, k.DagenWerk, k.UrenWerk, k.Transport })
                 .ToListAsync()
         });
     }
@@ -102,11 +116,15 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
     public async Task<IActionResult> BewaarKenmerk(Guid projectId, KenmerkInvoer invoer)
     {
         if (await Vast(projectId)) return VastFout();
-        if (!KenmerkRubrieken.Contains(invoer.Rubriek)) return Fout("Kenmerken horen enkel bij afsluitingen en hekwerk.");
+        if (!KenmerkRubrieken.Contains(invoer.Rubriek)) return Fout("Kenmerken horen enkel bij opdracht, afsluitingen en hekwerk.");
         string? Keuze(string? w, string[] lijst) => Leeg(w) is { } v && lijst.Contains(v) ? v : null;
         if (Leeg(invoer.Materiaal) is { } m && !Materialen.Contains(m)) return Fout("Onbekend materiaal.");
         if (Leeg(invoer.Doorzichtigheid) is { } d && !Doorzichtigheden.Contains(d)) return Fout("Onbekende doorzichtigheid.");
         if (Leeg(invoer.Gewicht) is { } g && !Gewichten.Contains(g)) return Fout("Onbekende gewichtsklasse.");
+        if (invoer.AantalPlaatsers is { } ap && (ap < 1 || ap > 50)) return Fout("Het aantal plaatsers ligt tussen 1 en 50.");
+        if (invoer.UrenWerk is { } uw && (uw < 0 || uw > 9999)) return Fout("Vul een geldig aantal uren in.");
+        if (invoer.DagenWerk is { } dw && (dw < 0 || dw > 365)) return Fout("Vul een geldig aantal dagen in.");
+        if (Leeg(invoer.Transport) is { Length: > 200 }) return Fout("Transport is hoogstens 200 tekens.");
         if (!await db.Projecten.AnyAsync(p => p.Id == projectId && p.VerwijderdOp == null)) return NotFound();
         if (invoer.SubprojectId is { } sid &&
             !await db.Subprojecten.AnyAsync(s => s.Id == sid && s.ProjectId == projectId && s.VerwijderdOp == null))
@@ -124,6 +142,11 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         k.Doorzichtigheid = Keuze(invoer.Doorzichtigheid, Doorzichtigheden);
         k.Gewicht = Keuze(invoer.Gewicht, Gewichten);
         k.Poorttype = Keuze(invoer.Poorttype, Poorttypes);
+        var opdrachtRubriek = invoer.Rubriek == "opdracht";
+        k.AantalPlaatsers = opdrachtRubriek ? invoer.AantalPlaatsers : null;
+        k.DagenWerk = opdrachtRubriek ? invoer.DagenWerk : null;
+        k.UrenWerk = opdrachtRubriek && invoer.UrenWerk is { } u ? Math.Round(u, 1) : null;
+        k.Transport = opdrachtRubriek ? Leeg(invoer.Transport) : null;
         await db.SaveChangesAsync();
         return Ok(new { k.Id });
     }
@@ -177,6 +200,20 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         return Ok(new { regel.Id });
     }
 
+    // Typering van het project zelf (Volledig project in de boom, Tom 7 dec, 0082).
+    [HttpPatch("projecten/{projectId:guid}/typering")]
+    public async Task<IActionResult> BewaarTypering(Guid projectId, TyperingInvoer invoer)
+    {
+        if (await Vast(projectId)) return VastFout();
+        var project = await db.Projecten.FirstOrDefaultAsync(p => p.Id == projectId && p.VerwijderdOp == null);
+        if (project is null) return NotFound();
+        if (TyperingFout(Leeg(invoer.Model), Leeg(invoer.Kleur), Leeg(invoer.AlgemeneInfo), Leeg(invoer.AlgemeneInfoVrij)) is { } tf) return Fout(tf);
+        project.Model = Leeg(invoer.Model); project.Kleur = Leeg(invoer.Kleur); project.AlgemeneInfo = Leeg(invoer.AlgemeneInfo);
+        project.AlgemeneInfoVrij = project.AlgemeneInfo == "vrij" ? Leeg(invoer.AlgemeneInfoVrij) : null;
+        await db.SaveChangesAsync();
+        return Ok(new { project.Id });
+    }
+
     // ---- Subprojecten ----
 
     [HttpPost("projecten/{projectId:guid}/subprojecten")]
@@ -189,11 +226,14 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         var soort = invoer.Soort ?? "poort";
         if (!SamenstellingService.Soorten.Contains(soort)) return Fout("Onbekend soort subproject.");
         if (invoer.Vleugels is { } v && v is < 0 or > 2) return Fout("Een poort heeft een of twee vleugels.");
+        if (TyperingFout(Leeg(invoer.Model), Leeg(invoer.Kleur), Leeg(invoer.AlgemeneInfo), Leeg(invoer.AlgemeneInfoVrij)) is { } tf) return Fout(tf);
         var volgnummer = await db.Subprojecten.CountAsync(s => s.ProjectId == projectId && s.VerwijderdOp == null);
         var sub = new Subproject
         {
             ProjectId = projectId, Naam = naam, Locatie = Leeg(invoer.Locatie), Werfadres = Leeg(invoer.Werfadres), Soort = soort,
-            Type = Leeg(invoer.Type), Volgnummer = volgnummer, AangemaaktDoor = claims.MedewerkerId
+            Type = Leeg(invoer.Type), Volgnummer = volgnummer, AangemaaktDoor = claims.MedewerkerId,
+            Model = Leeg(invoer.Model), Kleur = Leeg(invoer.Kleur), AlgemeneInfo = Leeg(invoer.AlgemeneInfo),
+            AlgemeneInfoVrij = Leeg(invoer.AlgemeneInfo) == "vrij" ? Leeg(invoer.AlgemeneInfoVrij) : null
         };
         db.Subprojecten.Add(sub);
         // Een enkele poort vraagt de maten van een vleugel, een dubbele van twee (Tom 2026-11-18).
@@ -222,7 +262,10 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         if (naam is null) return Fout("Geef het subproject een naam.");
         var soort = invoer.Soort ?? sub.Soort;
         if (!SamenstellingService.Soorten.Contains(soort)) return Fout("Onbekend soort subproject.");
+        if (TyperingFout(Leeg(invoer.Model), Leeg(invoer.Kleur), Leeg(invoer.AlgemeneInfo), Leeg(invoer.AlgemeneInfoVrij)) is { } tf) return Fout(tf);
         sub.Naam = naam; sub.Locatie = Leeg(invoer.Locatie); sub.Werfadres = Leeg(invoer.Werfadres); sub.Soort = soort; sub.Type = Leeg(invoer.Type);
+        sub.Model = Leeg(invoer.Model); sub.Kleur = Leeg(invoer.Kleur); sub.AlgemeneInfo = Leeg(invoer.AlgemeneInfo);
+        sub.AlgemeneInfoVrij = sub.AlgemeneInfo == "vrij" ? Leeg(invoer.AlgemeneInfoVrij) : null;
         await db.SaveChangesAsync();
         return Ok(new { sub.Id });
     }
@@ -489,7 +532,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
                 .MaxAsync(r => r.LsbPlaatsingNummer) ?? 0;
             var hoogsteBon = await db.Werkbonnen.Where(w => w.ProjectId == project.Id && w.VerwijderdOp == null)
                 .MaxAsync(w => w.PlaatsingNummer) ?? 0;
-            var hoogste = Math.Max(project.LsbPlaatsingen, Math.Max(hoogsteRegel, hoogsteBon));
+            var hoogste = Math.Max(3, Math.Max(project.LsbPlaatsingen, Math.Max(hoogsteRegel, hoogsteBon)));
             if (plaatsing < 1 || plaatsing > hoogste) return "Die plaatsing bestaat nog niet in dit dossier.";
         }
 

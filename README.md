@@ -304,6 +304,16 @@ Bewaren via `PUT /api/v1/samenstelling/regels/{id}/behandeling`. Toegepast op de
 
 **0077 en 0078 ondertekening (2026-12-07, Engelse namen).** Tabellen `signing_documents`, `signing_codes`, `signing_events`, `signing_invalid_attempts`, bucket `signed_documents`, rechten `signing` (staff) en `signing_code` (enkel systeem). Triggers: een getekend document en zijn events kunnen niet gewijzigd of verwijderd worden, `signed_pdf_path` en `pdf_hash` enkel één keer invullen; 0078 vergrendelt het bestand in `storage.objects`. Manueel getekend: `POST /api/v1/offertes/{id}/manual-signature` (multipart: file, channel, signedOn, signerName, note), geldt als akkoord; `GET /api/v1/offertes/{id}/signature` met tijdelijke link (30 min). Getest: zie TS-05 L17.
 
+**0079 drie plaatsingen (2026-12-07).** `project.lsb_plaatsingen` staat standaard op 3 en bestaande projecten zijn naar minstens 3 gezet. De API toont en aanvaardt altijd minstens Plaatsing 1 tot 3 (TS-06 L46).
+
+**Bezoeken wijzigen (2026-12-07).** `PUT /api/v1/projecten/{id}/bezoeken/{werkbonId}` met `{ lijnen: [{ id?, omschrijving }] }` vervangt de lijnen van een open herstelling of onderhoud: gewijzigde tekst, nieuwe en verwijderde lijnen volgen op de werkbonregels. Het journaal (`GET /projecten/{id}/journaal`) geeft nu ook `aangemaaktOp`, `auteur` en per regel `projectregelId` (TS-06 L47).
+
+**0080 inschatting bij de opdracht (2026-12-07).** `rubriek_kenmerk` kreeg `aantal_plaatsers`, `uren_werk` en `transport`, en rubriek `opdracht`. Bewaren via `PUT /api/v1/samenstelling/projecten/{id}/kenmerken` met `rubriek: "opdracht"` (TS-06 L48).
+
+**0081 werktijd in dagen (2026-12-07).** `rubriek_kenmerk.dagen_werk` (0 tot 365) naast `uren_werk`; de API neemt `dagenWerk` mee (TS-06 L49).
+
+**0082 typering (2026-12-07).** `project` en `subproject` kregen `model`, `kleur`, `algemene_info` (lijst) en `algemene_info_vrij`. Subproject via de bestaande POST/PATCH, het project via `PATCH /api/v1/samenstelling/projecten/{id}/typering`; de samenstelling geeft `typering` terug. Afgeleide kleur wordt in de frontend berekend uit de productfiches (`paginas/dossier/Typering.tsx`) (TS-06 L50).
+
 **Identiteit wisselen tijdens een verzoek.** `claims.VulAlsSysteem()` alleen bereikt de databank niet, want SaveChanges leest de identiteit die de middleware bij het begin vastzette. Roep daarna altijd `DbClaims.Wissel(db, claims)` op (ook na `VulMedewerkerAan`). Hersteld in valideren en nieuwe bezoeken (TS-06 L39).
 
 ## Lokaal draaien
