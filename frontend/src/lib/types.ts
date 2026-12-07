@@ -3,7 +3,7 @@
 export type LeadStatus = 'nieuw' | 'prijsraming' | 'prijsofferte' | 'gewonnen' | 'verloren'
 export type LeadKanaal = 'telefoon' | 'email' | 'webformulier' | 'socialeMedia' | 'contactWebsite' | 'offerteaanvraagWebsite'
 export type OfferteStatus = 'nieuw' | 'verzonden' | 'goedgekeurd' | 'geweigerd' | 'verlopen' | 'vervangen'
-export type OrderStatus = 'aangemaakt' | 'inProductie' | 'externeBehandeling' | 'klaarVoorMontage' | 'gemonteerd' | 'afgesloten' | 'geannuleerd'
+export type OrderStatus = 'aangemaakt' | 'inProductie' | 'externeBehandeling' | 'klaarVoorMontage' | 'gemonteerd' | 'plaatsingPlannen' | 'plaatsingGepland' | 'geplaatst' | 'afgesloten' | 'geannuleerd'
 export type BtwTarief = 'p0' | 'p6' | 'p21'
 export type Eenheid = 'stuk' | 'lopendeMeter' | 'vierkanteMeter'
 export type ContentStatus = 'concept' | 'gepubliceerd' | 'gearchiveerd'
@@ -106,6 +106,8 @@ export interface WerkbonRegelRij {
   id: string; soort: 'uitgevoerd_werk' | 'materiaal' | 'meerwerk'
   omschrijving: string; aantal?: number; eenheid?: string; afwijkingVanStuklijst: boolean
   artikelId?: string; artikelCode?: string
+  // Hoofdproject of subproject van de lijn (Tom 7 dec): een bon van het hele project groepeert hierop.
+  groep?: string; projectregelId?: string | null
 }
 export interface WerkbonFotoRij {
   id: string; moment: 'voor' | 'na'; bestandsnaam: string; gpsLat?: number; gpsLon?: number

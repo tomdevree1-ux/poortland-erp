@@ -16,6 +16,10 @@ public class Werkbon : BasisEntiteit
     public int? PlaatsingNummer { get; set; }
     public WerkbonStatus Status { get; set; } = WerkbonStatus.Open;
     public DateOnly? Uitvoeringsdatum { get; set; }
+    // Agenda (0090, Tom 7 dec): tijdstip en ploeg. Uitvoeringsdatum volgt de startdag.
+    public DateTimeOffset? GeplandStart { get; set; }
+    public DateTimeOffset? GeplandEind { get; set; }
+    public Guid? PloegId { get; set; }
     public TimeOnly? UrenBegin { get; set; }
     public TimeOnly? UrenEinde { get; set; }
     public string? Opmerkingen { get; set; }

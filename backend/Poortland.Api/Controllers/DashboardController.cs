@@ -23,7 +23,7 @@ public class DashboardController(PoortlandDbContext db, ClaimsContext claims) : 
             verzondenOffertes = await db.Offertes.CountAsync(o =>
                 o.Status == OfferteStatus.Verzonden && o.VerwijderdOp == null),
             actieveOrders = await db.Orders.CountAsync(o =>
-                o.Status != OrderStatus.Afgesloten && o.Status != OrderStatus.Geannuleerd && o.VerwijderdOp == null),
+                o.Status != OrderStatus.Afgesloten && o.Status != OrderStatus.Geplaatst && o.Status != OrderStatus.Geannuleerd && o.VerwijderdOp == null),
             mijnOpenTaken = await db.Opvolgtaken.CountAsync(t =>
                 t.MedewerkerId == claims.MedewerkerId && t.Status == OpvolgtaakStatus.Open && t.VerwijderdOp == null),
             omzetKwartaal = await db.Offertes

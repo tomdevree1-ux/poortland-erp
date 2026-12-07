@@ -263,11 +263,13 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
         return Ok(new { project.Id, project.Status, project.Vergrendeld, nieuweBonnen, nieuweLijnen, verwijderdeLijnen = weg });
     }
 
-    // Plaatsingsbonnen aanmaken of bijwerken (Tom 7 dec, TS-06 L51): de knop Aanmaken bij de
-    // opdracht van de plaatsing. Elke aangevinkte plaatsing per (sub)project wordt een eigen
-    // LSB Plaatsing; de regels gaan mee. Opnieuw klikken werkt de bonnen bij: gewijzigde tekst
-    // en aantallen volgen, wat niet meer op een bon hoort gaat eraf. Het project wordt niet
-    // vergrendeld; een concept wordt Aangemaakt. Getekende of gefactureerde bonnen blijven zo.
+    // Plaatsings en automatisatiebonnen aanmaken of bijwerken (Tom 7 dec, TS-06 L51, L59): de knop
+    // Aanmaken bij de opdracht van de plaatsing. Per project een LSB Plaatsing per aangevinkt
+    // nummer (1, 2, 3 ...) met de opdrachtlijnen van het hoofdproject en alle subprojecten, en een
+    // LSB Automatisatie met de lijnen uit de rubriek Automatisering. Hekwerk, accessoires en
+    // afsluitingen komen op geen enkele bon. De bon toont de lijnen gegroepeerd per (sub)project.
+    // Opnieuw klikken werkt de bonnen bij. Het project wordt niet vergrendeld; een concept wordt
+    // Aangemaakt. Getekende of gefactureerde bonnen blijven zoals ze zijn.
     [HttpPost("{id:guid}/plaatsingsbonnen")]
     [VereistRol("verkoop", "planning", "productie")]
     public async Task<IActionResult> Plaatsingsbonnen(Guid id)
@@ -276,33 +278,50 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
         if (project is null) return NotFound();
         if (project.Status == OrderStatus.Geannuleerd) return BadRequest(new { fout = "Een geannuleerd project krijgt geen bonnen meer." });
         var medewerker = claims.MedewerkerId ?? throw new InvalidOperationException("Geen medewerker.");
-        var eigenRollen = claims.Rollen.ToList();
         if (project.Status == OrderStatus.Concept) project.Status = OrderStatus.Aangemaakt;
 
-        // Lijnen van de plaatsing zonder bon gaan naar plaatsing 1 (zoals bij valideren).
+        // 1. Welke lijn op welke bon: opdracht van de plaatsing op haar plaatsingsnummer (standaard 1),
+        //    automatisering op de automatisatiebon, de andere artikelen op geen bon.
         var regels = await db.Projectregels.Where(r => r.ProjectId == id && r.VerwijderdOp == null
             && (r.Werksoort == null || r.Werksoort == "plaatsing")).ToListAsync();
-        foreach (var r in regels.Where(r => r.LsbType == null))
+        foreach (var r in regels)
         {
-            r.LsbType = WerkbonType.Plaatsing;
-            r.LsbPlaatsingNummer = 1;
+            if (r.Rubriek == "opdracht")
+            {
+                if (r.LsbType != WerkbonType.Plaatsing) { r.LsbType = WerkbonType.Plaatsing; r.LsbPlaatsingNummer ??= 1; }
+            }
+            else if (r.Rubriek == "automatisering") { r.LsbType = WerkbonType.Automatisatie; r.LsbPlaatsingNummer = null; }
+            else { r.LsbType = null; r.LsbPlaatsingNummer = null; }
         }
         await db.SaveChangesAsync();
-        var plaatsing = regels.Where(r => r.LsbType == WerkbonType.Plaatsing).ToList();
-        if (plaatsing.Count == 0) return BadRequest(new { fout = "Er staan nog geen lijnen bij de plaatsing." });
+        var opBon = regels.Where(r => r.LsbType is WerkbonType.Plaatsing or WerkbonType.Automatisatie).ToList();
+        if (opBon.Count == 0) return BadRequest(new { fout = "Er staan nog geen lijnen bij de opdracht of de automatisering." });
 
-        // De bonnen zelf onder systeem (0071); de medewerker blijft als maker bewaard.
+        // 2. De bonnen zelf onder systeem (0071). Een bon per project en nummer, zonder subproject.
+        var eigenRollen = claims.Rollen.ToList();
         claims.VulAlsSysteem();
         DbClaims.Wissel(db, claims);
-        var bonnen = await db.Werkbonnen.Where(w => w.ProjectId == id && w.VerwijderdOp == null && w.Type == WerkbonType.Plaatsing).ToListAsync();
-        var nieuweBonnen = 0;
-        foreach (var r in plaatsing)
+        var bonnen = await db.Werkbonnen.Where(w => w.ProjectId == id && w.VerwijderdOp == null
+            && (w.Type == WerkbonType.Plaatsing || w.Type == WerkbonType.Automatisatie)).ToListAsync();
+        var nu = DateTimeOffset.UtcNow;
+        // Oude bonnen per subproject (van voor L59) die nog niets vastleggen, vervallen; hun lijnen
+        // komen op de bon van het project.
+        foreach (var oud in bonnen.Where(b => b.SubprojectId != null && b.Status == WerkbonStatus.Open && b.GeplandStart == null).ToList())
         {
-            if (bonnen.Any(b => Domein.SamenstellingService.HoortOpBon(r, b))) continue;
+            oud.VerwijderdOp = nu;
+            foreach (var w in await db.Werkbonregels.Where(w => w.WerkbonId == oud.Id && w.VerwijderdOp == null).ToListAsync())
+                w.VerwijderdOp = nu;
+            bonnen.Remove(oud);
+        }
+        var nodig = opBon.Select(r => (r.LsbType!.Value, r.LsbType == WerkbonType.Plaatsing ? r.LsbPlaatsingNummer ?? 1 : (int?)null)).Distinct();
+        var nieuweBonnen = 0;
+        foreach (var (type, nummer) in nodig)
+        {
+            if (bonnen.Any(b => b.Type == type && b.SubprojectId == null && b.PlaatsingNummer == nummer)) continue;
             var bon = new Werkbon
             {
-                ProjectId = id, Type = WerkbonType.Plaatsing, SubprojectId = r.SubprojectId,
-                PlaatsingNummer = r.LsbPlaatsingNummer ?? 1, PlaatserId = medewerker, AangemaaktDoor = medewerker
+                ProjectId = id, Type = type, SubprojectId = null, PlaatsingNummer = nummer,
+                PlaatserId = medewerker, AangemaaktDoor = medewerker
             };
             db.Werkbonnen.Add(bon);
             bonnen.Add(bon);
@@ -310,7 +329,7 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
         }
         await db.SaveChangesAsync();
 
-        var nu = DateTimeOffset.UtcNow;
+        // 3. Lijnen bijwerken: wat niet meer hoort gaat eraf, tekst en aantal volgen, nieuwe erbij.
         var weg = 0; var bijgewerkt = 0;
         foreach (var bon in bonnen.Where(b => b.Status is not (WerkbonStatus.KlantGetekend or WerkbonStatus.VerwerktInFacturatie)))
         {
@@ -318,7 +337,7 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
                 .Where(w => w.WerkbonId == bon.Id && w.VerwijderdOp == null && w.ProjectregelId != null).ToListAsync();
             foreach (var w in bonregels)
             {
-                var bron = plaatsing.FirstOrDefault(r => r.Id == w.ProjectregelId);
+                var bron = opBon.FirstOrDefault(r => r.Id == w.ProjectregelId);
                 if (bron is null || !Domein.SamenstellingService.HoortOpBon(bron, bon)) { w.VerwijderdOp = nu; weg++; continue; }
                 if (w.Omschrijving != bron.Omschrijving || w.Aantal != bron.Aantal)
                 {
@@ -330,6 +349,10 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
         var nieuweLijnen = 0;
         foreach (var bon in bonnen) nieuweLijnen += await Domein.SamenstellingService.ZetOverNaarBon(db, bon, medewerker);
         await db.SaveChangesAsync();
+        await Domein.ProjectStatusService.Volg(db, id);
+        await db.SaveChangesAsync();
+        claims.VulMedewerkerAan(medewerker, eigenRollen);
+        DbClaims.Wissel(db, claims);
         return Ok(new { project.Id, project.Status, nieuweBonnen, nieuweLijnen, bijgewerkt, verwijderdeLijnen = weg });
     }
 
@@ -380,7 +403,7 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
         foreach (var lijn in lijnen)
             db.Projectregels.Add(new Projectregel
             {
-                ProjectId = id, Rubriek = "opdracht", Werksoort = invoer.Type!, SubprojectId = bon.SubprojectId,
+                ProjectId = id, Rubriek = "opdracht", Status = "OTP", Werksoort = invoer.Type!, SubprojectId = bon.SubprojectId,
                 Omschrijving = lijn, Aantal = 1, LsbType = type, WerkbonId = bon.Id,
                 Volgnummer = volgnummer++, AangemaaktDoor = medewerker
             });
@@ -415,8 +438,9 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
         if (bon is null) return NotFound();
         if (bon.Type is not (WerkbonType.Herstelling or WerkbonType.Onderhoud))
             return BadRequest(new { fout = "Enkel een herstelling of onderhoud kan je hier wijzigen." });
-        if (bon.Status != WerkbonStatus.Open)
-            return Conflict(new { fout = "Deze bon is al uitgevoerd en kan niet meer gewijzigd worden." });
+        // Wijzigbaar tot de klant tekent (Tom 7 dec).
+        if (bon.Status is WerkbonStatus.KlantGetekend or WerkbonStatus.VerwerktInFacturatie)
+            return Conflict(new { fout = "Deze bon is door de klant getekend en kan niet meer gewijzigd worden." });
 
         // 2. De lijnen van het project, als de medewerker zelf.
         claims.VulMedewerkerAan(medewerker, eigenRollen);
@@ -438,7 +462,7 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
         foreach (var l in lijnen.Where(l => l.Id is null || !bekend.Contains(l.Id.Value)))
             db.Projectregels.Add(new Projectregel
             {
-                ProjectId = id, Rubriek = "opdracht", Werksoort = bon.Type == WerkbonType.Herstelling ? "herstelling" : "onderhoud",
+                ProjectId = id, Rubriek = "opdracht", Status = "OTP", Werksoort = bon.Type == WerkbonType.Herstelling ? "herstelling" : "onderhoud",
                 SubprojectId = bon.SubprojectId, Omschrijving = l.Tekst, Aantal = 1, LsbType = bon.Type, WerkbonId = bon.Id,
                 Volgnummer = volgnummer++, AangemaaktDoor = medewerker
             });

@@ -322,6 +322,8 @@ Bewaren via `PUT /api/v1/samenstelling/regels/{id}/behandeling`. Toegepast op de
 
 **0086 productvelden op (sub)project (2026-12-07).** `project` en `subproject` kregen `materiaal`, `breedte_mm`, `hoogte_mm`, `diepte_mm`, `doorzichtigheid` (en een ongebruikte `maat_standaard`); via dezelfde subproject- en typering-endpoints (TS-06 L57).
 
+**0087 tot 0091 plaatsing en agenda (2026-12-07).** 0087: opdrachtlijnen standaard OTP. 0088 en 0089: statussen plaatsing_plannen, plaatsing_gepland, geplaatst en hun overgangen (afgesloten niet meer gebruikt). 0090: `werkbon.gepland_start`, `gepland_eind`, `ploeg_id`. 0091: systeem mag de projectstatus zetten. `Domein/ProjectStatusService.Volg` zet Plaatsing gepland en Geplaatst. Agenda: `GET /api/v1/agenda?van&tot`, `GET /api/v1/agenda/te-plannen`, `PUT /api/v1/agenda/werkbonnen/{id}` met `{ start, eind, ploegId }` (start leeg = terug naar Te plannen, per kwartier). `POST /projecten/{id}/plaatsingsbonnen` maakt nu een bon per project en nummer plus een automatisatiebon (TS-06 L59).
+
 **Identiteit wisselen tijdens een verzoek.** `claims.VulAlsSysteem()` alleen bereikt de databank niet, want SaveChanges leest de identiteit die de middleware bij het begin vastzette. Roep daarna altijd `DbClaims.Wissel(db, claims)` op (ook na `VulMedewerkerAan`). Hersteld in valideren en nieuwe bezoeken (TS-06 L39).
 
 ## Lokaal draaien

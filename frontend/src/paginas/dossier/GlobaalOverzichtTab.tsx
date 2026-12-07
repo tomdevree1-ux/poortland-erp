@@ -85,7 +85,6 @@ export const OPDRACHT_STATUSSEN: StatusDef[] = [
   { code: 'OOK', label: 'Afgewerkt', bg: '#e5efe1', text: '#3b6b2f' },
   { code: 'OTF', label: 'Te factureren', bg: '#f3e3d6', text: '#8a5230' }
 ]
-const opdrachtTint = (code?: string | null) => OPDRACHT_STATUSSEN.find(x => x.code === code)?.bg
 const SOORTEN = [
   { waarde: 'poort', tekst: 'Poort' }, { waarde: 'afsluiting', tekst: 'Afsluiting' },
   { waarde: 'garagepoort', tekst: 'Garagepoort' }, { waarde: 'overkapping', tekst: 'Overkapping' }
@@ -307,10 +306,12 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
   })
   // Nieuw bezoek (herstelling of onderhoud) of lijnen bij een open bezoek (TS-06 L35).
   const [bezoekInvoer, zetBezoekInvoer] = useState<string | null>(null) // 'nieuw' of het id van een open bon
+  // Bevestiging voor Aanmaken (Tom 7 dec): de bon komt meteen bij Te plannen in de planning.
+  const [bevestigBezoek, zetBevestigBezoek] = useState<string[] | null>(null)
   const bezoek = useMutation({
     mutationFn: (v: { lijnen: string[]; werkbonId: string | null }) =>
       api.post(`/projecten/${projectId}/bezoeken`, { type: werkTab, subprojectId: filter ? filter.slice(2) : null, lijnen: v.lijnen, werkbonId: v.werkbonId }),
-    onSuccess: () => { zetBezoekInvoer(null); ververs(); qc.invalidateQueries({ queryKey: ['dossier-werkbonnen', projectId] }); qc.invalidateQueries({ queryKey: ['journaal'] }) },
+    onSuccess: () => { zetBezoekInvoer(null); zetBevestigBezoek(null); ververs(); qc.invalidateQueries({ queryKey: ['dossier-werkbonnen', projectId] }); qc.invalidateQueries({ queryKey: ['journaal'] }); qc.invalidateQueries({ queryKey: ['te-plannen'] }) },
     onError: bijFout
   })
   if (!data) return null
@@ -418,7 +419,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
         {/* Nieuwe herstelling of nieuw onderhoudsbezoek: een eigen bon, ook op een vergrendeld project (Tom 7 dec). */}
         {bezoekTab && (bezoekInvoer === 'nieuw' ? (
           <BezoekLijnen werksoort={werkTab} kop={werkTab === 'herstelling' ? 'Herstelling' : 'Onderhoud'} knop="Aanmaken"
-            bezig={bezoek.isPending} onBewaar={l => bezoek.mutate({ lijnen: l.map(x => x.tekst), werkbonId: null })}
+            bezig={bezoek.isPending} onBewaar={l => zetBevestigBezoek(l.map(x => x.tekst))}
             onAnnuleer={() => zetBezoekInvoer(null)} />
         ) : (
           <button type="button" onClick={() => zetBezoekInvoer('nieuw')}
@@ -500,7 +501,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                     {regels.map(r => {
                       const b = bewerk?.id === r.id ? bewerk : null
                       return (
-                        <tr key={r.id} style={opdracht && r.status ? { background: opdrachtTint(r.status) } : undefined}>
+                        <tr key={r.id}>{/* Geen kleur op de hele lijn: enkel het statuslabel kleurt (Tom 7 dec). */}
                           <Td className="w-16">
                             <StatusKiezer regel={r} opties={opdracht ? OPDRACHT_STATUSSEN : ARTIKEL_STATUSSEN} bezig={false}
                               onKies={code => zetStatus.mutate({ id: r.id, status: code })} />
@@ -619,6 +620,19 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
             </div>
           </form>
         )}
+      </Modaal>
+
+      <Modaal open={!!bevestigBezoek} titel={werkTab === 'herstelling' ? 'Herstelling aanmaken' : 'Onderhoud aanmaken'} onSluit={() => zetBevestigBezoek(null)}>
+        <p className="text-sm leading-relaxed text-inkt-body">
+          Hiermee maak je de {werkTab === 'herstelling' ? 'herstellingsbon' : 'onderhoudsbon'} aan. De bon verschijnt in de planning
+          onder Te plannen, zodat hij aan een ploeg en een tijdstip kan worden toegewezen. Wil je doorgaan?
+        </p>
+        <div className="mt-5 flex justify-end gap-2">
+          <Knop type="button" variant="ghost" onClick={() => zetBevestigBezoek(null)}>Annuleren</Knop>
+          <Knop type="button" variant="primair" disabled={bezoek.isPending}
+            onClick={() => bevestigBezoek && bezoek.mutate({ lijnen: bevestigBezoek, werkbonId: null })}>
+            {bezoek.isPending ? 'Bezig…' : 'Aanmaken'}</Knop>
+        </div>
       </Modaal>
 
       <Modaal open={!!projTyp} titel="Hoofdproject bewerken" onSluit={() => zetProjTyp(null)}>
@@ -1338,7 +1352,7 @@ function Journaal({ projectId, type, subprojectId, onFout, onGewijzigd }: {
                     {/* Geen status en planning meer in het journaal: enkel tijdstip en auteur (Tom 7 dec). */}
                   </div>
                   <span className="flex items-center gap-2">
-                    {b.status === 'open' && bewerkt !== b.id && <PotloodKnop label="Wijzigen" onClick={() => zetBewerkt(b.id)} />}
+                    {!['klantGetekend', 'verwerktInFacturatie'].includes(b.status) && bewerkt !== b.id && <PotloodKnop label="Wijzigen" onClick={() => zetBewerkt(b.id)} />}
                     {/* Geen Open bon meer in het journaal (Tom 7 dec); de bon staat in Veld. */}
                   </span>
                 </div>

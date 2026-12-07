@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
+import { clsx } from 'clsx'
 import { KlantKop, KopChip } from '../ContactHeader'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearch } from '@tanstack/react-router'
@@ -237,8 +238,13 @@ export default function Veld() {
               <p className="text-sm text-inkt-muted">Nog geen regels. Registreer hieronder de uitgevoerde werken.</p>
             ) : (
               <ul className="space-y-1.5 text-sm">
-                {bon.regels.map(r => (
-                  <li key={r.id} className="flex items-center justify-between gap-3 rounded-control border border-inkt/[.07] bg-vlak-surface px-3 py-1.5">
+                {bon.regels.map((r, i) => (
+                  <Fragment key={r.id}>
+                  {/* Kop per (sub)project als de bon lijnen van meer dan een groep heeft (Tom 7 dec). */}
+                  {new Set(bon.regels.map(x => x.groep)).size > 1 && r.groep !== bon.regels[i - 1]?.groep && (
+                    <li className={clsx('px-1 text-xs font-bold uppercase tracking-wider text-bronze-600', i > 0 && 'pt-3')}>{r.groep}</li>
+                  )}
+                  <li className="flex items-center justify-between gap-3 rounded-control border border-inkt/[.07] bg-vlak-surface px-3 py-1.5">
                     <span>
                       <span className="mr-2 rounded-chip bg-bronze-500/15 px-1.5 py-0.5 text-xs font-semibold text-bronze-600">{soortTekst[r.soort]}</span>
                       {r.artikelCode && <span className="mr-1.5 font-mono text-xs text-inkt-muted">{r.artikelCode}</span>}
@@ -251,6 +257,7 @@ export default function Veld() {
                         onClick={() => verwijderRegel.mutate(r.id)}>×</button>
                     )}
                   </li>
+                  </Fragment>
                 ))}
               </ul>
             )}

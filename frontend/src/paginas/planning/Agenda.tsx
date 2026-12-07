@@ -1,0 +1,318 @@
+import { useEffect, useRef, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
+import { clsx } from 'clsx'
+import { api } from '../../lib/api'
+import { weergaveNaam } from '../../lib/formaat'
+import type { PloegRij } from '../../lib/types'
+import { Knop, Melding, Modaal, Selecteer } from '../../ui'
+
+/* Agenda van de ploegen (Tom 7 dec, TS-06 L59, migratie 0090).
+   Dag en week: kolommen per dag, rijen per uur van 07:00 tot 19:00 zoals Apple Agenda. Een bon
+   sleep je per kwartier: uit Te plannen naar een dag en een uur, of binnen de agenda naar een
+   ander moment. De onderrand van een blok versleep je om de duur te wijzigen. Een klik opent de
+   bon: ploeg kiezen, terug naar Te plannen of het dossier openen.
+   Maand: per dag de bonnen als korte blokjes; slepen naar een dag zet de bon om 07:30.
+   Te plannen onderaan: herstelling en onderhoud na Aanmaken, plaatsing en automatisatie zodra
+   het project op Plaatsing plannen staat. Sleep een blok terug naar Te plannen om het vrij te maken. */
+
+export type AgendaKaart = {
+  id: string; type: 'plaatsing' | 'automatisatie' | 'herstelling' | 'onderhoud'; titel: string; status: string
+  geplandStart?: string | null; geplandEind?: string | null; ploegId?: string | null; ploeg?: string | null
+  lijnen: number; geschatteUren?: number | null; plaatsers?: number | null; transport?: string | null
+  project: { id: string; volgnummer: number; werfadres: string; dossierNummer?: number | null
+    klant?: { naam: string; voornaam?: string; bedrijfsnaam?: string } | null }
+}
+
+const BEGIN = 7 * 60          // 07:00
+const EINDE = 19 * 60         // 19:00
+const PX_PER_MIN = 1          // 60 px per uur
+const STAP = 15               // slepen per kwartier
+const WERKDAG_MIN = 8 * 60    // een werkdag in de schatting
+const STANDAARD_MIN = 120     // herstelling en onderhoud zonder schatting
+const STANDAARD_START = 7 * 60 + 30 // maandweergave: 07:30
+
+const PLOEGKLEUREN = [
+  'border-bronze-500 bg-bronze-500/15', 'border-olive-500 bg-olive-500/15', 'border-[#3f6f8f] bg-[#3f6f8f]/15',
+  'border-corten-500 bg-corten-500/15', 'border-[#7a5c8e] bg-[#7a5c8e]/15'
+]
+const typeStip: Record<string, string> = {
+  plaatsing: 'bg-bronze-500', automatisatie: 'bg-[#3f6f8f]', herstelling: 'bg-corten-500', onderhoud: 'bg-olive-500'
+}
+
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const uur = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
+const minVan = (d: Date) => d.getHours() * 60 + d.getMinutes()
+const opDag = (dag: Date, min: number) => { const d = new Date(dag); d.setHours(0, 0, 0, 0); d.setMinutes(min); return d }
+const rond = (min: number) => Math.round(min / STAP) * STAP
+const duurVan = (k: AgendaKaart) => {
+  if (k.geplandStart && k.geplandEind) return (new Date(k.geplandEind).getTime() - new Date(k.geplandStart).getTime()) / 60000
+  if (k.geschatteUren) return Math.min(Math.round(k.geschatteUren * 60 / STAP) * STAP, WERKDAG_MIN)
+  return STANDAARD_MIN
+}
+const schatTekst = (u?: number | null) => {
+  if (!u) return null
+  const d = Math.floor(u / 8), r = Math.round((u - d * 8) * 10) / 10
+  return [d ? `${d} d` : '', r ? `${String(r).replace('.', ',')} u` : ''].filter(Boolean).join(' ')
+}
+
+export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand: boolean; ploegen: PloegRij[] }) {
+  const qc = useQueryClient()
+  const navigeer = useNavigate()
+  const [fout, zetFout] = useState<string>()
+  const van = new Date(dagen[0]); van.setHours(0, 0, 0, 0)
+  const tot = new Date(dagen[dagen.length - 1]); tot.setHours(23, 59, 59, 0)
+  const { data: gepland } = useQuery({
+    queryKey: ['agenda', iso(van), iso(tot)],
+    queryFn: () => api.get<AgendaKaart[]>(`/agenda?van=${encodeURIComponent(van.toISOString())}&tot=${encodeURIComponent(tot.toISOString())}`)
+  })
+  const { data: tePlannen } = useQuery({ queryKey: ['te-plannen'], queryFn: () => api.get<AgendaKaart[]>('/agenda/te-plannen') })
+  const ververs = () => { qc.invalidateQueries({ queryKey: ['agenda'] }); qc.invalidateQueries({ queryKey: ['te-plannen'] }); qc.invalidateQueries({ queryKey: ['projecten-kanban'] }) }
+  const plan = useMutation({
+    mutationFn: (v: { id: string; start: Date | null; eind: Date | null; ploegId: string | null }) =>
+      api.put(`/agenda/werkbonnen/${v.id}`, { start: v.start?.toISOString() ?? null, eind: v.eind?.toISOString() ?? null, ploegId: v.ploegId }),
+    onSuccess: () => { zetFout(undefined); ververs() },
+    onError: f => { zetFout((f as Error).message); ververs() }
+  })
+  const kleurVan = (ploegId?: string | null) => {
+    const i = ploegen.findIndex(p => p.id === ploegId)
+    return i < 0 ? 'border-inkt/25 bg-white' : PLOEGKLEUREN[i % PLOEGKLEUREN.length]
+  }
+  const alle = [...(gepland ?? []), ...(tePlannen ?? [])]
+  const vind = (id: string) => alle.find(k => k.id === id)
+
+  // Slepen: een bon (uit Te plannen of de agenda) naar een dag en een kwartier.
+  const [sleep, zetSleep] = useState<{ id: string; grijp: number } | null>(null)
+  const [schaduw, zetSchaduw] = useState<{ dag: string; min: number; duur: number } | null>(null)
+  const zetOp = (k: AgendaKaart, dag: Date, min: number) => {
+    const duur = duurVan(k)
+    const start = Math.max(BEGIN, Math.min(rond(min), EINDE - STAP))
+    const eind = Math.min(start + duur, EINDE)
+    plan.mutate({ id: k.id, start: opDag(dag, start), eind: opDag(dag, eind), ploegId: k.ploegId ?? null })
+  }
+
+  // Duur wijzigen met de onderrand.
+  const [rek, zetRek] = useState<{ id: string; dag: Date; start: number; duur: number; y0: number } | null>(null)
+  useEffect(() => {
+    if (!rek) return
+    const beweeg = (e: MouseEvent) => {
+      const duur = Math.max(STAP, rond(rek.duur + (e.clientY - rek.y0) / PX_PER_MIN))
+      zetRek(r => r && { ...r, duur: Math.min(duur, EINDE - r.start) })
+    }
+    const los = () => {
+      const k = vind(rek.id)
+      if (k) plan.mutate({ id: k.id, start: opDag(rek.dag, rek.start), eind: opDag(rek.dag, rek.start + rek.duur), ploegId: k.ploegId ?? null })
+      zetRek(null)
+    }
+    window.addEventListener('mousemove', beweeg)
+    window.addEventListener('mouseup', los, { once: true })
+    return () => { window.removeEventListener('mousemove', beweeg); window.removeEventListener('mouseup', los) }
+  }, [rek?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [open, zetOpen] = useState<AgendaKaart | null>(null)
+
+  // Blokken van een dag naast elkaar zetten als ze overlappen.
+  const blokkenVan = (dag: Date) => {
+    const lijst = (gepland ?? []).filter(k => k.geplandStart && iso(new Date(k.geplandStart)) === iso(dag))
+      .map(k => {
+        const s = minVan(new Date(k.geplandStart!))
+        const d = rek?.id === k.id ? rek.duur : duurVan(k)
+        return { k, s, e: s + d }
+      }).sort((a, b) => a.s - b.s || b.e - a.e)
+    const kolommen: number[] = []
+    const geplaatst = lijst.map(b => {
+      let c = kolommen.findIndex(e => e <= b.s)
+      if (c < 0) { c = kolommen.length; kolommen.push(b.e) } else kolommen[c] = b.e
+      return { ...b, c }
+    })
+    return geplaatst.map(b => ({ ...b, n: Math.max(1, ...geplaatst.filter(x => x.s < b.e && x.e > b.s).map(x => x.c + 1)) }))
+  }
+
+  const sleepStart = (e: React.DragEvent, k: AgendaKaart) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    zetSleep({ id: k.id, grijp: k.geplandStart ? e.clientY - r.top : 0 })
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/plain', k.id)
+  }
+  const minUitY = (e: React.DragEvent, kolom: HTMLElement) =>
+    BEGIN + (e.clientY - kolom.getBoundingClientRect().top - (sleep?.grijp ?? 0)) / PX_PER_MIN
+
+  const kaartInhoud = (k: AgendaKaart, compact?: boolean) => (
+    <>
+      <div className="flex items-center gap-1.5 truncate font-semibold text-inkt">
+        <span className={clsx('h-2 w-2 flex-none rounded-full', typeStip[k.type])} />{k.titel}
+        {k.project.dossierNummer && <span className="font-normal text-inkt-muted">· {k.project.dossierNummer}</span>}
+      </div>
+      <div className="truncate text-inkt-body">{weergaveNaam(k.project.klant ?? undefined)}</div>
+      {!compact && <div className="truncate text-inkt-muted">{k.project.werfadres}</div>}
+      {!compact && (
+        <div className="truncate text-inkt-muted">
+          {[k.ploeg ?? 'Geen ploeg', schatTekst(k.geschatteUren) && `geschat ${schatTekst(k.geschatteUren)}`,
+            k.plaatsers ? `${k.plaatsers} plaatsers` : null, k.transport].filter(Boolean).join(' · ')}
+        </div>
+      )}
+    </>
+  )
+
+  const uren = Array.from({ length: (EINDE - BEGIN) / 60 }, (_, i) => BEGIN + i * 60)
+  const vandaag = iso(new Date())
+
+  return (
+    <div className="space-y-4">
+      {fout && <Melding soort="fout" onSluit={() => zetFout(undefined)}>{fout}</Melding>}
+
+      {maand ? (
+        <div className="grid gap-px overflow-hidden rounded-control border border-inkt/10 bg-inkt/10"
+          style={{ gridTemplateColumns: `repeat(${new Set(dagen.map(d => d.getDay())).size}, minmax(0, 1fr))` }}>
+          {/* Lege vakjes voor de eerste dag, zodat maandag altijd links staat. */}
+          {Array.from({ length: (dagen[0].getDay() + 6) % 7 }, (_, i) => <div key={`leeg${i}`} className="bg-vlak-canvas" />)}
+          {dagen.map(dag => {
+            const dagKaarten = (gepland ?? []).filter(k => k.geplandStart && iso(new Date(k.geplandStart)) === iso(dag))
+            return (
+              <div key={iso(dag)}
+                onDragOver={e => { if (sleep) { e.preventDefault(); zetSchaduw({ dag: iso(dag), min: STANDAARD_START, duur: 0 }) } }}
+                onDrop={e => { e.preventDefault(); const k = sleep && vind(sleep.id); if (k) zetOp(k, dag, minVan(k.geplandStart ? new Date(k.geplandStart) : opDag(dag, STANDAARD_START))); zetSleep(null); zetSchaduw(null) }}
+                className={clsx('min-h-24 bg-vlak-surface p-1.5', schaduw?.dag === iso(dag) && 'bg-bronze-500/10')}>
+                <div className={clsx('mb-1 text-xs font-semibold', iso(dag) === vandaag ? 'text-bronze-600' : 'text-inkt-muted')}>
+                  {new Intl.DateTimeFormat('nl-BE', { weekday: 'short', day: '2-digit' }).format(dag)}</div>
+                <div className="space-y-1">
+                  {dagKaarten.map(k => (
+                    <button key={k.id} type="button" draggable onDragStart={e => sleepStart(e, k)} onDragEnd={() => { zetSleep(null); zetSchaduw(null) }}
+                      onClick={() => zetOpen(k)}
+                      className={clsx('focusring block w-full truncate rounded-[6px] border-l-[3px] px-1.5 py-0.5 text-left text-[11px]', kleurVan(k.ploegId))}>
+                      <span className="font-semibold">{uur(minVan(new Date(k.geplandStart!)))}</span> {k.titel} · {k.project.dossierNummer ?? ''}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-control border border-inkt/10 bg-vlak-surface">
+          <div className="grid min-w-[720px]" style={{ gridTemplateColumns: `64px repeat(${dagen.length}, minmax(160px, 1fr))` }}>
+            <div className="border-b border-inkt/10 px-2 py-2 text-xs font-bold uppercase tracking-[0.1em] text-inkt-muted">Uren</div>
+            {dagen.map(dag => (
+              <div key={iso(dag)} className={clsx('border-b border-l border-inkt/10 px-2 py-2 text-xs font-bold uppercase tracking-[0.1em]',
+                iso(dag) === vandaag ? 'text-bronze-600' : 'text-inkt-muted')}>
+                {new Intl.DateTimeFormat('nl-BE', { weekday: dagen.length === 1 ? 'long' : 'short', day: '2-digit' }).format(dag)}
+              </div>
+            ))}
+            {/* Uren links */}
+            <div className="relative" style={{ height: (EINDE - BEGIN) * PX_PER_MIN }}>
+              {uren.map(u => (
+                <div key={u} className="absolute right-2 -translate-y-1/2 text-[11px] text-inkt-muted" style={{ top: (u - BEGIN) * PX_PER_MIN }}>
+                  {u === BEGIN ? '' : uur(u)}</div>
+              ))}
+            </div>
+            {dagen.map(dag => (
+              <div key={iso(dag)} className="relative border-l border-inkt/10" style={{ height: (EINDE - BEGIN) * PX_PER_MIN }}
+                onDragOver={e => {
+                  if (!sleep) return
+                  e.preventDefault()
+                  const k = vind(sleep.id)
+                  zetSchaduw({ dag: iso(dag), min: Math.max(BEGIN, Math.min(rond(minUitY(e, e.currentTarget)), EINDE - STAP)), duur: k ? duurVan(k) : STANDAARD_MIN })
+                }}
+                onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) zetSchaduw(s => s?.dag === iso(dag) ? null : s) }}
+                onDrop={e => {
+                  e.preventDefault()
+                  const k = sleep && vind(sleep.id)
+                  if (k) zetOp(k, dag, minUitY(e, e.currentTarget))
+                  zetSleep(null); zetSchaduw(null)
+                }}>
+                {/* Uurlijnen en halfuurlijnen */}
+                {uren.map(u => (
+                  <div key={u}>
+                    <div className="absolute inset-x-0 border-t border-inkt/[.08]" style={{ top: (u - BEGIN) * PX_PER_MIN }} />
+                    <div className="absolute inset-x-0 border-t border-dashed border-inkt/[.04]" style={{ top: (u + 30 - BEGIN) * PX_PER_MIN }} />
+                  </div>
+                ))}
+                {schaduw?.dag === iso(dag) && (
+                  <div className="pointer-events-none absolute inset-x-1 rounded-[6px] border-2 border-dashed border-bronze-500 bg-bronze-500/10 text-[11px] font-semibold text-bronze-600"
+                    style={{ top: (schaduw.min - BEGIN) * PX_PER_MIN, height: Math.min(schaduw.duur, EINDE - schaduw.min) * PX_PER_MIN }}>
+                    <span className="px-1.5">{uur(schaduw.min)}</span>
+                  </div>
+                )}
+                {blokkenVan(dag).map(({ k, s, e, c, n }) => (
+                  <div key={k.id} draggable onDragStart={ev => sleepStart(ev, k)} onDragEnd={() => { zetSleep(null); zetSchaduw(null) }}
+                    onClick={() => zetOpen(k)}
+                    className={clsx('absolute cursor-grab overflow-hidden rounded-[6px] border-l-[3px] px-1.5 py-1 text-[11px] leading-tight shadow-sm active:cursor-grabbing',
+                      kleurVan(k.ploegId), sleep?.id === k.id && 'opacity-40')}
+                    style={{ top: (Math.max(s, BEGIN) - BEGIN) * PX_PER_MIN, height: Math.max(STAP, Math.min(e, EINDE) - Math.max(s, BEGIN)) * PX_PER_MIN - 1,
+                      left: `calc(${(c / n) * 100}% + 2px)`, width: `calc(${100 / n}% - 4px)` }}>
+                    <div className="font-semibold text-inkt-muted">{uur(s)} tot {uur(e)}</div>
+                    {kaartInhoud(k, e - s < 60)}
+                    <div onMouseDown={ev => { ev.stopPropagation(); ev.preventDefault(); zetRek({ id: k.id, dag, start: s, duur: e - s, y0: ev.clientY }) }}
+                      onClick={ev => ev.stopPropagation()}
+                      className="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize" title="Sleep om de duur te wijzigen" />
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Te plannen (Tom 7 dec) */}
+      <section
+        onDragOver={e => { if (sleep && vind(sleep.id)?.geplandStart) { e.preventDefault(); zetSchaduw(null) } }}
+        onDrop={e => { e.preventDefault(); const k = sleep && vind(sleep.id); if (k?.geplandStart) plan.mutate({ id: k.id, start: null, eind: null, ploegId: k.ploegId ?? null }); zetSleep(null) }}
+        className="rounded-card border border-inkt/10 bg-vlak-surface p-4">
+        <div className="mb-3 flex items-baseline justify-between">
+          <h2 className="text-base font-semibold text-inkt">Te plannen <span className="font-normal text-inkt-muted">({tePlannen?.length ?? 0})</span></h2>
+          <span className="text-xs text-inkt-muted">Sleep een kaart naar een dag en een uur. Sleep een blok hierheen om het weer vrij te maken.</span>
+        </div>
+        {!tePlannen ? <p className="text-sm text-inkt-muted">Laden…</p>
+          : tePlannen.length === 0 ? <p className="text-sm text-inkt-muted">Niets te plannen.</p>
+          : (
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2">
+              {tePlannen.map(k => (
+                <div key={k.id} draggable onDragStart={e => sleepStart(e, k)} onDragEnd={() => { zetSleep(null); zetSchaduw(null) }}
+                  onClick={() => zetOpen(k)}
+                  className={clsx('cursor-grab rounded-control border border-l-[3px] bg-white px-3 py-2 text-xs shadow-sm hover:border-bronze-500 active:cursor-grabbing',
+                    k.ploegId ? kleurVan(k.ploegId) : 'border-inkt/15', sleep?.id === k.id && 'opacity-40')}>
+                  {kaartInhoud(k)}
+                  <div className="mt-1 text-inkt-muted">{k.lijnen} {k.lijnen === 1 ? 'lijn' : 'lijnen'}</div>
+                </div>
+              ))}
+            </div>
+          )}
+      </section>
+
+      <Modaal open={!!open} titel={open ? `${open.titel}${open.project.dossierNummer ? ` · ${open.project.dossierNummer}` : ''}` : ''} onSluit={() => zetOpen(null)}>
+        {open && (
+          <div className="space-y-4 text-sm">
+            <div className="space-y-0.5">
+              <div className="font-semibold text-inkt">{weergaveNaam(open.project.klant ?? undefined)}</div>
+              <div className="text-inkt-muted">{open.project.werfadres}</div>
+              {open.geplandStart && (
+                <div className="text-inkt-body">
+                  {new Intl.DateTimeFormat('nl-BE', { weekday: 'long', day: '2-digit', month: 'long' }).format(new Date(open.geplandStart))}
+                  {' · '}{uur(minVan(new Date(open.geplandStart)))} tot {open.geplandEind ? uur(minVan(new Date(open.geplandEind))) : ''}
+                </div>
+              )}
+              {schatTekst(open.geschatteUren) && <div className="text-inkt-muted">Geschatte werktijd: {schatTekst(open.geschatteUren)}</div>}
+            </div>
+            <Selecteer label="Ploeg" value={open.ploegId ?? ''}
+              onChange={e => {
+                const ploegId = e.target.value || null
+                plan.mutate({ id: open.id, start: open.geplandStart ? new Date(open.geplandStart) : null, eind: open.geplandEind ? new Date(open.geplandEind) : null, ploegId })
+                zetOpen({ ...open, ploegId, ploeg: ploegen.find(p => p.id === ploegId)?.naam ?? null })
+              }}>
+              <option value="">Geen ploeg</option>
+              {ploegen.filter(p => p.isActief).map(p => <option key={p.id} value={p.id}>{p.naam}</option>)}
+            </Selecteer>
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              <Knop type="button" variant="ghost" onClick={() => navigeer({ to: '/dossiers/$projectId', params: { projectId: open.project.id } })}>Open dossier</Knop>
+              {open.geplandStart && (
+                <Knop type="button" variant="ghost" onClick={() => { plan.mutate({ id: open.id, start: null, eind: null, ploegId: open.ploegId ?? null }); zetOpen(null) }}>
+                  Terug naar Te plannen</Knop>
+              )}
+              <Knop type="button" variant="primair" onClick={() => zetOpen(null)}>Sluiten</Knop>
+            </div>
+          </div>
+        )}
+      </Modaal>
+    </div>
+  )
+}

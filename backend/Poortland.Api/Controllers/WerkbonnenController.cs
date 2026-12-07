@@ -58,6 +58,17 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
                 .Select(k => new { k.SubprojectId, k.AantalPlaatsers, k.DagenWerk, k.UrenWerk, k.Transport }).ToListAsync();
             inschatting = kandidaten.FirstOrDefault(k => k.SubprojectId == w.SubprojectId) ?? kandidaten.FirstOrDefault();
         }
+        // Groep per regel (Tom 7 dec, TS-06 L59): een bon van het hele project toont eerst het
+        // hoofdproject en dan elk subproject met zijn lijnen.
+        var bronIds = w.Regels.Where(r => r.ProjectregelId != null).Select(r => r.ProjectregelId!.Value).ToList();
+        var subVan = await db.Projectregels.AsNoTracking().Where(r => bronIds.Contains(r.Id))
+            .ToDictionaryAsync(r => r.Id, r => r.SubprojectId);
+        var subIds = subVan.Values.Where(v => v != null).Select(v => v!.Value).Distinct().ToList();
+        var subNamen = await db.Subprojecten.AsNoTracking().Where(x => subIds.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, x => new { x.Naam, x.Volgnummer });
+        var hoofdNaam = w.Project?.Naam is { Length: > 0 } pn ? pn : "Hoofdproject";
+        string GroepVan(Werkbonregel r) => r.ProjectregelId is { } pid && subVan.GetValueOrDefault(pid) is { } sid && subNamen.TryGetValue(sid, out var sn) ? sn.Naam : hoofdNaam;
+        int VolgordeVan(Werkbonregel r) => r.ProjectregelId is { } pid && subVan.GetValueOrDefault(pid) is { } sid && subNamen.TryGetValue(sid, out var sn) ? sn.Volgnummer + 1 : 0;
         string? handtekeningUrl = null;
         if (w.KlanthandtekeningPad is not null)
             try { handtekeningUrl = await opslag.SignedUrl(Bucket, w.KlanthandtekeningPad, 600); } catch { }
@@ -73,9 +84,9 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
                 w.Project.Id, w.Project.Nummer, w.Project.Werfadres,
                 klant = new { w.Project.Klant!.Naam, w.Project.Klant.Voornaam, w.Project.Klant.Bedrijfsnaam }
             },
-            regels = w.Regels.Where(r => r.VerwijderdOp == null).OrderBy(r => r.AangemaaktOp)
+            regels = w.Regels.Where(r => r.VerwijderdOp == null).OrderBy(VolgordeVan).ThenBy(r => r.AangemaaktOp)
                 .Select(r => new { r.Id, r.Soort, r.Omschrijving, r.Aantal, r.Eenheid,
-                    r.AfwijkingVanStuklijst, r.ArtikelId, r.ArtikelCode, r.ProjectregelId }),
+                    r.AfwijkingVanStuklijst, r.ArtikelId, r.ArtikelCode, r.ProjectregelId, groep = GroepVan(r) }),
             fotos
         };
     }
@@ -313,17 +324,16 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
         // "digitaal getekend op" af zonder datum.
         bon.GetekendOp = DateTimeOffset.UtcNow;
 
-        // Een getekende plaatsingsbon betekent dat de montage achter de rug is.
-        // Zonder deze stap kwam het dossier nooit in de lijst factuurklaar,
-        // want die vraagt de status Gemonteerd en niemand kende ze ooit toe.
-        if (bon.Type == WerkbonType.Plaatsing)
-        {
-            var project = await db.Projecten.FirstOrDefaultAsync(p => p.Id == bon.ProjectId);
-            if (project is { Status: OrderStatus.Aangemaakt or OrderStatus.InProductie
-                or OrderStatus.ExterneBehandeling or OrderStatus.KlaarVoorMontage })
-                project.Status = OrderStatus.Gemonteerd;
-        }
         await db.SaveChangesAsync();
+        // Zijn alle plaatsings en automatisatiebonnen getekend, dan wordt het project Geplaatst
+        // (Tom 7 dec, TS-06 L59). Onder systeem, want montage mag de projectstatus niet zetten.
+        if (bon.Type is WerkbonType.Plaatsing or WerkbonType.Automatisatie)
+        {
+            claims.VulAlsSysteem();
+            DbClaims.Wissel(db, claims);
+            await ProjectStatusService.Volg(db, bon.ProjectId);
+            await db.SaveChangesAsync();
+        }
         return Ok(new { bon.Id, bon.Status, bon.GetekendOp });
     }
 

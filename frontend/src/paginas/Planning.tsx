@@ -6,6 +6,7 @@ import { datum, weergaveNaam } from '../lib/formaat'
 import { inschattingTekst, type MedewerkerKeuze, type PlanningsItemRij, type PloegRij, type Projectfase } from '../lib/types'
 import { Invoer, Knop, Melding, Modaal, PaginaKop, Selecteer, Selectievak, TekstVak } from '../ui'
 import ProjectKanban from './planning/ProjectKanban'
+import Agenda from './planning/Agenda'
 
 /* TS-08: de centrale planning per week. De planner plant fases in met een
    medewerker of ploeg; iedereen leest mee (FR-010). */
@@ -221,71 +222,8 @@ export default function Planning() {
 
       {weergave === 'projecten' && <ProjectKanban />}
 
-      {weergave === 'ploegen' && (
-        <div className="overflow-x-auto rounded-control border border-inkt/10">
-          <table className="w-full border-separate border-spacing-0 text-sm">
-            <thead>
-              <tr>
-                <th className="sticky left-0 bg-vlak-canvas px-3 py-2 text-left text-xs font-bold uppercase tracking-[0.1em] text-inkt-muted">Wie</th>
-                {ploegDagen.map(dag => (
-                  <th key={iso(dag)} className={clsx('px-2 py-2 text-left text-xs font-bold uppercase tracking-[0.1em]',
-                    iso(dag) === iso(new Date()) ? 'text-bronze-600' : 'text-inkt-muted',
-                    periode === 'maand' && [0, 6].includes(dag.getDay()) && 'bg-inkt/[.03]')}>
-                    {periode === 'maand'
-                      ? <span className="flex flex-col items-center leading-tight"><span className="text-[10px]">{new Intl.DateTimeFormat('nl-BE', { weekday: 'narrow' }).format(dag)}</span>{dag.getDate()}</span>
-                      : new Intl.DateTimeFormat('nl-BE', { weekday: periode === 'dag' ? 'long' : 'short', day: '2-digit' }).format(dag)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {bordRijen.map(rij => (
-                <tr key={rij.sleutel} className="border-t border-inkt/[.06]">
-                  <td className="sticky left-0 whitespace-nowrap border-t border-inkt/[.06] bg-vlak-canvas px-3 py-2 font-semibold">{rij.naam}</td>
-                  {ploegDagen.map(dag => {
-                    const sleutel = iso(dag)
-                    const celItems = (items ?? []).filter(i => i.geplandeDatum === sleutel && rij.vanItem(i))
-                    const dubbel = celItems.length > 1
-                    // Maand: compacte blokjes met het dossiernummer, details in de tooltip.
-                    if (periode === 'maand') return (
-                      <td key={sleutel} className={clsx('min-w-9 border-l border-t border-inkt/[.06] p-0.5 align-top',
-                        [0, 6].includes(dag.getDay()) && 'bg-inkt/[.03]')}>
-                        <div className="space-y-0.5">
-                          {celItems.map(item => (
-                            <button key={item.id} type="button" onClick={() => openBewerk(item)}
-                              title={`${item.project.nummer ? `${item.project.nummer} · ` : ''}${weergaveNaam(item.project.klant)} · ${faseTekst[item.fase]}`}
-                              className={clsx('focusring cijfers block w-full truncate rounded-[4px] border px-0.5 py-0.5 text-center text-[10px] font-semibold hover:border-bronze-500',
-                                statusKleur[item.status], dubbel && 'border-corten-500/70')}>
-                              {item.project.nummer ?? '•'}
-                            </button>
-                          ))}
-                          {celItems.length === 0 && (
-                            <button type="button" onClick={() => openNieuw(sleutel, rij.sleutel)} aria-label="Inplannen"
-                              className="focusring h-7 w-full rounded-[4px] text-xs text-transparent transition hover:bg-bronze-500/[.08] hover:text-bronze-600">+</button>
-                          )}
-                        </div>
-                      </td>
-                    )
-                    return (
-                      <td key={sleutel} className="min-w-32 border-t border-inkt/[.06] p-1 align-top">
-                        <div className={clsx('min-h-12 space-y-1 rounded-control p-1',
-                          dubbel && 'border border-corten-500/60 bg-corten-500/[.07]')}
-                          title={dubbel ? 'Dubbel geboekt op deze dag' : undefined}>
-                          {celItems.map(item => <ItemKaart key={item.id} item={item} groot={periode === 'dag'} />)}
-                          {celItems.length === 0 && (
-                            <button type="button" onClick={() => openNieuw(sleutel, rij.sleutel)} aria-label="Inplannen"
-                              className="focusring h-11 w-full rounded-control text-inkt-faint transition hover:bg-bronze-500/[.08] hover:text-bronze-600">+</button>
-                          )}
-                        </div>
-                      </td>
-                    )
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {/* Ploegen: agenda van 07:00 tot 19:00 met Te plannen eronder (Tom 7 dec, TS-06 L59). */}
+      {weergave === 'ploegen' && <Agenda dagen={ploegDagen} maand={periode === 'maand'} ploegen={ploegen ?? []} />}
 
       <Modaal open={open} titel={bewerkId ? 'Planningsitem bewerken' : 'Inplannen'} onSluit={() => zetOpen(false)}>
         <form className="space-y-4" onSubmit={e => { e.preventDefault(); bewaar.mutate() }}>

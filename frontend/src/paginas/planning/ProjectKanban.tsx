@@ -29,10 +29,13 @@ const KOLOMMEN: { status: string; titel: string; tint: string }[] = [
   { status: 'externeBehandeling', titel: 'Externe behandeling', tint: 'border-t-bronze-500' },
   { status: 'klaarVoorMontage', titel: 'Klaar voor montage', tint: 'border-t-bronze-600' },
   { status: 'gemonteerd', titel: 'Gemonteerd', tint: 'border-t-olive-500' },
-  { status: 'afgesloten', titel: 'Afgesloten', tint: 'border-t-olive-600' }
+  // Plaatsing (Tom 7 dec, 0088): plannen zet je zelf, gepland en geplaatst volgen de bonnen.
+  { status: 'plaatsingPlannen', titel: 'Plaatsing plannen', tint: 'border-t-bronze-500' },
+  { status: 'plaatsingGepland', titel: 'Plaatsing gepland', tint: 'border-t-bronze-600' },
+  { status: 'geplaatst', titel: 'Geplaatst', tint: 'border-t-olive-600' }
 ]
-// Afgesloten groeit eindeloos: toon enkel de recentste.
-const MAX_AFGESLOTEN = 15
+// Geplaatst groeit eindeloos: toon enkel de recentste.
+const MAX_GEPLAATST = 15
 
 export default function ProjectKanban() {
   const qc = useQueryClient()
@@ -72,10 +75,10 @@ export default function ProjectKanban() {
           className="focusring h-10 w-80 rounded-control border border-inkt/15 bg-vlak-surface px-3 text-sm" />
         {geannuleerd > 0 && <span className="text-xs text-inkt-muted">{geannuleerd} geannuleerd, niet getoond</span>}
       </div>
-      <div className="grid grid-cols-7 gap-3">
+      <div className="grid auto-cols-[minmax(190px,1fr)] grid-flow-col gap-2 overflow-x-auto pb-2">
         {KOLOMMEN.map(k => {
           const alle = zichtbaar.filter(p => p.status === k.status)
-          const kaarten = k.status === 'afgesloten' ? alle.slice(0, MAX_AFGESLOTEN) : alle
+          const kaarten = k.status === 'geplaatst' ? alle.slice(0, MAX_GEPLAATST) : alle
           return (
             <section key={k.status}
               onDragOver={e => { if (sleep) { e.preventDefault(); zetBoven(k.status) } }}

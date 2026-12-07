@@ -22,7 +22,7 @@ type ProjectData = {
 const WERKSOORT_TITEL: Record<string, string> = { plaatsing: 'Plaatsing', herstelling: 'Herstelling', onderhoud: 'Onderhoud' }
 const STATUS_PROJECT: Record<string, string> = {
   concept: 'Concept', aangemaakt: 'Aangemaakt', inProductie: 'In productie', externeBehandeling: 'Externe behandeling',
-  klaarVoorMontage: 'Klaar voor montage', gemonteerd: 'Gemonteerd', afgesloten: 'Afgesloten', geannuleerd: 'Geannuleerd'
+  klaarVoorMontage: 'Klaar voor montage', gemonteerd: 'Gemonteerd', plaatsingPlannen: 'Plaatsing plannen', plaatsingGepland: 'Plaatsing gepland', geplaatst: 'Geplaatst', afgesloten: 'Afgesloten', geannuleerd: 'Geannuleerd'
 }
 
 export default function ProjectAfdruk() {

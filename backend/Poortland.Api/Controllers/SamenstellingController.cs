@@ -587,6 +587,8 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         // opdracht, dan vervalt een status die niet meer in de juiste set past.
         if (regel.Status is not null && !SamenstellingService.StatusGeldig(regel.Rubriek, regel.Status))
             regel.Status = null;
+        // Een opdracht start standaard op OTP, te plannen (Tom 7 dec, 0087).
+        if (opdracht && regel.Status is null) regel.Status = "OTP";
         return null;
     }
 

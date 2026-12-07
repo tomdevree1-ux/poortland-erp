@@ -1,0 +1,136 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Poortland.Api.Auth;
+using Poortland.Api.Data;
+
+namespace Poortland.Api.Controllers;
+
+// Agenda van de ploegen (Tom 7 dec, TS-06 L59, migratie 0090). De planner sleept bonnen uit
+// Te plannen naar een dag en een uur; elke bon krijgt een begin, een einde en een ploeg.
+//   Herstelling en onderhoud staan in Te plannen zodra ze aangemaakt zijn.
+//   Plaatsing (1, 2, 3 ...) en automatisatie zodra het project op Plaatsing plannen staat.
+[ApiController]
+[Route("api/v1/agenda")]
+[Authorize]
+public class AgendaController(PoortlandDbContext db, ClaimsContext claims) : ControllerBase
+{
+    public record AgendaInvoer(DateTimeOffset? Start, DateTimeOffset? Eind, Guid? PloegId);
+
+    static readonly TimeZoneInfo Brussel = TimeZoneInfo.FindSystemTimeZoneById("Europe/Brussels");
+    const int UrenPerDag = 8; // een werkdag in de schatting (Tom 7 dec)
+
+    // De bonnen die in de agenda staan tussen van en tot.
+    [HttpGet]
+    public async Task<IActionResult> Lijst([FromQuery] DateTimeOffset van, [FromQuery] DateTimeOffset tot)
+    {
+        if (tot <= van || tot - van > TimeSpan.FromDays(62)) return BadRequest(new { fout = "Kies een periode van hoogstens twee maanden." });
+        var bonnen = await Basis().Where(w => w.GeplandStart != null && w.GeplandStart < tot && w.GeplandEind > van).ToListAsync();
+        return Ok(await Kaarten(bonnen));
+    }
+
+    // De bonnen die nog een plaats in de agenda moeten krijgen.
+    [HttpGet("te-plannen")]
+    public async Task<IActionResult> TePlannen()
+    {
+        var bonnen = await Basis().Where(w => w.GeplandStart == null && w.Status == WerkbonStatus.Open
+            && ((w.Type == WerkbonType.Herstelling || w.Type == WerkbonType.Onderhoud)
+                || ((w.Type == WerkbonType.Plaatsing || w.Type == WerkbonType.Automatisatie)
+                    && (w.Project!.Status == OrderStatus.PlaatsingPlannen || w.Project.Status == OrderStatus.PlaatsingGepland))))
+            .OrderBy(w => w.AangemaaktOp).Take(300).ToListAsync();
+        return Ok(await Kaarten(bonnen));
+    }
+
+    // Een bon in de agenda zetten, verschuiven, een andere ploeg geven of terug naar Te plannen (start leeg).
+    [HttpPut("werkbonnen/{id:guid}")]
+    [VereistRol("planning")]
+    public async Task<IActionResult> Plan(Guid id, AgendaInvoer invoer)
+    {
+        var bon = await db.Werkbonnen.FirstOrDefaultAsync(w => w.Id == id && w.VerwijderdOp == null);
+        if (bon is null) return NotFound();
+        // Een bon blijft wijzigbaar tot de klant tekent (Tom 7 dec); daarna ligt hij vast.
+        if (bon.Status is WerkbonStatus.KlantGetekend or WerkbonStatus.VerwerktInFacturatie)
+            return Conflict(new { fout = "Deze bon is door de klant getekend en verschuift niet meer." });
+        if (invoer.Start is { } start)
+        {
+            var eind = invoer.Eind ?? start.AddHours(2);
+            if (eind <= start) return BadRequest(new { fout = "Het einde moet na het begin liggen." });
+            if (eind - start > TimeSpan.FromDays(14)) return BadRequest(new { fout = "Een bon duurt hoogstens twee weken." });
+            if (start.Minute % 15 != 0 || eind.Minute % 15 != 0) return BadRequest(new { fout = "Plan per kwartier." });
+            if (invoer.PloegId is { } pl && !await db.Ploegen.AnyAsync(p => p.Id == pl && p.VerwijderdOp == null))
+                return BadRequest(new { fout = "Onbekende ploeg." });
+            bon.GeplandStart = start;
+            bon.GeplandEind = eind;
+            bon.PloegId = invoer.PloegId;
+            bon.Uitvoeringsdatum = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(start, Brussel).DateTime);
+        }
+        else
+        {
+            bon.GeplandStart = null; bon.GeplandEind = null; bon.Uitvoeringsdatum = null;
+            bon.PloegId = invoer.PloegId;
+        }
+        await db.SaveChangesAsync();
+        // Projectstatus volgt: Plaatsing gepland zodra alles een plaats heeft (onder systeem).
+        if (bon.Type is WerkbonType.Plaatsing or WerkbonType.Automatisatie)
+        {
+            var medewerker = claims.MedewerkerId;
+            var rollen = claims.Rollen.ToList();
+            claims.VulAlsSysteem();
+            DbClaims.Wissel(db, claims);
+            await Domein.ProjectStatusService.Volg(db, bon.ProjectId);
+            await db.SaveChangesAsync();
+            if (medewerker is { } m) { claims.VulMedewerkerAan(m, rollen); DbClaims.Wissel(db, claims); }
+        }
+        return Ok(new { bon.Id, bon.GeplandStart, bon.GeplandEind, bon.PloegId });
+    }
+
+    IQueryable<Werkbon> Basis() => db.Werkbonnen.AsNoTracking()
+        .Include(w => w.Project!).ThenInclude(p => p.Klant)
+        .Include(w => w.Project!).ThenInclude(p => p.Dossier)
+        .Where(w => w.VerwijderdOp == null && w.Project!.VerwijderdOp == null);
+
+    async Task<List<object>> Kaarten(List<Werkbon> bonnen)
+    {
+        var projectIds = bonnen.Select(b => b.ProjectId).Distinct().ToList();
+        // Geschatte duur: werktijd van de opdracht (dagen x 8 + uren), opgeteld over het project.
+        var schatting = (await db.RubriekKenmerken.AsNoTracking()
+            .Where(k => projectIds.Contains(k.ProjectId) && k.Rubriek == "opdracht" && k.VerwijderdOp == null)
+            .Select(k => new { k.ProjectId, k.DagenWerk, k.UrenWerk, k.AantalPlaatsers, k.Transport }).ToListAsync())
+            .GroupBy(k => k.ProjectId).ToDictionary(g => g.Key, g => new
+            {
+                uren = g.Sum(k => (k.DagenWerk ?? 0) * UrenPerDag + (k.UrenWerk ?? 0)),
+                plaatsers = g.Max(k => k.AantalPlaatsers),
+                transport = string.Join(", ", g.Select(k => k.Transport).Where(t => !string.IsNullOrWhiteSpace(t)).Distinct())
+            });
+        var ploegen = await db.Ploegen.AsNoTracking().Where(p => p.VerwijderdOp == null).ToDictionaryAsync(p => p.Id, p => p.Naam);
+        var aantallen = await db.Werkbonregels.AsNoTracking()
+            .Where(r => bonnen.Select(b => b.Id).Contains(r.WerkbonId) && r.VerwijderdOp == null)
+            .GroupBy(r => r.WerkbonId).Select(g => new { g.Key, n = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.n);
+        return bonnen.Select(w =>
+        {
+            var s = schatting.GetValueOrDefault(w.ProjectId);
+            var titel = w.Type switch
+            {
+                WerkbonType.Plaatsing => $"Plaatsing {w.PlaatsingNummer ?? 1}",
+                WerkbonType.Automatisatie => "Automatisatie",
+                WerkbonType.Herstelling => "Herstelling",
+                _ => "Onderhoud"
+            };
+            var k = w.Project!.Klant;
+            return (object)new
+            {
+                w.Id, w.Type, titel, w.Status, w.GeplandStart, w.GeplandEind, w.PloegId,
+                ploeg = w.PloegId is { } p ? ploegen.GetValueOrDefault(p) : null,
+                lijnen = aantallen.GetValueOrDefault(w.Id),
+                geschatteUren = w.Type is WerkbonType.Plaatsing or WerkbonType.Automatisatie && s is { uren: > 0 } ? s.uren : (decimal?)null,
+                plaatsers = s?.plaatsers, transport = string.IsNullOrEmpty(s?.transport) ? null : s!.transport,
+                project = new
+                {
+                    w.Project.Id, w.Project.Volgnummer, w.Project.Werfadres, w.Project.Status,
+                    dossierNummer = w.Project.Dossier?.Nummer,
+                    klant = k is null ? null : new { k.Naam, k.Voornaam, k.Bedrijfsnaam }
+                }
+            };
+        }).ToList();
+    }
+}

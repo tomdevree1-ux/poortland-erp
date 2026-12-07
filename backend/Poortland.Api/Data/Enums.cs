@@ -17,7 +17,9 @@ public enum FotoberichtStatus { Nieuw, Behandeld }
 public enum OfferteSoort { Prijsraming, Offerte }
 // Vervangen: een oudere versie zodra een nieuwe versie verzonden is (0073, TS-05 L13).
 public enum OfferteStatus { Nieuw, Verzonden, Goedgekeurd, Geweigerd, Verlopen, Vervangen }
-public enum OrderStatus { Concept, Aangemaakt, InProductie, ExterneBehandeling, KlaarVoorMontage, Gemonteerd, Afgesloten, Geannuleerd }
+// Plaatsing plannen, Plaatsing gepland en Geplaatst (0088, Tom 7 dec). Afgesloten bestaat nog in de
+// databank maar wordt niet meer gebruikt; Geplaatst is de laatste stap.
+public enum OrderStatus { Concept, Aangemaakt, InProductie, ExterneBehandeling, KlaarVoorMontage, Gemonteerd, Afgesloten, Geannuleerd, PlaatsingPlannen, PlaatsingGepland, Geplaatst }
 public enum BtwTarief { P0, P6, P21 }
 public enum OnderdeelStatus { Besteld, InProductie, Voorbehandeling, Lakwerk, KlaarVoorMontage, Gemonteerd }
 public enum LeverancierType { Voorbehandeling, Lakwerk, Product }

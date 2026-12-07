@@ -61,7 +61,7 @@ public class FacturatieController(PoortlandDbContext db, ClaimsContext claims) :
             .FirstOrDefaultAsync();
 
     // Overzicht van de dossiers die factuurklaar zijn (spec sectie 2):
-    // gemonteerd of afgesloten met een door de klant getekende werkbon.
+    // geplaatst (of het oude afgesloten) met een door de klant getekende werkbon (Tom 7 dec).
     [HttpGet("factuurklaar")]
     [VereistRol("boekhouding", "verkoop")]
     public async Task<IActionResult> Factuurklaar()
@@ -69,7 +69,7 @@ public class FacturatieController(PoortlandDbContext db, ClaimsContext claims) :
         var projecten = await db.Projecten.AsNoTracking()
             .Include(p => p.Klant)
             .Where(p => p.VerwijderdOp == null &&
-                (p.Status == OrderStatus.Gemonteerd || p.Status == OrderStatus.Afgesloten))
+                (p.Status == OrderStatus.Geplaatst || p.Status == OrderStatus.Afgesloten))
             .OrderByDescending(p => p.GewijzigdOp)
             .Take(100)
             .ToListAsync();
@@ -420,12 +420,7 @@ public class FacturatieController(PoortlandDbContext db, ClaimsContext claims) :
         v.ExactNummer = string.IsNullOrWhiteSpace(invoer.ExactNummer) ? null : invoer.ExactNummer.Trim();
 
         var project = await db.Projecten.FirstOrDefaultAsync(p => p.Id == v.ProjectId && p.VerwijderdOp == null);
-        if (project is { Status: OrderStatus.Gemonteerd }) project.Status = OrderStatus.Afgesloten;
-        if (v.OrderId is { } orderId)
-        {
-            var order = await db.Orders.FirstOrDefaultAsync(o => o.Id == orderId && o.VerwijderdOp == null);
-            if (order is { Status: OrderStatus.Gemonteerd }) order.Status = OrderStatus.Afgesloten;
-        }
+        // Geen Afgesloten meer na facturatie (Tom 7 dec): Geplaatst is de laatste projectstatus.
 
         await db.SaveChangesAsync();
         return Ok(new { v.Id, v.Status, v.ExactNummer });
