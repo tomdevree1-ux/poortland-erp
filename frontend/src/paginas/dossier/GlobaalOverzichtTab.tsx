@@ -440,10 +440,11 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
             : []
           return (
             <Paneel key={`${rb.sleutel}-${groep.sleutel}`} titel={!opdracht ? `${rb.titel} (${regels.length})` : (
-              <span className="flex items-baseline gap-3">
+              <span className="flex items-baseline gap-3 whitespace-nowrap">
                 {vastWerk && werkTab !== 'plaatsing' ? (werkTab === 'herstelling' ? 'Herstelling' : 'Onderhoud') : `${rb.titel} (${regels.length})`}
                 {/* Datum van de bon zodra die ingepland is (Tom 6 dec); bij herstelling en onderhoud die van dit bezoek. */}
-                {bezoekTab && !groep.bon ? <span className="text-sm font-normal text-inkt-faint">Nog niet op een bon</span> : (() => {
+                {/* Bij de plaatsing geen "Nog niet ingepland" meer naast Opdracht (Tom 7 dec). */}
+                {werkTab === 'plaatsing' ? null : bezoekTab && !groep.bon ? <span className="text-sm font-normal text-inkt-faint">Nog niet op een bon</span> : (() => {
                   const subId = filter ? filter.slice(2) : null
                   const dagen = (groep.bon ? [groep.bon] : data.werkbonnen
                     .filter(b => b.type === werkTab && (b.subprojectId ?? null) === subId))
