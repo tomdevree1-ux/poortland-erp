@@ -1147,11 +1147,23 @@ function BoomKop({ naam, actief, onKies, typering, afgeleid, gegevens, hoofd, kn
   const [open, zetOpen] = useState(false)
   const anker = useRef<HTMLButtonElement>(null)
   useEscAnnuleer(open, () => zetOpen(false))
+  // Kleur: elk onderdeel (voorbehandeling, RAL, lakklasse) op een eigen lijn (Tom 7 dec).
+  const kleurTekst = typering.kleur || afgeleid
+  const kleur = kleurTekst ? (
+    <span className="block space-y-0.5">
+      {kleurTekst.split(' / ').map((combinatie, i) => (
+        <span key={i} className={clsx('block', i > 0 && 'border-t border-inkt/[.07] pt-1')}>
+          {combinatie.split(' · ').map(deel => <span key={deel} className="block">{deel}</span>)}
+        </span>
+      ))}
+      {!typering.kleur && <span className="block text-2xs text-inkt-faint">uit de productfiches</span>}
+    </span>
+  ) : null
   const rijen: [string, ReactNode][] = [
+    ...(hoofd ? [['Naam', gegevens.naam] as [string, ReactNode]] : []),
     ['Model', typering.model],
     ['Algemene info', algemeneInfoTekst(typering)],
-    ['Kleur', typering.kleur || afgeleid ? <>{typering.kleur || afgeleid}{!typering.kleur && <span className="block text-2xs text-inkt-faint">uit de productfiches</span>}</> : null],
-    ...(hoofd ? [['Naam', gegevens.naam] as [string, ReactNode]] : []),
+    ['Kleur', kleur],
     ['Locatie', gegevens.locatie],
     ['Soort', SOORTEN.find(x => x.waarde === gegevens.soort)?.tekst],
     ['Type', gegevens.type],
@@ -1164,15 +1176,15 @@ function BoomKop({ naam, actief, onKies, typering, afgeleid, gegevens, hoofd, kn
         onBlur={e => { if (!(e.relatedTarget as Element | null)?.closest?.('[data-zwevend]')) zetOpen(false) }}
         className="focusring min-w-0 flex-1 truncate text-left text-sm font-semibold text-inkt">{naam}</button>
       {knoppen}
-      <Zwevend anker={anker} open={open} breedte={260}>
-        <div className="p-3 text-sm">
-          <div className="mb-2 font-semibold text-inkt">{naam}</div>
+      <Zwevend anker={anker} open={open} breedte={300} maxHoogte={420}>
+        <div className="p-4 text-sm">
+          <div className="mb-3 border-b border-inkt/[.07] pb-2 font-semibold text-inkt">{naam}</div>
           {gevuld.length === 0 ? <p className="text-xs text-inkt-muted">Nog niets ingevuld. Vul de gegevens in met het potlood.</p> : (
-            <dl className="space-y-1.5">
+            <dl className="space-y-2.5">
               {gevuld.map(([l, w]) => (
-                <div key={l} className="grid grid-cols-[96px_1fr] gap-2">
-                  <dt className="text-xs font-semibold uppercase tracking-wider text-inkt-faint">{l}</dt>
-                  <dd className="text-inkt-body">{w}</dd>
+                <div key={l} className="grid grid-cols-[100px_1fr] items-baseline gap-3">
+                  <dt className="text-2xs font-semibold uppercase tracking-wider text-inkt-faint">{l}</dt>
+                  <dd className="leading-snug text-inkt-body">{w}</dd>
                 </div>
               ))}
             </dl>
@@ -1286,7 +1298,6 @@ type JournaalBon = {
 function Journaal({ projectId, type, subprojectId, onFout, onGewijzigd }: {
   projectId: string; type: LsbType; subprojectId: string | null; onFout: (e: unknown) => void; onGewijzigd: () => void
 }) {
-  const navigeer = useNavigate()
   const qc = useQueryClient()
   const [groot, zetGroot] = useState<string | null>(null)
   // Een aangemaakte herstelling of onderhoud wijzigen zolang de bon open staat; de bon volgt (Tom 7 dec).
@@ -1319,14 +1330,11 @@ function Journaal({ projectId, type, subprojectId, onFout, onGewijzigd }: {
                   <div className="flex flex-wrap items-center gap-3">
                     <span className="text-sm font-semibold text-inkt">{tijdstip(b.aangemaaktOp)}</span>
                     <span className="text-sm text-inkt-body">{b.auteur}</span>
-                    <Badge status={b.status} />
-                    <span className="text-xs text-bronze-600">{b.uitvoeringsdatum ? `Gepland op ${datum(b.uitvoeringsdatum)}` : 'Nog niet ingepland'}
-                      {b.urenBegin && <span className="text-inkt-muted"> · {uur(b.urenBegin)}{b.urenEinde ? ` tot ${uur(b.urenEinde)}` : ''}</span>}</span>
+                    {/* Geen status en planning meer in het journaal: enkel tijdstip en auteur (Tom 7 dec). */}
                   </div>
                   <span className="flex items-center gap-2">
                     {b.status === 'open' && bewerkt !== b.id && <PotloodKnop label="Wijzigen" onClick={() => zetBewerkt(b.id)} />}
-                    <button type="button" onClick={() => navigeer({ to: '/veld', search: { bon: b.id } })}
-                      className="text-xs font-semibold text-bronze-600 underline-offset-2 hover:underline">Open bon ↗</button>
+                    {/* Geen Open bon meer in het journaal (Tom 7 dec); de bon staat in Veld. */}
                   </span>
                 </div>
                 {bewerkt === b.id ? (
