@@ -22,6 +22,10 @@ public static class SamenstellingService
     public static bool HoortOpBon(Projectregel r, Werkbon bon) =>
         r.LsbType == bon.Type
         && (bon.Type != WerkbonType.Plaatsing || r.LsbPlaatsingNummer == bon.PlaatsingNummer)
+        // Herstelling en onderhoud: elk bezoek is een eigen bon (0075). Een gekoppelde lijn hoort
+        // enkel op haar eigen bon, een losse lijn enkel op een bon die nog open staat.
+        && (bon.Type is not (WerkbonType.Herstelling or WerkbonType.Onderhoud)
+            || (r.WerkbonId is { } wb ? wb == bon.Id : bon.Status == WerkbonStatus.Open))
         // Een bon van een subproject neemt enkel de lijnen van dat subproject (migratie 0061).
         && (bon.SubprojectId is null || r.SubprojectId == bon.SubprojectId);
 

@@ -63,6 +63,8 @@ public class Projectregel : BasisEntiteit
     public DateOnly? GeplandeDatum { get; set; }
     public WerkbonType? LsbType { get; set; }
     public int? LsbPlaatsingNummer { get; set; }
+    // Herstelling en onderhoud: de bon (het bezoek) waar deze lijn bij hoort (0075, TS-06 L35).
+    public Guid? WerkbonId { get; set; }
     public int Volgnummer { get; set; }
     // Status van de lijn, los van de LSB. Artikellijnen hebben een andere set
     // dan opdrachtlijnen (migratie 0053). Leeg tot er een status gekozen is.
@@ -81,4 +83,11 @@ public class RubriekKenmerk : BasisEntiteit
     public string? Gewicht { get; set; }
     // EV, DV, ESR, ESV of VH (migratie 0063).
     public string? Poorttype { get; set; }
+}
+
+// Notitie bij een lijn (0076, TS-06 L37): een journaal, enkel bijschrijven.
+public class ProjectregelNotitie : BasisEntiteit
+{
+    public Guid ProjectregelId { get; set; }
+    public string Tekst { get; set; } = "";
 }

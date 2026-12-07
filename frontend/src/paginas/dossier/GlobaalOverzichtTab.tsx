@@ -2,14 +2,14 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
 import { useNavigate } from '@tanstack/react-router'
-import { CalendarClock, Hammer, PaintBucket, Plus, Wrench } from 'lucide-react'
+import { Box, CalendarClock, Hammer, PaintBucket, Plus, ShieldCheck, Wrench } from 'lucide-react'
 import { api } from '../../lib/api'
 import { datum } from '../../lib/formaat'
 import ArtikelKiezer, { type ArtikelKeuze } from '../../ArtikelKiezer'
 import { type Kolom, type LsbType, kiesKolom, lsbKolommen, opKolom } from './lsb'
 import { RAL_KLEUREN, type RalKleur } from './ral'
 import { DOORZICHTIGHEDEN, GEWICHTEN, KENMERK_RUBRIEKEN, LAKKLASSEN, MATERIALEN, POORTMODELLEN, POORTTYPES, VOORBEHANDELINGEN, type Kenmerk } from './kenmerken'
-import { Badge, Invoer, Knop, Melding, Modaal, Paneel, PlusKnop, PotloodKnop, Selecteer, Th, Td, VuilbakKnop, Zwevend, useEscAnnuleer } from '../../ui'
+import { Badge, Invoer, Knop, Melding, Modaal, Paneel, PlusKnop, PotloodKnop, Selecteer, Selectievak, Th, Td, VuilbakKnop, Zwevend, useEscAnnuleer } from '../../ui'
 
 /* Samenstelling van een dossier (migratie 0051, Tom 2026-11-18).
    Links de subprojecten met hun onderdelen en vleugelmaten, rechts het globaal
@@ -18,12 +18,15 @@ import { Badge, Invoer, Knop, Melding, Modaal, Paneel, PlusKnop, PotloodKnop, Se
    plaatsingen bijmaken. Een regel komt op precies een LSB. */
 
 type OnderdeelS = { id: string; ouderId?: string | null; naam: string; breedteMm?: number | null; hoogteMm?: number | null }
+type Bon = Samenstelling['werkbonnen'][number]
 type Sub = { id: string; naam: string; locatie?: string | null; werfadres?: string | null; soort: string; type?: string | null; onderdelen: OnderdeelS[] }
 export type Projectregel = {
   id: string; rubriek: Rubriek; subprojectId?: string | null; onderdeelId?: string | null
   artikelId?: string | null; artikelCode?: string | null; omschrijving: string; aantal: number
   opdrachtSoort?: string | null; geplandeDatum?: string | null
   lsbType?: LsbType | null; lsbPlaatsingNummer?: number | null
+  werkbonId?: string | null // herstelling en onderhoud: het bezoek waar de lijn bij hoort (0075)
+  aantalNotities?: number // notities bij deze lijn (0076)
   status?: string | null
   werksoort?: 'plaatsing' | 'herstelling' | 'onderhoud'
   // Behandeling per lijn (migratie 0060).
@@ -125,6 +128,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
   filter?: string; zetFilter?: (f: string) => void
 }) {
   const qc = useQueryClient()
+  const naarBon = useNavigate()
   const sleutel = ['samenstelling', projectId]
   const { data } = useQuery({ queryKey: sleutel, queryFn: () => api.get<Samenstelling>(`/samenstelling/projecten/${projectId}`) })
   const [fout, zetFout] = useState<string>()
@@ -254,6 +258,14 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
   const [bewerk, zetBewerk] = useState<Projectregel | null>(null)
   useEscAnnuleer(!!bewerk, () => zetBewerk(null)) // Esc = Annuleren (Tom 7 dec)
 
+  // Nieuw bezoek (herstelling of onderhoud) of lijnen bij een open bezoek (TS-06 L35).
+  const [bezoekInvoer, zetBezoekInvoer] = useState<string | null>(null) // 'nieuw' of het id van een open bon
+  const bezoek = useMutation({
+    mutationFn: (v: { lijnen: string[]; werkbonId: string | null }) =>
+      api.post(`/projecten/${projectId}/bezoeken`, { type: werkTab, subprojectId: filter ? filter.slice(2) : null, lijnen: v.lijnen, werkbonId: v.werkbonId }),
+    onSuccess: () => { zetBezoekInvoer(null); ververs(); qc.invalidateQueries({ queryKey: ['dossier-werkbonnen', projectId] }); qc.invalidateQueries({ queryKey: ['journaal'] }) },
+    onError: bijFout
+  })
   if (!data) return null
   const kolommen = lsbKolommen(data.lsbPlaatsingen)
   const bonBestaat = (k: Kolom) => data.werkbonnen.some(b => b.type === k.type && (k.type !== 'plaatsing' || b.plaatsingNummer === k.nummer))
@@ -272,6 +284,23 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
   const toonHoortBij = !filter && data.subprojecten.length > 0
   // Elke werktegel (plaatsing, herstelling, onderhoud) heeft zijn eigen lijnen (migratie 0062).
   const zichtbaar = data.regels.filter(r => (r.werksoort ?? 'plaatsing') === werkTab && (!filter || r.subprojectId === filter.slice(2)))
+  // Herstelling en onderhoud (TS-06 L35): elk bezoek is een eigen bon. Per open bon een blok met
+  // zijn lijnen; uitgevoerde bezoeken staan in het journaal. Losse lijnen (nog voor valideren)
+  // blijven in een eigen blok. Nieuwe bezoeken kan je ook op een vergrendeld project maken.
+  const subIdFilter = filter ? filter.slice(2) : null
+  const bezoekTab = werkTab !== 'plaatsing'
+  const openBezoeken = bezoekTab
+    ? data.werkbonnen.filter(b => b.type === werkTab && b.status === 'open' && (!filter || (b.subprojectId ?? null) === subIdFilter))
+    : []
+  const groepenVoor = (sleutelRb: string) => {
+    const regelsRb = zichtbaar.filter(r => r.rubriek === sleutelRb)
+    if (!bezoekTab || sleutelRb !== 'opdracht') return [{ sleutel: 'alles', bon: null as Bon | null, regels: regelsRb }]
+    const los = regelsRb.filter(r => !r.werkbonId)
+    return [
+      ...openBezoeken.map(b => ({ sleutel: b.id, bon: b as Bon | null, regels: regelsRb.filter(r => r.werkbonId === b.id) })),
+      ...(los.length || (openBezoeken.length === 0 && bewerkModus) ? [{ sleutel: 'los', bon: null as Bon | null, regels: los }] : [])
+    ]
+  }
   const telPerSub = (id: string) => data.regels.filter(r => r.subprojectId === id).length
 
   return (
@@ -328,8 +357,20 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
       {/* Geen knoppen Plaatsing en Naar de LSB's zetten meer op de samenstelling (Tom 6 dec). */}
         {melding && <Melding soort="ok">{melding}</Melding>}
 
-        {RUBRIEKEN.filter(rb => (RUBRIEKEN_PER_WERKSOORT[werkTab] ?? []).includes(rb.sleutel)).map(rb => {
-          const regels = zichtbaar.filter(r => r.rubriek === rb.sleutel)
+        {/* Nieuwe herstelling of nieuw onderhoudsbezoek: een eigen bon, ook op een vergrendeld project (Tom 7 dec). */}
+        {bezoekTab && (bezoekInvoer === 'nieuw' ? (
+          <Paneel titel={werkTab === 'herstelling' ? 'Nieuwe herstelling' : 'Nieuw onderhoud'}>
+            <OpdrachtInvoer werksoort={werkTab} onBewaar={l => l.length ? bezoek.mutate({ lijnen: l, werkbonId: null }) : zetBezoekInvoer(null)}
+              onAnnuleer={() => zetBezoekInvoer(null)} />
+          </Paneel>
+        ) : (
+          <button type="button" onClick={() => zetBezoekInvoer('nieuw')}
+            className="focusring flex w-full items-center justify-center gap-1.5 rounded-card border border-dashed border-bronze-500/50 bg-white/60 py-3 text-sm font-semibold text-bronze-600 hover:border-bronze-500 hover:bg-white">
+            <Plus size={15} /> {werkTab === 'herstelling' ? 'Herstelling' : 'Onderhoud'}
+          </button>
+        ))}
+        {RUBRIEKEN.filter(rb => (RUBRIEKEN_PER_WERKSOORT[werkTab] ?? []).includes(rb.sleutel)).flatMap(rb => groepenVoor(rb.sleutel).map(groep => {
+          const regels = groep.regels
           const opdracht = rb.sleutel === 'opdracht'
           // LSB-vinkjes enkel nog bij Opdracht; de artikelrubrieken krijgen geen vinkjes meer (Tom 6 dec).
           // Bij Herstelling en Onderhoud ligt het werk vast door het tabblad: geen Soort en geen
@@ -341,14 +382,15 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
             ? Array.from({ length: Math.max(3, data.lsbPlaatsingen) }, (_, i) => ({ type: 'plaatsing' as const, nummer: i + 1, titel: `Plaatsing ${i + 1}` }))
             : []
           return (
-            <Paneel key={rb.sleutel} titel={!opdracht ? `${rb.titel} (${regels.length})` : (
+            <Paneel key={`${rb.sleutel}-${groep.sleutel}`} titel={!opdracht ? `${rb.titel} (${regels.length})` : (
               <span className="flex items-baseline gap-3">
                 {vastWerk && werkTab !== 'plaatsing' ? (werkTab === 'herstelling' ? 'Herstelling' : 'Onderhoud') : `${rb.titel} (${regels.length})`}
-                {/* Datum van de bon van dit tabblad zodra die ingepland is (Tom 6 dec). */}
-                {(() => {
+                {/* Datum van de bon zodra die ingepland is (Tom 6 dec); bij herstelling en onderhoud die van dit bezoek. */}
+                {bezoekTab && !groep.bon ? <span className="text-sm font-normal text-inkt-faint">Nog niet op een bon</span> : (() => {
                   const subId = filter ? filter.slice(2) : null
-                  const dagen = data.werkbonnen
-                    .filter(b => b.type === werkTab && (b.subprojectId ?? null) === subId && b.uitvoeringsdatum)
+                  const dagen = (groep.bon ? [groep.bon] : data.werkbonnen
+                    .filter(b => b.type === werkTab && (b.subprojectId ?? null) === subId))
+                    .filter(b => b.uitvoeringsdatum)
                     .map(b => b.uitvoeringsdatum!).sort()
                   return dagen.length
                     ? <span className="text-sm font-normal text-bronze-600">Gepland op {dagen.map(d => datum(d)).join(', ')}</span>
@@ -361,7 +403,10 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                 const k: Kenmerk = data.kenmerken?.find(x => x.rubriek === rb.sleutel && (x.subprojectId ?? null) === subId)
                   ?? { rubriek: rb.sleutel as Kenmerk['rubriek'], subprojectId: subId }
                 return <KenmerkBand kenmerk={{ ...k, subprojectId: subId }} vast={vast} onWijzig={v => bewaarKenmerk.mutate(v)} />
-              })() : undefined}>
+              })() : groep.bon ? (
+                <button type="button" onClick={() => naarBon({ to: '/veld', search: { bon: groep.bon!.id } })}
+                  className="text-sm font-semibold text-bronze-600 hover:underline">Open bon ↗</button>
+              ) : undefined}>
               <div className="overflow-x-auto">
                 <table className="w-full border-separate border-spacing-0">
                   <thead><tr>
@@ -436,7 +481,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                                 {/* Geen potlood: een lijn wijzig je door ze te verwijderen en opnieuw toe te voegen (Tom 6 dec).
                                     Na valideren blijft de productfiche te bekijken, niet te wijzigen. */}
                                 {!opdracht && <BehandelingKnop regel={r} alleenLezen={!bewerkModus} onBewaar={v => bewaarBehandeling.mutate({ id: r.id, ...v })} />}
-                                {bewerkModus && <VuilbakKnop onClick={() => verwijderRegel.mutate(r.id)} />}
+                                {(bewerkModus || !!groep.bon) && <VuilbakKnop onClick={() => verwijderRegel.mutate(r.id)} />}
                               </span>
                             )}
                           </Td>
@@ -456,7 +501,13 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                   </tbody>
                 </table>
               </div>
-              {bewerkModus && nieuw?.rubriek !== rb.sleutel && (
+              {/* Lijn bij een open bezoek, ook op een vergrendeld project. */}
+              {groep.bon && (bezoekInvoer === groep.bon.id
+                ? <div className="mt-3"><OpdrachtInvoer werksoort={werkTab} onBewaar={l => l.length ? bezoek.mutate({ lijnen: l, werkbonId: groep.bon!.id }) : zetBezoekInvoer(null)} onAnnuleer={() => zetBezoekInvoer(null)} /></div>
+                : <button type="button" onClick={() => zetBezoekInvoer(groep.bon!.id)}
+                    className="focusring mt-3 flex w-full items-center justify-center gap-1.5 rounded-control border border-dashed border-inkt/25 py-2 text-sm font-semibold text-inkt-muted hover:border-bronze-500 hover:text-bronze-600">
+                    <Plus size={15} /> Lijn toevoegen</button>)}
+              {!groep.bon && bewerkModus && nieuw?.rubriek !== rb.sleutel && (
                 <button type="button"
                   onClick={() => zetNieuw({ rubriek: rb.sleutel, artikel: null, omschrijving: '', aantal: '1', opdrachtSoort: rb.sleutel === 'opdracht' && werkTab !== 'onderhoud' ? werkTab : '', geplandeDatum: '', hoortBij: filter })}
                   className="focusring mt-3 flex w-full items-center justify-center gap-1.5 rounded-control border border-dashed border-inkt/25 py-2 text-sm font-semibold text-inkt-muted hover:border-bronze-500 hover:text-bronze-600">
@@ -464,7 +515,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
               )}
             </Paneel>
           )
-        })}
+        }))}
         {/* Journaal van alle vorige herstellingen of onderhouden (Tom 6 dec). */}
         {werkTab !== 'plaatsing' && <Journaal projectId={projectId} type={werkTab} subprojectId={filter ? filter.slice(2) : null} />}
       </div>
@@ -717,8 +768,16 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen }: { regel: Projectregel
   const [vorm, zetVorm] = useState(uit(regel))
   const samenvatting = behandelingTekst(regel)
   const getal = (v: string) => v.trim() ? Number(v.replace(/\D/g, '')) || null : null
-  const rij = (label: string, veld: ReactNode) => (<><span className="text-sm font-semibold text-inkt-body">{label}</span>{veld}</>)
-  const kop = (t: string) => <span className="col-span-2 pt-2 text-xs font-bold uppercase tracking-[0.1em] text-bronze-600">{t}</span>
+  // Label boven het veld en blokken in een crème vlak (layout A, Tom 7 dec).
+  const veld = (label: string, inhoud: ReactNode) => (
+    <div className="min-w-0"><span className="mb-1 block text-xs font-semibold text-inkt-muted">{label}</span>{inhoud}</div>
+  )
+  const blok = (titel: string, Icoon: typeof Box, inhoud: ReactNode) => (
+    <section className="rounded-card bg-[#F3EEE4] p-4">
+      <h3 className="mb-3 flex items-center gap-1.5 text-sm font-semibold text-bronze-600"><Icoon size={15} />{titel}</h3>
+      {inhoud}
+    </section>
+  )
   const keuze = (sleutel: 'materiaal' | 'doorzichtigheid' | 'gewicht' | 'voorbehandeling' | 'lakklasse', opties: { waarde: string; tekst: string }[]) => (
     <Selecteer value={vorm[sleutel]} onChange={e => zetVorm({ ...vorm, [sleutel]: e.target.value })}>
       <option value="">Kies</option>
@@ -736,9 +795,13 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen }: { regel: Projectregel
           samenvatting ? 'bg-bronze-500/15 text-bronze-600' : 'text-inkt-muted hover:text-bronze-600')}>
         <PaintBucket size={16} />
       </button>
-      {/* Titel is het product zelf, geen kop "Productfiche" (Tom 7 dec). */}
-      <Modaal open={open} titel={regel.omschrijving || 'Product'} breed onSluit={() => zetOpen(false)}>
-        <form className="space-y-4" onSubmit={e => {
+      {/* Layout A (Tom 7 dec): bosgroene kop met de productnaam, twee kolommen met
+          Product links en Voorbehandeling en Lakken rechts, labels boven de velden,
+          commentaar over de volle breedte en een voetbalk met de knoppen. */}
+      <Modaal open={open} titel={regel.omschrijving || 'Product'} donkereKop extraBreed
+        onderTitel={[regel.artikelCode, RUBRIEKEN.find(x => x.sleutel === regel.rubriek)?.titel].filter(Boolean).join(' · ')}
+        onSluit={() => zetOpen(false)}>
+        <form onSubmit={e => {
           e.preventDefault()
           const n = (v: string) => v.trim() || null
           onBewaar({
@@ -751,45 +814,54 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen }: { regel: Projectregel
           })
           zetOpen(false)
         }}>
-          {/* Veldnamen naast de velden (Tom 6 dec); velden volgens de productlijst van Jef. */}
           <fieldset disabled={alleenLezen} className="contents">
-          <div className="grid max-h-[65vh] grid-cols-[150px_minmax(0,1fr)] items-center gap-x-4 gap-y-3 overflow-y-auto overflow-x-hidden pr-1">
-            {kop('Product')}
-            {rij('Model', <Selecteer value={vorm.model} onChange={e => zetVorm({ ...vorm, model: e.target.value })}>
-              <option value="">Kies</option>
-              {POORTMODELLEN.map(m => <option key={m} value={m}>{m}</option>)}
-            </Selecteer>)}
-            {rij('Materiaal', keuze('materiaal', MATERIALEN))}
-            {rij('B x H x D (mm)', (
-              <div className="flex items-center gap-2">
-                {(['breedte', 'hoogte', 'diepte'] as const).map(k => (
-                  <input key={k} inputMode="numeric" disabled={vorm.standaard} value={vorm[k]} placeholder={k[0].toUpperCase()}
-                    onChange={e => zetVorm({ ...vorm, [k]: e.target.value.replace(/\D/g, '') })}
-                    className="focusring h-10 w-20 min-w-0 rounded-control border border-inkt/15 bg-vlak-surface px-2 text-center text-sm disabled:opacity-40" />
+          <div className="space-y-4 px-6 py-5">
+            <div className="grid gap-4 md:grid-cols-2">
+              {blok('Product', Box, (
+                <div className="grid grid-cols-2 gap-3">
+                  {veld('Model', <Selecteer value={vorm.model} onChange={e => zetVorm({ ...vorm, model: e.target.value })}>
+                    <option value="">Kies</option>
+                    {POORTMODELLEN.map(m => <option key={m} value={m}>{m}</option>)}
+                  </Selecteer>)}
+                  {veld('Materiaal', keuze('materiaal', MATERIALEN))}
+                  <div className="col-span-2">{veld('B x H x D (mm)', (
+                    <div className="flex items-center gap-2">
+                      {(['breedte', 'hoogte', 'diepte'] as const).map(k => (
+                        <input key={k} inputMode="numeric" disabled={vorm.standaard} value={vorm[k]} placeholder={k[0].toUpperCase()}
+                          aria-label={k} onChange={e => zetVorm({ ...vorm, [k]: e.target.value.replace(/\D/g, '') })}
+                          className="focusring h-10 w-24 min-w-0 rounded-control border border-inkt/15 bg-white px-2 text-center text-sm disabled:opacity-40" />
+                      ))}
+                      <Selectievak className="ml-2" checked={vorm.standaard} onChange={v => zetVorm({ ...vorm, standaard: v })}>Standaard</Selectievak>
+                    </div>
+                  ))}</div>
+                  {veld('Doorzichtigheid', keuze('doorzichtigheid', DOORZICHTIGHEDEN))}
+                  {veld('Gewicht', keuze('gewicht', GEWICHTEN))}
+                  <div className="col-span-2">{veld('Leverancier', tekst('leverancier'))}</div>
+                </div>
+              ))}
+              <div className="space-y-4">
+                {blok('Voorbehandeling', ShieldCheck, (
+                  <div className="grid grid-cols-2 gap-3">
+                    {veld('Behandeling', keuze('voorbehandeling', VOORBEHANDELINGEN))}
+                    {veld('Toeleverancier', tekst('toeVoor'))}
+                  </div>
                 ))}
-                <label className="ml-2 flex flex-none items-center gap-1.5 text-sm text-inkt-body">
-                  <input type="checkbox" checked={vorm.standaard} onChange={e => zetVorm({ ...vorm, standaard: e.target.checked })} className="h-4 w-4 accent-[#B8935A]" />
-                  Standaard</label>
+                {blok('Lakken', PaintBucket, (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="col-span-2">{veld('RAL-code', <RalKiezer waarde={vorm.ralCode} onKies={c => zetVorm({ ...vorm, ralCode: c })} />)}</div>
+                    {veld('Lakklasse', keuze('lakklasse', LAKKLASSEN))}
+                    {veld('Toeleverancier', tekst('toeLak'))}
+                  </div>
+                ))}
               </div>
-            ))}
-            {rij('Doorzichtigheid', keuze('doorzichtigheid', DOORZICHTIGHEDEN))}
-            {rij('Gewicht', keuze('gewicht', GEWICHTEN))}
-            {rij('Leverancier', tekst('leverancier'))}
-            {kop('Voorbehandeling')}
-            {rij('Voorbehandeling', keuze('voorbehandeling', VOORBEHANDELINGEN))}
-            {rij('Toeleverancier', tekst('toeVoor'))}
-            {kop('Lakken')}
-            {rij('RAL-code', <RalKiezer waarde={vorm.ralCode} onKies={c => zetVorm({ ...vorm, ralCode: c })} />)}
-            {rij('Lakklasse', keuze('lakklasse', LAKKLASSEN))}
-            {rij('Toeleverancier', tekst('toeLak'))}
-            {kop('Commentaar')}
-            <div className="col-span-2">
-              <textarea value={vorm.commentaar} onChange={e => zetVorm({ ...vorm, commentaar: e.target.value })} rows={3}
-                className="focusring w-full rounded-control border border-inkt/15 bg-vlak-surface px-3 py-2 text-sm" />
             </div>
+            {veld('Commentaar', (
+              <textarea value={vorm.commentaar} onChange={e => zetVorm({ ...vorm, commentaar: e.target.value })} rows={3}
+                className="focusring w-full rounded-control border border-inkt/15 bg-white px-3 py-2 text-sm" />
+            ))}
           </div>
           </fieldset>
-          <div className="flex justify-end gap-2">
+          <div className="sticky bottom-0 flex justify-end gap-2 border-t border-inkt/10 bg-[#F7F2E8] px-6 py-3">
             <Knop type="button" variant="ghost" onClick={() => zetOpen(false)}>{alleenLezen ? 'Sluiten' : 'Annuleren'}</Knop>
             {!alleenLezen && <Knop type="submit" variant="primair">Opslaan</Knop>}
           </div>
@@ -904,12 +976,14 @@ type JournaalBon = {
 function Journaal({ projectId, type, subprojectId }: { projectId: string; type: LsbType; subprojectId: string | null }) {
   const navigeer = useNavigate()
   const [groot, zetGroot] = useState<string | null>(null)
-  const { data: bonnen } = useQuery({
+  const { data: alleBonnen } = useQuery({
     queryKey: ['journaal', projectId, type, subprojectId],
     queryFn: () => api.get<JournaalBon[]>(`/projecten/${projectId}/journaal?${new URLSearchParams({ type, ...(subprojectId ? { subprojectId } : {}) })}`)
   })
   const naam = type === 'herstelling' ? 'herstellingen' : 'onderhouden'
   const uur = (t?: string | null) => t ? t.slice(0, 5) : ''
+  // Open bezoeken staan als eigen blok erboven; het journaal toont wat al uitgevoerd is (TS-06 L35).
+  const bonnen = alleBonnen?.filter(b => b.status !== 'open')
   return (
     <Paneel titel={`Journaal van de ${naam}`}>
       {!bonnen ? <p className="text-sm text-inkt-muted">Laden…</p>

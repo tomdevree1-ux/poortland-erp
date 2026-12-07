@@ -14,7 +14,10 @@ export interface LeadFoto { id: string; bestandsnaam: string; url: string }
 export interface LeadOfferte {
   id: string; nummer: string; soort: 'prijsraming' | 'offerte'; status: OfferteStatus
   versieOfferte: number; totaalInclBtw: number; projectId?: string; aangemaaktOp: string
+  signature?: Signature | null
 }
+// How a quote was signed (0077): online via the signing link or manual (paper, uploaded).
+export interface Signature { provider: 'own' | 'manual'; channel?: string | null; signedAt?: string | null }
 export interface Lead {
   id: string; kanaal: LeadKanaal; status: LeadStatus; eigenaarId: string
   klantId?: string

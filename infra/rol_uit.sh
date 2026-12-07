@@ -35,13 +35,16 @@ regels = [
     f"ConnectionStrings__Poortland={d['ConnectionStrings']['Poortland']}",
     f"Supabase__Url={d['Supabase']['Url']}",
     f"Supabase__ServiceKey={d['Supabase'].get('ServiceKey','')}",
-    "Email__Modus=console",
+    # Mail (Resend sinds 7 dec): modus en sleutel uit de lokale appsettings, nooit in git.
+    f"Email__Modus={d.get('Email', {}).get('Modus', 'console')}",
     "ASPNETCORE_ENVIRONMENT=Production",
     f"Cors__Origins__0=https://{domein}",
     f"Cors__Origins__1=https://{site_domein}",
     f"Frontend__Origin=https://{domein}",
     f"Site__Origin=https://{site_domein}",
 ]
+if d.get("Email", {}).get("ResendApiKey"):
+    regels.append(f"Email__ResendApiKey={d['Email']['ResendApiKey']}")
 extra = d.get("Cors", {}).get("Origins", [])
 for i, o in enumerate(x for x in extra if not x.startswith("http://localhost")):
     regels.append(f"Cors__Origins__{i+2}={o}")

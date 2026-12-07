@@ -56,6 +56,12 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         var regels = await db.Projectregels.AsNoTracking()
             .Where(r => r.ProjectId == projectId && r.VerwijderdOp == null)
             .OrderBy(r => r.Volgnummer).ThenBy(r => r.AangemaaktOp).ToListAsync();
+        // Aantal notities per lijn, voor het ballonnetje (0076).
+        var regelIds = regels.Select(r => r.Id).ToList();
+        var notities = await db.ProjectregelNotities.AsNoTracking()
+            .Where(n => regelIds.Contains(n.ProjectregelId) && n.VerwijderdOp == null)
+            .GroupBy(n => n.ProjectregelId).Select(g => new { g.Key, Aantal = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.Aantal);
         var bonnen = await db.Werkbonnen.AsNoTracking()
             .Where(w => w.ProjectId == projectId && w.VerwijderdOp == null)
             .Select(w => new { w.Id, w.Type, w.PlaatsingNummer, w.Status, w.SubprojectId, w.Uitvoeringsdatum }).ToListAsync();
@@ -76,7 +82,8 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
             regels = regels.Select(r => new
             {
                 r.Id, r.Rubriek, r.SubprojectId, r.OnderdeelId, r.ArtikelId, r.ArtikelCode, r.Omschrijving,
-                r.Aantal, r.OpdrachtSoort, r.GeplandeDatum, r.LsbType, r.LsbPlaatsingNummer, r.Status,
+                r.Aantal, r.OpdrachtSoort, r.GeplandeDatum, r.LsbType, r.LsbPlaatsingNummer, r.Status, r.WerkbonId,
+                aantalNotities = notities.GetValueOrDefault(r.Id),
                 r.Voorbehandeling, r.RalCode, r.Lakklasse, r.Werksoort,
                 r.Model, r.Materiaal, r.BreedteMm, r.HoogteMm, r.DiepteMm, r.MaatStandaard, r.Doorzichtigheid, r.Gewicht,
                 r.ToeleverancierVoorbehandeling, r.ToeleverancierLakwerk, r.Leverancier, r.Commentaar
@@ -370,14 +377,61 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         return Ok(new { regel.Id, regel.Status });
     }
 
+    // ---- Notities per lijn (0076, TS-06 L37) ----
+
+    public record NotitieInvoer(string Tekst);
+
+    [HttpGet("regels/{id:guid}/notities")]
+    public async Task<IActionResult> Notities(Guid id)
+    {
+        var lijst = await db.ProjectregelNotities.AsNoTracking()
+            .Where(n => n.ProjectregelId == id && n.VerwijderdOp == null)
+            .OrderBy(n => n.AangemaaktOp).ToListAsync();
+        var ids = lijst.Where(n => n.AangemaaktDoor != null).Select(n => n.AangemaaktDoor!.Value).Distinct().ToList();
+        var namen = await db.Medewerkers.AsNoTracking().Where(m => ids.Contains(m.Id))
+            .ToDictionaryAsync(m => m.Id, m => string.Join(" ", new[] { m.Voornaam, m.Naam }.Where(x => !string.IsNullOrWhiteSpace(x))));
+        return Ok(lijst.Select(n => new
+        {
+            n.Id, n.Tekst, n.AangemaaktOp,
+            auteur = n.AangemaaktDoor is { } a && namen.TryGetValue(a, out var naam) ? naam : "Onbekend",
+            vanMij = n.AangemaaktDoor == claims.MedewerkerId
+        }));
+    }
+
+    // Bijschrijven mag ook op een vergrendeld project: een notitie wijzigt de inhoud niet.
+    [HttpPost("regels/{id:guid}/notities")]
+    public async Task<IActionResult> MaakNotitie(Guid id, NotitieInvoer invoer)
+    {
+        var tekst = (invoer.Tekst ?? "").Trim();
+        if (tekst.Length == 0) return Fout("Typ eerst een notitie.");
+        if (tekst.Length > 4000) return Fout("Een notitie is hoogstens 4000 tekens.");
+        if (!await db.Projectregels.AnyAsync(r => r.Id == id && r.VerwijderdOp == null)) return NotFound();
+        var n = new ProjectregelNotitie { ProjectregelId = id, Tekst = tekst, AangemaaktDoor = claims.MedewerkerId };
+        db.ProjectregelNotities.Add(n);
+        await db.SaveChangesAsync();
+        return Ok(new { n.Id });
+    }
+
     [HttpDelete("regels/{id:guid}")]
     public async Task<IActionResult> VerwijderRegel(Guid id)
     {
-        if (await RegelVast(id)) return VastFout();
         var regel = await db.Projectregels.FirstOrDefaultAsync(r => r.Id == id && r.VerwijderdOp == null);
         if (regel is null) return NotFound();
+        // Een lijn van een herstelling of onderhoud die nog open staat, mag ook op een
+        // vergrendeld project weg: dat is nazorg, geen wijziging aan de plaatsing (TS-06 L35).
+        var bon = regel.WerkbonId is { } wb ? await db.Werkbonnen.FirstOrDefaultAsync(w => w.Id == wb && w.VerwijderdOp == null) : null;
+        var openBezoek = bon is { Status: WerkbonStatus.Open };
+        if (!openBezoek && await RegelVast(id)) return VastFout();
         regel.VerwijderdOp = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync();
+        if (openBezoek)
+        {
+            claims.VulAlsSysteem();
+            DbClaims.Wissel(db, claims);
+            var bonregels = await db.Werkbonregels.Where(w => w.WerkbonId == bon!.Id && w.ProjectregelId == regel.Id && w.VerwijderdOp == null).ToListAsync();
+            foreach (var w in bonregels) w.VerwijderdOp = regel.VerwijderdOp;
+            await db.SaveChangesAsync();
+        }
         return Ok(new { regel.Id, verwijderd = true });
     }
 

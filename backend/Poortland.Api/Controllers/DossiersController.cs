@@ -92,6 +92,15 @@ public class DossiersController(PoortlandDbContext db) : ControllerBase
                 f.Id, f.Soort, f.Status, f.TotaalExclBtw, f.TotaalInclBtw, f.ExactNummer,
                 f.AangemaaktOp, f.GefactureerdOp, f.ProjectId
             }).ToListAsync();
-        return Ok(new { projecten, offertes, orders, facturen });
+        var signatures = await Domein.SignatureInfo.For(db, offerteIds);
+        return Ok(new
+        {
+            projecten, orders, facturen,
+            offertes = offertes.Select(o => new
+            {
+                o.Id, o.Nummer, o.VersieOfferte, o.Soort, o.Status, o.OfferteDatum, o.GeldigTot,
+                o.TotaalExclBtw, o.ProjectId, o.LeadId, signature = signatures.GetValueOrDefault(o.Id)
+            })
+        });
     }
 }

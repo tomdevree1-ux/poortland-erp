@@ -298,6 +298,14 @@ Bewaren via `PUT /api/v1/samenstelling/regels/{id}/behandeling`. Toegepast op de
 
 **0073 en 0074 offerteversies (2026-12-07).** Nieuwe status `vervangen` (0073, eigen migratie omdat een nieuwe enumwaarde niet in dezelfde transactie bruikbaar is). 0074: uniek wordt (nummer, versie) in plaats van het nummer alleen, de index per project valt weg, overgangen naar vervangen en alle bestaande offertes terug op versie 1. Een nieuwe offerte krijgt een nieuw nummer en v1; een nieuwe versie houdt het nummer en zet bij verzenden de oudere versies op vervangen (TS-05 L13).
 
+**0075 herstelling en onderhoud per bezoek (2026-12-07).** `projectregel.werkbon_id`: een lijn van herstelling of onderhoud hangt vast aan haar bon, zodat elk bezoek een eigen bon is. Bestaande lijnen gekoppeld aan de bon waarop ze al stonden. Nieuw endpoint `POST /api/v1/projecten/{id}/bezoeken` (type, subprojectId, lijnen, optioneel werkbonId van een open bon); werkt ook op een vergrendeld project (TS-06 L35).
+
+**0076 notities per lijn (2026-12-07).** Tabel `projectregel_notitie` (journaal, enkel bijschrijven; lezen en schrijven voor wie het project mag zien). Endpoints `GET` en `POST /api/v1/samenstelling/regels/{id}/notities`; de samenstelling geeft per regel `aantalNotities` mee. Onderdeel `NotitieKnop` in `paginas/dossier/Notities.tsx` (TS-06 L37).
+
+**0077 en 0078 ondertekening (2026-12-07, Engelse namen).** Tabellen `signing_documents`, `signing_codes`, `signing_events`, `signing_invalid_attempts`, bucket `signed_documents`, rechten `signing` (staff) en `signing_code` (enkel systeem). Triggers: een getekend document en zijn events kunnen niet gewijzigd of verwijderd worden, `signed_pdf_path` en `pdf_hash` enkel één keer invullen; 0078 vergrendelt het bestand in `storage.objects`. Manueel getekend: `POST /api/v1/offertes/{id}/manual-signature` (multipart: file, channel, signedOn, signerName, note), geldt als akkoord; `GET /api/v1/offertes/{id}/signature` met tijdelijke link (30 min). Getest: zie TS-05 L17.
+
+**Identiteit wisselen tijdens een verzoek.** `claims.VulAlsSysteem()` alleen bereikt de databank niet, want SaveChanges leest de identiteit die de middleware bij het begin vastzette. Roep daarna altijd `DbClaims.Wissel(db, claims)` op (ook na `VulMedewerkerAan`). Hersteld in valideren en nieuwe bezoeken (TS-06 L39).
+
 ## Lokaal draaien
 
 1. **Databank.** De migraties staan al op het dev project (of speel ze af met de Supabase CLI:
@@ -484,7 +492,7 @@ Poortland organisatie en NOOIT een hergebruik van deze omgeving.
 
 - ConnectionStrings:Poortland naar de pooler van het productieproject.
 - Supabase:Url en Supabase:ServiceKey van het productieproject.
-- Email:Modus van console naar brevo plus BrevoApiKey. Afzender en antwoordadres staan in Email:Afzender, standaard info@poortland.be (TS-05 L10); het domein poortland.be moet in Brevo geverifieerd zijn.
+- Mail via Resend (sinds 7 dec 2026, domein poortland.be, regio eu-west-1, click en open tracking uit, receiving uit want de mailbox staat bij Microsoft 365). Zet in je lokale `appsettings.Development.json` onder `Email`: `"Modus": "resend"` en `"ResendApiKey": "..."` (sending access, enkel poortland.be). `rol_uit.sh` neemt beide mee naar de server; de sleutel komt nooit in git of in de chat. Afzender en antwoordadres: `Email:Afzender` (info@poortland.be). Brevo blijft als terugvalmodus `brevo` bestaan.
 - Frontend:Origin (CORS) van localhost naar het productiedomein.
 - Turnstile:Secret invullen zodat het publieke leadformulier beschermd is (zie het blok Turnstile hieronder).
 - Sentry DSN aanzetten (TS-15, EU regio).

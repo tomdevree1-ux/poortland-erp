@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Check, CopyPlus, FileText, Pencil, Send, Trash2, X } from 'lucide-react'
+import { Check, CopyPlus, FileCheck, FileSignature, FileText, Pencil, Send, Trash2, X } from 'lucide-react'
 import { api } from '../../lib/api'
-import type { Offerte } from '../../lib/types'
-import { Knop, Melding, Modaal, TekstVak } from '../../ui'
+import type { Offerte, Signature } from '../../lib/types'
+import { Invoer, Knop, Melding, Modaal, Selecteer, TekstVak } from '../../ui'
 import VerzendWizard from '../VerzendWizard'
 
 /* Acties op een offerte als icoontjes in een tabelrij (Tom 7 dec): bewerken, pdf bekijken,
@@ -13,7 +13,7 @@ import VerzendWizard from '../VerzendWizard'
    offertepagina: bewerken en verzenden zolang ze nieuw is, akkoord en weigeren na
    verzending, een nieuwe versie van een verzonden, geweigerde of verlopen offerte. */
 
-type Rij = { id: string; nummer: string; versieOfferte: number; status: string }
+type Rij = { id: string; nummer: string; versieOfferte: number; status: string; signature?: Signature | null }
 
 const knopCls = 'focusring flex h-8 w-8 items-center justify-center rounded-control text-inkt-muted hover:bg-bronze-500/10 hover:text-bronze-600 disabled:opacity-40'
 
@@ -26,6 +26,7 @@ export default function OfferteRijActies({ offerte, magBewerken = true, onGewijz
   const [reden, zetReden] = useState('')
   const [fout, zetFout] = useState<string>()
   const [verwijderOpen, zetVerwijderOpen] = useState(false)
+  const [manueelOpen, zetManueelOpen] = useState(false)
   const klaar = () => { zetFout(undefined); qc.invalidateQueries(); onGewijzigd?.() }
   const naarEditor = (id: string, bewerk?: boolean) =>
     navigeer({ to: '/offertes/$offerteId', params: { offerteId: id }, search: bewerk ? { bewerk: true } : {} })
@@ -69,10 +70,18 @@ export default function OfferteRijActies({ offerte, magBewerken = true, onGewijz
       {magBewerken && (s === 'verzonden' || s === 'geweigerd' || s === 'verlopen') &&
         <button type="button" className={knopCls} title="Nieuwe versie" aria-label="Nieuwe versie"
           disabled={nieuweVersie.isPending} onClick={() => nieuweVersie.mutate()}><CopyPlus size={15} strokeWidth={1.8} /></button>}
+      {offerte.signature &&
+        <button type="button" className={knopCls} title="Getekend document openen" aria-label="Getekend document openen"
+          onClick={() => openGetekend(offerte.id)}><FileCheck size={15} strokeWidth={1.8} /></button>}
+      {/* Manually signed version: paper signature uploaded, counts as approval (Tom 7 Dec, 0077). */}
+      {magBewerken && (s === 'nieuw' || s === 'verzonden' || s === 'verlopen') &&
+        <button type="button" className={knopCls} title="Getekende versie opladen" aria-label="Getekende versie opladen"
+          onClick={() => zetManueelOpen(true)}><FileSignature size={15} strokeWidth={1.8} /></button>}
       {magBewerken && s === 'nieuw' &&
         <button type="button" className={knopCls.replace('hover:text-bronze-600', 'hover:text-corten-600')} title="Offerte verwijderen" aria-label="Offerte verwijderen"
           onClick={() => zetVerwijderOpen(true)}><Trash2 size={15} strokeWidth={1.8} /></button>}
 
+      {manueelOpen && <ManueelVenster offerte={offerte} onSluit={() => zetManueelOpen(false)} onKlaar={() => { zetManueelOpen(false); klaar() }} />}
       <VerzendWizard offerteId={offerte.id} open={verzendOpen} onSluit={() => { zetVerzendOpen(false); onGewijzigd?.() }} />
       <Modaal open={weigerOpen} titel={`${offerte.nummer} v${offerte.versieOfferte} geweigerd`} onSluit={() => zetWeigerOpen(false)}>
         <form className="space-y-4" onSubmit={e => { e.preventDefault(); weigeren.mutate() }}>
@@ -100,5 +109,95 @@ export default function OfferteRijActies({ offerte, magBewerken = true, onGewijz
         </Modaal>
       )}
     </span>
+  )
+}
+
+const KANALEN: [string, string][] = [
+  ['post', 'Per post'], ['email', 'Per e-mail (gescand)'], ['office', 'Afgegeven op kantoor'],
+  ['site_visit', 'Bij het plaatsbezoek'], ['whatsapp', 'Via WhatsApp'], ['other', 'Anders']
+]
+export const kanaalTekst = (c?: string | null) => ({
+  post: 'post', email: 'e-mail', office: 'kantoor', site_visit: 'plaatsbezoek', whatsapp: 'WhatsApp', other: 'anders'
+} as Record<string, string>)[c ?? ''] ?? ''
+
+/* Label next to the status: online or manual, and how a manual one came in. A click opens
+   the signed file through a temporary link. */
+export function SignatureLabel({ signature, quoteId }: { signature?: Signature | null; quoteId?: string }) {
+  if (!signature) return null
+  const tekst = signature.provider === 'manual'
+    ? `Getekend · manueel${signature.channel ? ` (${kanaalTekst(signature.channel)})` : ''}`
+    : 'Getekend · online'
+  const cls = 'inline-flex items-center gap-1 rounded-chip bg-olive-500/[.16] px-2 py-0.5 text-[11px] font-semibold text-olive-600'
+  if (!quoteId) return <span className={cls} title={signature.signedAt ? new Date(signature.signedAt).toLocaleDateString('nl-BE') : undefined}><FileSignature size={12} />{tekst}</span>
+  return (
+    <button type="button" className={cls + ' hover:bg-olive-500/25'} title="Getekend document openen"
+      onClick={e => { e.stopPropagation(); openGetekend(quoteId) }}><FileSignature size={12} />{tekst}</button>
+  )
+}
+
+export async function openGetekend(quoteId: string) {
+  const venster = window.open('', '_blank')
+  try {
+    const s = await api.get<{ url?: string | null } | null>(`/offertes/${quoteId}/signature`)
+    if (s?.url && venster) venster.location.href = s.url
+    else venster?.close()
+  } catch { venster?.close() }
+}
+
+function ManueelVenster({ offerte, onSluit, onKlaar }: { offerte: Rij; onSluit: () => void; onKlaar: () => void }) {
+  const vandaag = new Date().toISOString().slice(0, 10)
+  const [bestand, zetBestand] = useState<File | null>(null)
+  const [kanaal, zetKanaal] = useState('')
+  const [datum, zetDatum] = useState(vandaag)
+  const [naam, zetNaam] = useState('')
+  const [opmerking, zetOpmerking] = useState('')
+  const [fout, zetFout] = useState<string>()
+  const opladen = useMutation({
+    mutationFn: () => {
+      const form = new FormData()
+      form.append('file', bestand!)
+      form.append('channel', kanaal)
+      form.append('signedOn', datum)
+      if (naam.trim()) form.append('signerName', naam.trim())
+      if (opmerking.trim()) form.append('note', opmerking.trim())
+      return api.formulier(`/offertes/${offerte.id}/manual-signature`, form)
+    },
+    onSuccess: onKlaar,
+    onError: f => zetFout((f as Error).message)
+  })
+  return (
+    <Modaal open titel={`Getekende versie · ${offerte.nummer} v${offerte.versieOfferte}`} onSluit={onSluit}>
+      <form className="space-y-4" onSubmit={e => {
+        e.preventDefault()
+        if (!bestand) { zetFout('Kies het getekende bestand.'); return }
+        if (!kanaal) { zetFout('Kies hoe de getekende offerte binnenkwam.'); return }
+        zetFout(undefined); opladen.mutate()
+      }}>
+        <p className="text-sm text-inkt-body">
+          Laad de offerte op die de klant op papier tekende. Dit geldt als akkoord: de offerte wordt goedgekeurd
+          en de order wordt aangemaakt. Het bestand wordt bewaard en kan daarna niet meer gewijzigd worden.
+        </p>
+        <div>
+          <span className="mb-1 block text-sm font-medium text-inkt-body">Getekend bestand (pdf of foto, max. 20 MB)</span>
+          <input type="file" accept="application/pdf,image/jpeg,image/png,image/heic"
+            onChange={e => zetBestand(e.target.files?.[0] ?? null)}
+            className="block w-full text-sm text-inkt-body file:mr-3 file:rounded-control file:border-0 file:bg-bronze-500/15 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-bronze-600" />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Selecteer label="Binnengekomen via" value={kanaal} onChange={e => zetKanaal(e.target.value)}>
+            <option value="">Kies</option>
+            {KANALEN.map(([w, t]) => <option key={w} value={w}>{t}</option>)}
+          </Selecteer>
+          <Invoer label="Getekend op" type="date" max={vandaag} value={datum} onChange={e => zetDatum(e.target.value)} required />
+        </div>
+        <Invoer label="Naam van wie tekende" optioneel value={naam} onChange={e => zetNaam(e.target.value)} />
+        <TekstVak label="Opmerking" optioneel rows={2} value={opmerking} onChange={e => zetOpmerking(e.target.value)} />
+        {fout && <Melding soort="fout">{fout}</Melding>}
+        <div className="flex justify-end gap-2">
+          <Knop type="button" variant="ghost" onClick={onSluit}>Annuleren</Knop>
+          <Knop variant="primair" disabled={opladen.isPending}>{opladen.isPending ? 'Bezig…' : 'Opladen en goedkeuren'}</Knop>
+        </div>
+      </form>
+    </Modaal>
   )
 }

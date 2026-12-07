@@ -8,7 +8,7 @@ import { supabase } from '../../lib/supabase'
 import { datum, euro, persoon, weergaveNaam } from '../../lib/formaat'
 import type { BtwTarief, FactuurRegelRij, FactuurVoorstelDetail } from '../../lib/types'
 import { bronTekst, downloadExport, legeRegel, soortTekst } from './gedeeld'
-import { Badge, Invoer, Knop, LegeStaat, Melding, Modaal, Paneel, PlusKnop, PotloodKnop, Selecteer, Selectievak, Td, Th, VuilbakKnop, rijKlik } from '../../ui'
+import { Badge, Invoer, Knop, LegeStaat, Melding, Modaal, Paneel, PlusKnop, PotloodKnop, Selecteer, Selectievak, Td, Th, VuilbakKnop, rijKlik, useEscAnnuleer } from '../../ui'
 
 /* Opgesplitst uit Facturatie.tsx (audit 2026-10-05): het detail van een
    factuurvoorstel is een eigen scherm. */
@@ -20,6 +20,7 @@ export default function VoorstelDetail({ id, magBoekhouden, onSluit, onWijzig }:
   const [fout, zetFout] = useState('')
   const [bevestigAfwijking, zetBevestigAfwijking] = useState(false)
   const [bewerkRegel, zetBewerkRegel] = useState<FactuurRegelRij | 'nieuw' | null>(null)
+  useEscAnnuleer(!!bewerkRegel, () => zetBewerkRegel(null)) // Esc = Annuleren (Tom 7 dec)
   const [vorm, zetVorm] = useState(legeRegel)
   const [exactNummer, zetExactNummer] = useState('')
 

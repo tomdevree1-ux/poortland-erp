@@ -24,6 +24,12 @@ public class PoortlandDbContext(DbContextOptions<PoortlandDbContext> opties) : D
     public DbSet<SubprojectOnderdeel> SubprojectOnderdelen => Set<SubprojectOnderdeel>();
     public DbSet<Projectregel> Projectregels => Set<Projectregel>();
     public DbSet<RubriekKenmerk> RubriekKenmerken => Set<RubriekKenmerk>();
+    public DbSet<ProjectregelNotitie> ProjectregelNotities => Set<ProjectregelNotitie>();
+    // Signing of quotes (0077).
+    public DbSet<SigningDocument> SigningDocuments => Set<SigningDocument>();
+    public DbSet<SigningCode> SigningCodes => Set<SigningCode>();
+    public DbSet<SigningEvent> SigningEvents => Set<SigningEvent>();
+    public DbSet<SigningInvalidAttempt> SigningInvalidAttempts => Set<SigningInvalidAttempt>();
     public DbSet<Artikel> Artikelen => Set<Artikel>();
     public DbSet<Offerte> Offertes => Set<Offerte>();
     public DbSet<Offerteregel> Offerteregels => Set<Offerteregel>();
@@ -191,6 +197,11 @@ public class PoortlandDbContext(DbContextOptions<PoortlandDbContext> opties) : D
         model.Entity<SubprojectOnderdeel>().ToTable("subproject_onderdeel");
         model.Entity<Projectregel>().ToTable("projectregel");
         model.Entity<RubriekKenmerk>().ToTable("rubriek_kenmerk");
+        model.Entity<ProjectregelNotitie>().ToTable("projectregel_notitie");
+        model.Entity<SigningDocument>().ToTable("signing_documents").Property(d => d.SignatureField).HasColumnType("jsonb");
+        model.Entity<SigningCode>().ToTable("signing_codes");
+        model.Entity<SigningEvent>().ToTable("signing_events");
+        model.Entity<SigningInvalidAttempt>().ToTable("signing_invalid_attempts");
         // Relaties expliciet, zodat EF bij een save eerst het subproject en dan
         // zijn onderdelen en regels invoegt (anders breekt de foreign key).
         model.Entity<Subproject>().HasOne<Project>().WithMany().HasForeignKey(s => s.ProjectId);

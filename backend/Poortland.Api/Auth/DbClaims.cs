@@ -22,6 +22,19 @@ public static class DbClaims
         await db.Database.ExecuteSqlAsync($"select set_config('request.jwt.claims', {json}, false)", ct);
     }
 
+    // Switch the identity in the middle of a request (for example to the role systeem and
+    // back). Updates the open connection, the context value and the ambient value that
+    // SaveChanges reads; changing ClaimsContext alone does not reach the database (fix 7 Dec).
+    // Synchronous on purpose: an AsyncLocal set inside an async method does not flow back.
+    public static void Wissel(PoortlandDbContext db, ClaimsContext claims)
+    {
+        var json = claims.NaarJwtClaimsJson();
+        db.Database.OpenConnection();
+        db.Database.ExecuteSql($"select set_config('request.jwt.claims', {json}, false)");
+        db.IdentiteitJson = json;
+        Identiteit.Json.Value = json;
+    }
+
     // De databank is de bron van waarheid voor rollen (terugval zonder token hook).
     public static async Task<(Guid? medewerkerId, string[] rollen)> LeesIdentiteit(PoortlandDbContext db, CancellationToken ct = default)
     {

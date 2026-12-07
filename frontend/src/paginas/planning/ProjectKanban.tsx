@@ -7,6 +7,7 @@ import { api } from '../../lib/api'
 import { weergaveNaam } from '../../lib/formaat'
 import { Melding } from '../../ui'
 import { ValideerVenster } from '../dossier/ProjectActies'
+import { NotitieKnop } from '../dossier/Notities'
 import { ARTIKEL_STATUSSEN, StatusKiezer, type Projectregel } from '../dossier/GlobaalOverzichtTab'
 
 /* Projectkanban (Tom 6 dec): elk project als kaart in de kolom van zijn status.
@@ -162,9 +163,9 @@ function ArtikelPaneel({ project, rect, onSluit, onOpen }: {
   useEffect(() => {
     // Klikken of scrollen in het paneel of in een open statuslijst sluit het paneel niet.
     const binnen = (t: EventTarget | null) => t instanceof Element
-      ? !!(t.closest('[data-artikelpaneel]') || t.closest('[data-zwevend]'))
+      ? !!(t.closest('[data-artikelpaneel]') || t.closest('[data-zwevend]') || t.closest('[data-notities]'))
       : t instanceof Node && !!wortel.current?.contains(t)
-    const toets = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[data-zwevend]')) onSluit() }
+    const toets = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[data-zwevend], [data-notities]')) onSluit() }
     const buiten = (e: MouseEvent) => { if (!binnen(e.target) && !(e.target as Element).closest?.('[draggable]')) onSluit() }
     const scroll = (e: Event) => { if (!binnen(e.target)) onSluit() }
     document.addEventListener('keydown', toets)
@@ -239,6 +240,8 @@ function ArtikelPaneel({ project, rect, onSluit, onOpen }: {
                 <span className="w-16 flex-none truncate font-mono text-xs text-inkt-muted">{r.artikelCode ?? ''}</span>
                 <span className="flex-1 text-sm text-inkt-body">{r.omschrijving}</span>
                 <span className="cijfers flex-none text-xs text-inkt-muted">{r.aantal}×</span>
+                {/* Notities bij deze lijn, journaalachtig met tijdstip en auteur (Tom 7 dec). */}
+                <NotitieKnop regelId={r.id} titel={`${r.artikelCode ? `${r.artikelCode} · ` : ''}${r.omschrijving}`} aantal={r.aantalNotities ?? 0} />
               </li>
             )
           })}

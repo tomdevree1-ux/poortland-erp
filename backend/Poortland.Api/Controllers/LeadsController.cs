@@ -102,6 +102,8 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
             .OrderByDescending(o => o.AangemaaktOp)
             .Select(o => new { o.Id, o.Nummer, o.Soort, o.Status, o.VersieOfferte, o.TotaalInclBtw, o.ProjectId, o.AangemaaktOp })
             .ToListAsync();
+        // How each quote was signed (online or manual), for the label in the list (0077).
+        var signatures = await Domein.SignatureInfo.For(db, offertes.Select(o => o.Id));
         var opdrachtgever = lead.OpdrachtgeverKlantId is { } og
             ? await db.Klanten.AsNoTracking()
                 .Include(k => k.Contactpersonen.Where(c => c.VerwijderdOp == null))
@@ -116,7 +118,8 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
             lead.VerliesReden, lead.OmgezetProjectId, lead.TypeAanvraag,
             lead.KlantType, lead.Bedrijfsnaam, lead.BtwNummer, lead.Straat, lead.Postcode, lead.Gemeente,
             lead.GewensteTiming, lead.PrivacyAkkoord, lead.PrivacyAkkoordOp, lead.WizardGegevens,
-            lead.GearchiveerdOp, lead.AangemaaktOp, fotos, contactpersonen, offertes,
+            lead.GearchiveerdOp, lead.AangemaaktOp, fotos, contactpersonen,
+            offertes = offertes.Select(o => new { o.Id, o.Nummer, o.Soort, o.Status, o.VersieOfferte, o.TotaalInclBtw, o.ProjectId, o.AangemaaktOp, signature = signatures.GetValueOrDefault(o.Id) }),
             opdrachtgever, lead.OfferteAan,
             lead.UploadToken, lead.UploadTokenGeldigTot, lead.UploadLinkVerstuurdOp, tokenActief, fotoStatus,
             uploadUrl = lead.UploadToken == null ? null :

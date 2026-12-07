@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { Knop } from './ui'
+import { Knop, useEscAnnuleer } from './ui'
 import { api } from './lib/api'
 import type { Klant } from './lib/types'
 
@@ -76,6 +76,7 @@ export default function ContactHeader({ gegevens, links, bewerkbaar, onBewaar }:
   // terugkeren naar het venster je wijzigingen niet wist.
   useEffect(() => { if (!open) zetVorm(gegevens) }, [sleutel])
   const annuleer = () => { zetVorm(gegevens); zetOpen(false) }
+  useEscAnnuleer(open, annuleer) // Esc = Annuleren (Tom 7 dec)
   const bewaar = () => {
     zetBezig(true)
     onBewaar(vorm).then(() => {

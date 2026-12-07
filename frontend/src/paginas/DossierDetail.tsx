@@ -7,10 +7,10 @@ import { datum, euro, leeg, weergaveNaam } from '../lib/formaat'
 import ContactHeader, { contactUit, klantBody, KopChip } from '../ContactHeader'
 import { OpdrachtgeverKop } from '../Opdrachtgever'
 import { ProjectMenu } from './dossier/ProjectActies'
-import type { Klant, MedewerkerKeuze, Offerte, Onderdeel, OnderdeelStatus, PlanningsItemRij, ProductieData, WerkbonRij } from '../lib/types'
+import type { Klant, MedewerkerKeuze, Offerte, Signature, Onderdeel, OnderdeelStatus, PlanningsItemRij, ProductieData, WerkbonRij } from '../lib/types'
 import { faseTekst } from './Planning'
 import { groepeerVersies } from '../lib/offertes'
-import OfferteRijActies from './offerte/OfferteRijActies'
+import OfferteRijActies, { SignatureLabel } from './offerte/OfferteRijActies'
 import { ChevronDown } from 'lucide-react'
 import { werkbonTitel } from './Veld'
 import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PlusKnop, PotloodKnop, Selecteer, Selectievak, Th, Td, VuilbakKnop, rijKlik, statusTekst } from '../ui'
@@ -27,7 +27,7 @@ interface DossierShell { dossier: { id: string; nummer: number; klant: Klant }; 
 interface DossierFinancieel {
   projecten: { id: string; nummer?: number; naam?: string; volgnummer: number }[]
   offertes: { id: string; nummer: string; versieOfferte: number; soort: string; status: string; offerteDatum: string
-    geldigTot: string; totaalExclBtw: number; projectId?: string; leadId?: string }[]
+    geldigTot: string; totaalExclBtw: number; projectId?: string; leadId?: string; signature?: Signature | null }[]
   orders: { id: string; offerteId: string; datumGoedkeuring: string; status: string }[]
   facturen: { id: string; soort: 'eind' | 'voorschot'; status: string; totaalExclBtw: number; totaalInclBtw: number
     exactNummer?: string; aangemaaktOp: string; gefactureerdOp?: string; projectId: string }[]
@@ -425,7 +425,7 @@ export default function DossierDetail() {
                     <Td>{projectNaam(o.projectId)}</Td>
                     <Td>{o.soort === 'prijsraming' ? 'Prijsraming' : 'Offerte'}</Td>
                     <Td className="whitespace-nowrap">{datum(o.offerteDatum)}</Td>
-                    <Td><Badge status={o.status} /></Td>
+                    <Td><span className="flex flex-wrap items-center gap-1.5"><Badge status={o.status} /><SignatureLabel signature={o.signature} quoteId={o.id} /></span></Td>
                     <Td className="whitespace-nowrap">{ord ? <>{datum(ord.datumGoedkeuring)} · <Badge status={ord.status} /></> : leeg(null)}</Td>
                     <Td rechts>{euro(o.totaalExclBtw)}</Td>
                     {/* Bewerken, pdf, verzenden, akkoord of weigeren en nieuwe versie rechtstreeks vanuit de tabel (Tom 7 dec). */}

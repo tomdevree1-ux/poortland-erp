@@ -4,7 +4,7 @@ import { clsx } from 'clsx'
 import { api } from '../../lib/api'
 import { datum } from '../../lib/formaat'
 import type { Media, Popup } from '../../lib/types'
-import { Badge, Invoer, Knop, Melding, Modaal, Paneel, PlusKnop, PotloodKnop, Selecteer, Selectievak, TekstVak, VuilbakKnop } from '../../ui'
+import { Badge, Invoer, Knop, Melding, Modaal, Paneel, PlusKnop, PotloodKnop, Selecteer, Selectievak, TekstVak, VuilbakKnop, useEscAnnuleer } from '../../ui'
 
 /* Opgesplitst uit Website.tsx (audit 2026-10-05). */
 
@@ -12,6 +12,7 @@ export default function PopupTab() {
   const qc = useQueryClient()
   const [fout, zetFout] = useState<string>()
   const [bewerkModus, zetBewerkModus] = useState(false)
+  useEscAnnuleer(bewerkModus, () => zetBewerkModus(false)) // Esc = Annuleren (Tom 7 dec)
   const [verwijderOpen, zetVerwijderOpen] = useState(false)
   const { data: popups } = useQuery({ queryKey: ['popup'], queryFn: () => api.get<Popup[]>('/website/popup') })
   const concept = popups?.find(p => p.status === 'concept')

@@ -45,14 +45,31 @@ export default function Planning() {
   const [dagSel, zetDagSel] = useState(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d })
   const [start, zetStart] = useState(() => maandagVan(new Date()))
   const [maand, zetMaand] = useState(() => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d })
-  const dagen = [...Array(7)].map((_, i) => plusDagen(start, i))
+  // Weekends standaard verborgen; met het vinkje Weekend toon je ze (Tom 7 dec). De keuze
+  // blijft bewaard in deze browser.
+  const [toonWeekend, zetToonWeekendState] = useState(() => {
+    try { return localStorage.getItem('pl-planning-weekend') === '1' } catch { return false }
+  })
+  const zetToonWeekend = (v: boolean) => {
+    zetToonWeekendState(v)
+    try { localStorage.setItem('pl-planning-weekend', v ? '1' : '0') } catch { /* geen opslag: enkel deze sessie */ }
+  }
+  const isWeekend = (d: Date) => d.getDay() === 0 || d.getDay() === 6
+  const dagen = [...Array(7)].map((_, i) => plusDagen(start, i)).filter(d => toonWeekend || !isWeekend(d))
 
   const maandEinde = new Date(maand.getFullYear(), maand.getMonth() + 1, 0)
   // Kolommen van de ploegweergave volgen de gekozen periode.
   const ploegDagen = periode === 'dag' ? [dagSel]
     : periode === 'maand' ? [...Array(maandEinde.getDate())].map((_, i) => new Date(maand.getFullYear(), maand.getMonth(), i + 1))
+        .filter(d => toonWeekend || !isWeekend(d))
       : dagen
   const [van, tot] = [iso(ploegDagen[0]), iso(ploegDagen[ploegDagen.length - 1])]
+  // In de dagweergave springen de pijlen over het weekend zolang dat verborgen is.
+  const volgendeDag = (d: Date, stap: number) => {
+    let n = plusDagen(d, stap)
+    while (!toonWeekend && isWeekend(n)) n = plusDagen(n, stap)
+    return n
+  }
 
   const { data: items } = useQuery({
     queryKey: ['planning', van, tot], enabled: weergave !== 'projecten',
@@ -126,7 +143,7 @@ export default function Planning() {
     onError: bijFout
   })
 
-  const weekTekst = `${datum(iso(dagen[0]))} tot ${datum(iso(dagen[6]))}`
+  const weekTekst = `${datum(iso(dagen[0]))} tot ${datum(iso(dagen[dagen.length - 1]))}`
   const maandTekst = new Intl.DateTimeFormat('nl-BE', { month: 'long', year: 'numeric' }).format(maand)
 
   function ItemKaart({ item, groot }: { item: PlanningsItemRij; groot?: boolean }) {
@@ -187,13 +204,14 @@ export default function Planning() {
                     periode === w ? 'bg-bronze-500/20 text-bronze-600' : 'text-inkt-muted hover:text-inkt')}>{t}</button>
               ))}
             </div>
-            <Knop variant="ghost" onClick={() => periode === 'dag' ? zetDagSel(d => plusDagen(d, -1))
+            <Selectievak checked={toonWeekend} onChange={zetToonWeekend}>Weekend</Selectievak>
+            <Knop variant="ghost" onClick={() => periode === 'dag' ? zetDagSel(d => volgendeDag(d, -1))
               : periode === 'week' ? zetStart(s => plusDagen(s, -7)) : zetMaand(m => new Date(m.getFullYear(), m.getMonth() - 1, 1))}>←</Knop>
             <div className="w-52 text-center text-sm font-semibold capitalize text-inkt">
               {periode === 'dag' ? new Intl.DateTimeFormat('nl-BE', { weekday: 'long', day: '2-digit', month: 'long' }).format(dagSel)
                 : periode === 'week' ? weekTekst : maandTekst}
             </div>
-            <Knop variant="ghost" onClick={() => periode === 'dag' ? zetDagSel(d => plusDagen(d, 1))
+            <Knop variant="ghost" onClick={() => periode === 'dag' ? zetDagSel(d => volgendeDag(d, 1))
               : periode === 'week' ? zetStart(s => plusDagen(s, 7)) : zetMaand(m => new Date(m.getFullYear(), m.getMonth() + 1, 1))}>→</Knop>
           </div>
         )}

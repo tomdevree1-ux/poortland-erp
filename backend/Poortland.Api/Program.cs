@@ -83,9 +83,12 @@ builder.Services.AddHttpClient<TurnstileValidator>();
 builder.Services.AddSingleton<IEmailVerzender>(sp =>
 {
     var modus = config["Email:Modus"] ?? "console";
-    return modus == "brevo"
-        ? new BrevoEmailVerzender(sp.GetRequiredService<IHttpClientFactory>(), config)
-        : new ConsoleEmailVerzender(sp.GetRequiredService<ILogger<ConsoleEmailVerzender>>());
+    return modus switch
+    {
+        "resend" => new ResendEmailVerzender(sp.GetRequiredService<IHttpClientFactory>(), config, sp.GetRequiredService<ILogger<ResendEmailVerzender>>()),
+        "brevo" => new BrevoEmailVerzender(sp.GetRequiredService<IHttpClientFactory>(), config),
+        _ => new ConsoleEmailVerzender(sp.GetRequiredService<ILogger<ConsoleEmailVerzender>>())
+    };
 });
 builder.Services.AddHttpClient();
 builder.Services.AddHostedService<DagelijkseTaken>();

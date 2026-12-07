@@ -5,7 +5,7 @@ import { ChevronDown } from 'lucide-react'
 import { clsx } from 'clsx'
 import { api } from '../../lib/api'
 import { groepeerVersies } from '../../lib/offertes'
-import OfferteRijActies from '../offerte/OfferteRijActies'
+import OfferteRijActies, { SignatureLabel } from '../offerte/OfferteRijActies'
 import { datum, euro } from '../../lib/formaat'
 import type { LeadOfferte, Offerte } from '../../lib/types'
 import { Badge, Knop, Paneel } from '../../ui'
@@ -43,6 +43,7 @@ export default function OffertesPaneel({ leadId, offertes, magMaken, onFout }: {
       </span>
       <span className="flex items-center gap-3">
         <span className={clsx('cijfers text-sm', oud ? 'text-inkt-muted' : 'text-inkt-body')}>{euro(o.totaalInclBtw)}</span>
+        <SignatureLabel signature={o.signature} />
         <Badge status={o.status} />
       </span>
     </button>

@@ -60,3 +60,41 @@ public class BrevoEmailVerzender(IHttpClientFactory httpFactory, IConfiguration 
         antwoord.EnsureSuccessStatusCode();
     }
 }
+
+// Resend (EU, Ierland) sinds 7 december 2026: Email:Modus = resend plus Email:ResendApiKey.
+// De afzender en het antwoordadres komen uit Email:Afzender (info@poortland.be). Click en
+// open tracking staan uit in Resend: een tekenlink mag nooit via een trackingdomein lopen.
+public class ResendEmailVerzender(IHttpClientFactory httpFactory, IConfiguration config, ILogger<ResendEmailVerzender> log) : IEmailVerzender
+{
+    public async Task Verzend(string naar, string onderwerp, string tekst, (byte[] inhoud, string naam)? bijlage = null,
+        IReadOnlyList<string>? ookNaar = null, IReadOnlyList<string>? cc = null, string? html = null)
+    {
+        var sleutel = config["Email:ResendApiKey"]
+            ?? throw new InvalidOperationException("Email:ResendApiKey ontbreekt");
+        var afzender = config["Email:Afzender"] ?? "info@poortland.be";
+        var naam = config["Email:AfzenderNaam"] ?? "Poortland";
+        var http = httpFactory.CreateClient();
+        http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", sleutel);
+        var body = new Dictionary<string, object?>
+        {
+            ["from"] = $"{naam} <{afzender}>",
+            ["to"] = new[] { naar }.Concat(ookNaar ?? []).ToArray(),
+            ["reply_to"] = afzender,
+            ["subject"] = onderwerp,
+            ["text"] = tekst
+        };
+        if (cc is { Count: > 0 }) body["cc"] = cc.ToArray();
+        if (!string.IsNullOrWhiteSpace(html)) body["html"] = html;
+        if (bijlage is { } b)
+            body["attachments"] = new[] { new { filename = b.naam, content = Convert.ToBase64String(b.inhoud) } };
+        var antwoord = await http.PostAsync("https://api.resend.com/emails",
+            new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json"));
+        if (!antwoord.IsSuccessStatusCode)
+        {
+            // Geen adressen of inhoud in de log (privacy), enkel de status en het antwoord van Resend.
+            var fout = await antwoord.Content.ReadAsStringAsync();
+            log.LogError("Resend weigerde de mail: {Status} {Fout}", (int)antwoord.StatusCode, fout.Length > 300 ? fout[..300] : fout);
+            throw new InvalidOperationException("De mail kon niet verstuurd worden. Probeer het later opnieuw.");
+        }
+    }
+}
