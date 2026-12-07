@@ -10,6 +10,7 @@ import { ProjectMenu } from './dossier/ProjectActies'
 import type { Klant, MedewerkerKeuze, Offerte, Onderdeel, OnderdeelStatus, PlanningsItemRij, ProductieData, WerkbonRij } from '../lib/types'
 import { faseTekst } from './Planning'
 import { groepeerVersies } from '../lib/offertes'
+import OfferteRijActies from './offerte/OfferteRijActies'
 import { ChevronDown } from 'lucide-react'
 import { werkbonTitel } from './Veld'
 import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PlusKnop, PotloodKnop, Selecteer, Selectievak, Th, Td, VuilbakKnop, rijKlik, statusTekst } from '../ui'
@@ -251,7 +252,7 @@ export default function DossierDetail() {
                       </button>
                       <span className="flex-none whitespace-nowrap py-1.5"><Badge status={p.status} /></span>
                       {/* Drie puntjes: Valideren of Ontgrendelen, en Afdrukken (Tom 6 dec). */}
-                      <ProjectMenu project={{ id: p.id, naam: `Project ${p.volgnummer}${p.naam && p.naam !== `Project ${p.volgnummer}` ? ` · ${p.naam}` : ''}` }} vergrendeld={!!p.vergrendeld} />
+                      <ProjectMenu project={{ id: p.id, naam: `Project ${p.volgnummer}` }} vergrendeld={!!p.vergrendeld} />
                     </div>
                   )}
                   {/* Subprojecten onder hun project. */}
@@ -290,7 +291,7 @@ export default function DossierDetail() {
               {project.vergrendeld && (
                 <div className="mb-4 flex items-center justify-between gap-3 rounded-card border border-olive-500/40 bg-olive-500/10 px-4 py-2.5 text-sm text-olive-600">
                   <span>Gevalideerd{project.gevalideerdOp ? ` op ${datum(project.gevalideerdOp)}` : ''}: de inhoud ligt vast, de status per lijn blijft wijzigbaar.</span>
-                  <ProjectMenu project={{ id: project.id, naam: project.naam || 'Project' }} vergrendeld />
+                  <ProjectMenu project={{ id: project.id, naam: project.volgnummer ? `Project ${project.volgnummer}` : 'Project' }} vergrendeld />
                 </div>
               )}
               {project.vergrendeld && !data?.opdrachtgever ? null : (
@@ -397,7 +398,7 @@ export default function DossierDetail() {
         <>
           <p className="mb-3 text-sm text-inkt-muted">Alle ramingen en offertes van dit dossier, over alle projecten heen.</p>
           <table className="w-full border-separate border-spacing-0">
-            <thead><tr><Th>Nummer</Th><Th>Project</Th><Th>Soort</Th><Th>Datum</Th><Th>Status</Th><Th>Order</Th><Th rechts>Totaal excl.</Th></tr></thead>
+            <thead><tr><Th>Nummer</Th><Th>Project</Th><Th>Soort</Th><Th>Datum</Th><Th>Status</Th><Th>Order</Th><Th rechts>Totaal excl.</Th><Th /></tr></thead>
             <tbody>
               {/* Eén rij per offertenummer, oudere versies via het pijltje (TS-05 L13). */}
               {groepeerVersies(fin?.offertes ?? []).flatMap(({ laatste, ouder }) => [laatste, ...(offerteOpen === laatste.nummer ? ouder : [])].map((o, i) => {
@@ -427,6 +428,11 @@ export default function DossierDetail() {
                     <Td><Badge status={o.status} /></Td>
                     <Td className="whitespace-nowrap">{ord ? <>{datum(ord.datumGoedkeuring)} · <Badge status={ord.status} /></> : leeg(null)}</Td>
                     <Td rechts>{euro(o.totaalExclBtw)}</Td>
+                    {/* Bewerken, pdf, verzenden, akkoord of weigeren en nieuwe versie rechtstreeks vanuit de tabel (Tom 7 dec). */}
+                    <Td className="w-px whitespace-nowrap">
+                      <OfferteRijActies offerte={o}
+                        onGewijzigd={() => qc.invalidateQueries({ queryKey: ['dossier-financieel', dossierId] })} />
+                    </Td>
                   </tr>
                 )
               }))}

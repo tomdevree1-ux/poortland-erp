@@ -29,7 +29,7 @@ export function ValideerVenster({ project, onSluit, onKlaar }: {
       </p>
       <ul className="mt-3 space-y-1 text-sm text-inkt-muted">
         <li>• Het project gaat van Concept naar Aangemaakt.</li>
-        <li>• Subprojecten, lijnen, productfiches, naam, werfadres en opdrachtgever worden vergrendeld. De status per lijn blijft wijzigbaar.</li>
+        <li>• Subprojecten, lijnen, productfiches, naam, werfadres en opdrachtgever worden vergrendeld.</li>
         <li>• De bonnen (LSB) voor plaatsing, herstelling en onderhoud worden klaargezet.</li>
       </ul>
       <div className="mt-5 flex justify-end gap-2">
@@ -105,7 +105,7 @@ export function AfdrukWizard({ project, onSluit }: { project: ProjectRef | null;
   })
   const [gekozen, zetGekozen] = useState<Set<string>>(new Set())
   const groepen = [
-    { id: 'alg', naam: 'Algemeen' },
+    { id: 'alg', naam: 'Volledig project' }, // Tom 7 dec: label Volledig project
     ...(data?.subprojecten ?? [])
   ].map(g => ({
     ...g,

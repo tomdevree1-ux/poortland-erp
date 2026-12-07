@@ -120,7 +120,7 @@ export default function ProjectKanban() {
           )
         })}
       </div>
-      <ValideerVenster project={valideer ? { id: valideer.id, naam: `${valideer.dossierNummer ?? ''} · ${valideer.naam || `Project ${valideer.volgnummer}`}` } : null}
+      <ValideerVenster project={valideer ? { id: valideer.id, naam: `${valideer.dossierNummer ? `${valideer.dossierNummer} · ` : ''}Project ${valideer.volgnummer}` } : null}
         onSluit={() => zetValideer(null)} onKlaar={() => qc.invalidateQueries()} />
       {paneel && <ArtikelPaneel project={paneel.project} rect={paneel.rect} onSluit={() => zetPaneel(null)}
         onOpen={() => navigeer({ to: '/dossiers/$projectId', params: { projectId: paneel.project.id } })} />}

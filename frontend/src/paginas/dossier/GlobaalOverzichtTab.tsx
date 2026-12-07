@@ -334,12 +334,16 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
           // LSB-vinkjes enkel nog bij Opdracht; de artikelrubrieken krijgen geen vinkjes meer (Tom 6 dec).
           // Bij Herstelling en Onderhoud ligt het werk vast door het tabblad: geen Soort en geen
           // LSB-vinkjes, en de opdracht heet zoals het tabblad, zonder telling (Tom 6 dec).
-          const vastWerk = opdracht && werkTab !== 'plaatsing'
-          const kolommenRb = opdracht && !vastWerk ? kolommen : []
+          // Geen kolom Soort meer. Bij Plaatsing enkel de plaatsingsbonnen als vinkjes, standaard
+          // Plaatsing 1, 2 en 3; bij Herstelling en Onderhoud bepaalt het tabblad de bon (Tom 7 dec).
+          const vastWerk = opdracht
+          const kolommenRb: Kolom[] = opdracht && werkTab === 'plaatsing'
+            ? Array.from({ length: Math.max(3, data.lsbPlaatsingen) }, (_, i) => ({ type: 'plaatsing' as const, nummer: i + 1, titel: `Plaatsing ${i + 1}` }))
+            : []
           return (
             <Paneel key={rb.sleutel} titel={!opdracht ? `${rb.titel} (${regels.length})` : (
               <span className="flex items-baseline gap-3">
-                {vastWerk ? (werkTab === 'herstelling' ? 'Herstelling' : 'Onderhoud') : `${rb.titel} (${regels.length})`}
+                {vastWerk && werkTab !== 'plaatsing' ? (werkTab === 'herstelling' ? 'Herstelling' : 'Onderhoud') : `${rb.titel} (${regels.length})`}
                 {/* Datum van de bon van dit tabblad zodra die ingepland is (Tom 6 dec). */}
                 {(() => {
                   const subId = filter ? filter.slice(2) : null
@@ -639,7 +643,8 @@ export function StatusKiezer({ regel, opties, bezig, onKies }: {
         {/* Zonder status valt de knop op met een gestippelde roestkleur: hier moet nog iets gekozen worden (Tom 6 dec). */}
         {huidig ? huidig.code : 'Kies'}
       </button>
-      <Zwevend anker={wortel} open={open} paneel={paneel} uitlijning="links" breedte={224} maxHoogte={420}>
+      <Zwevend anker={wortel} open={open} paneel={paneel} uitlijning="links" breedte={288} maxHoogte={460}>
+        {/* Breed genoeg zodat elke status op één lijn past (Tom 7 dec). */}
         <ul className="text-left">
           <li>
             <button type="button" onClick={() => { onKies(null); zetOpen(false) }}
@@ -649,9 +654,9 @@ export function StatusKiezer({ regel, opties, bezig, onKies }: {
             <li key={st.code}>
               <button type="button" onClick={() => { onKies(st.code); zetOpen(false) }}
                 className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-inkt/[.05]">
-                <span className="inline-flex h-5 min-w-[42px] items-center justify-center rounded-[4px] text-[11px] font-bold"
+                <span className="inline-flex h-5 min-w-[42px] shrink-0 items-center justify-center rounded-[4px] text-[11px] font-bold"
                   style={{ background: st.bg, color: st.text }}>{st.code}</span>
-                <span className="text-inkt-body">{st.label}</span>
+                <span className="whitespace-nowrap text-inkt-body">{st.label}</span>
               </button>
             </li>
           ))}

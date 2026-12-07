@@ -5,6 +5,7 @@ import { ChevronDown } from 'lucide-react'
 import { clsx } from 'clsx'
 import { api } from '../../lib/api'
 import { groepeerVersies } from '../../lib/offertes'
+import OfferteRijActies from '../offerte/OfferteRijActies'
 import { datum, euro } from '../../lib/formaat'
 import type { LeadOfferte, Offerte } from '../../lib/types'
 import { Badge, Knop, Paneel } from '../../ui'
@@ -64,6 +65,8 @@ export default function OffertesPaneel({ leadId, offertes, magMaken, onFout }: {
               <li key={laatste.nummer}>
                 <div className="flex items-center gap-1">
                   {lijn(laatste)}
+                  {/* Potlood, pdf bekijken, verzenden, vuilbak enz. (Tom 7 dec). */}
+                  <OfferteRijActies offerte={laatste} magBewerken={magMaken} />
                   {ouder.length > 0 ? (
                     <button type="button" onClick={() => zetUitgeklapt(isOpen ? null : laatste.nummer)}
                       aria-expanded={isOpen} title={isOpen ? 'Vorige versies verbergen' : `Vorige versies tonen (${ouder.length})`}
@@ -75,7 +78,7 @@ export default function OffertesPaneel({ leadId, offertes, magMaken, onFout }: {
                 </div>
                 {isOpen && (
                   <ul className="mb-2 border-l-2 border-bronze-500/30 ml-1">
-                    {ouder.map(o => <li key={o.id} className="flex pr-9">{lijn(o, true)}</li>)}
+                    {ouder.map(o => <li key={o.id} className="flex items-center gap-1 pr-9">{lijn(o, true)}<OfferteRijActies offerte={o} magBewerken={magMaken} /></li>)}
                   </ul>
                 )}
               </li>

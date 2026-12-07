@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { FileDown, Plus, Send, Trash2, X } from 'lucide-react'
+import { FileText, Plus, Send, Trash2, X } from 'lucide-react'
 import { clsx } from 'clsx'
 import { api } from '../lib/api'
 import { datum, euro } from '../lib/formaat'
@@ -221,9 +221,9 @@ export default function OfferteEditor() {
             {/* Bewerken via het potlood (platformregel); geen aparte omzetstap meer: een bewaard document is de offerte (Tom 6 dec). */}
             {magBewerken && <PotloodKnop onClick={() => zetBewerkModus(true)} label="Offerte bewerken" />}
             {/* PDF als icoon in dezelfde lijn als potlood en vliegertje (Tom 7 dec). */}
-            <button type="button" onClick={() => api.download(`/offertes/${offerte.id}/pdf`)} aria-label="PDF downloaden" title="PDF downloaden"
+            <button type="button" onClick={() => api.bekijk(`/offertes/${offerte.id}/pdf`).catch(f => zetFout((f as Error).message))} aria-label="PDF bekijken" title="PDF bekijken"
               className="focusring flex h-8 w-8 items-center justify-center rounded-control text-inkt-muted hover:bg-bronze-500/10 hover:text-bronze-600">
-              <FileDown size={15} strokeWidth={1.8} />
+              <FileText size={15} strokeWidth={1.8} />
             </button>
             {magBewerken && offerte.regels.length > 0 &&
               <button type="button" onClick={() => zetVerzendOpen(true)} aria-label="Verzenden" title="Verzenden"

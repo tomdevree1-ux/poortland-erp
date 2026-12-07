@@ -46,7 +46,7 @@ export default function ProjectAfdruk() {
     [x.straat, [x.postcode, x.gemeente].filter(Boolean).join(' ')].filter(Boolean).join(', ')
 
   // Volgorde: Algemeen eerst, dan de subprojecten zoals op het scherm; binnen een groep plaatsing, herstelling, onderhoud.
-  const groepen = [{ id: 'alg', naam: 'Algemeen' } as Sub, ...s.subprojecten]
+  const groepen = [{ id: 'alg', naam: 'Volledig project' } as Sub, ...s.subprojecten]
   const blokken = groepen.flatMap(g => ['plaatsing', 'herstelling', 'onderhoud']
     .filter(w => keuzes.some(c => c.groep === g.id && c.werksoort === w))
     .map(w => ({ groep: g, werksoort: w })))

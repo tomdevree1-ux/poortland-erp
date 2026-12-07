@@ -326,10 +326,11 @@ public class OfferteService(
         var voornaam = klant is not null
             ? (klant.Type == KlantType.Particulier && !string.IsNullOrWhiteSpace(klant.Voornaam) ? klant.Voornaam : klant.Naam)
             : (lead?.Voornaam ?? lead?.Naam ?? lead?.Bedrijfsnaam);
-        var aanspreking = string.IsNullOrWhiteSpace(voornaam) ? "Beste" : $"Beste {voornaam!.Trim()}";
+        var aanspreking = string.IsNullOrWhiteSpace(voornaam) ? "Beste," : $"Beste {voornaam!.Trim()},";
         var geldig = offerte.GeldigTot is { } g ? $", geldig tot {g:dd/MM/yyyy}" : "";
-        var tekst = $"{aanspreking}\n\nBedankt voor uw aanvraag bij Poortland. In bijlage vindt u onze offerte {offerte.Nummer}{geldig}.\n\n"
-            + "Heeft u nog vragen of wilt u iets aanpassen? Laat het ons gerust weten, we bekijken het graag samen met u.\n\nMet vriendelijke groeten";
+        // Tekst zoals Tom ze in de wizard bijschreef (7 dec): aparte alinea's, komma na aanspreking en groet.
+        var tekst = $"{aanspreking}\n\nBedankt voor uw aanvraag bij Poortland.\n\nIn bijlage vindt u onze offerte {offerte.Nummer}{geldig}.\n\n"
+            + "Heeft u nog vragen of wilt u iets aanpassen? Laat het ons gerust weten, we bekijken het graag samen met u.\n\nMet vriendelijke groeten,";
         return new VerzendVoorstel(aan, await Kandidaten(offerte), $"Poortland offerte {offerte.Nummer}", tekst,
             EmailHandtekening.Html, $"{offerte.Nummer}.pdf");
     }
@@ -429,6 +430,19 @@ public class OfferteService(
         });
         await db.SaveChangesAsync();
         return offerte;
+    }
+
+    // Verwijderen (Tom 7 dec): enkel een offerte die nog niet verzonden is. Een verzonden
+    // versie blijft bewaard als bewijs van wat de klant kreeg (TS-05 L15). Zacht verwijderd.
+    public async Task Verwijder(Guid id)
+    {
+        var offerte = await db.Offertes.FirstOrDefaultAsync(o => o.Id == id && o.VerwijderdOp == null)
+            ?? throw new DomeinFout("Offerte niet gevonden.");
+        if (offerte.Status != OfferteStatus.Nieuw)
+            throw new DomeinFout("Enkel een offerte die nog niet verzonden is, kan verwijderd worden.");
+        offerte.VerwijderdOp = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync();
+        await leads.HerberekenVoorOfferte(offerte);
     }
 
     // FR-004: goedkeuring maakt automatisch het orderdossier met notificatie.

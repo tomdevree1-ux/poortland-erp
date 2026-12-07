@@ -54,9 +54,29 @@ async function download(pad: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
+// Pdf bekijken in een nieuw tabblad (Tom 7 dec). Het venster gaat meteen open, nog
+// voor het ophalen, anders blokkeert de browser het als pop-up.
+async function bekijk(pad: string) {
+  const venster = window.open('', '_blank')
+  try {
+    const { data } = await supabase.auth.getSession()
+    const token = data.session?.access_token
+    const antwoord = await fetch(`/api/v1${pad}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+    if (!antwoord.ok) throw new ApiFout(antwoord.status, `Openen mislukt (${antwoord.status}).`)
+    const url = URL.createObjectURL(await antwoord.blob())
+    if (venster) venster.location.href = url
+    else window.location.href = url
+    setTimeout(() => URL.revokeObjectURL(url), 300_000)
+  } catch (f) {
+    venster?.close()
+    throw f
+  }
+}
+
 export const api = {
   get: <T>(pad: string) => verzoek<T>(pad),
   download,
+  bekijk,
   post: <T>(pad: string, body?: unknown) =>
     verzoek<T>(pad, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) }),
   patch: <T>(pad: string, body: unknown) =>

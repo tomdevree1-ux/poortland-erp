@@ -48,6 +48,14 @@ public class OffertesController(OfferteService service) : ControllerBase
     public async Task<IActionResult> Verzenden(Guid id, [FromBody] VerzendInvoer? invoer = null) =>
         Ok(await service.Verzenden(id, invoer));
 
+    [HttpDelete("offertes/{id:guid}")]
+    [VereistRol("verkoop")]
+    public async Task<IActionResult> Verwijder(Guid id)
+    {
+        await service.Verwijder(id);
+        return NoContent();
+    }
+
     // Verzendwizard (TS-05 L10): voorgestelde ontvanger, keuzes, onderwerp, tekst en handtekening.
     [HttpGet("offertes/{id:guid}/verzendvoorstel")]
     [VereistRol("verkoop")]
