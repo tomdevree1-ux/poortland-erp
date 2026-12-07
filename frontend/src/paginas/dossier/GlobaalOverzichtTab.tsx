@@ -120,8 +120,12 @@ const hoortBijUit = (w: string) => {
   return { subprojectId: null, onderdeelId: null }
 }
 
-export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem, filter: filterVan, zetFilter: zetFilterVan, vast = false }: {
+export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem, filter: filterVan, zetFilter: zetFilterVan, vast = false,
+  werkTab: werkTabVan, zetWerkTab: zetWerkTabVan }: {
   projectId: string; projectNaam?: string; onHernoem?: () => void
+  // Optioneel van buitenaf gestuurd (Tom 7 dec): de lijst links op het dossier kiest
+  // Plaatsing, Herstelling of Onderhoud; dan tonen we hier geen eigen tabbladen.
+  werkTab?: LsbType; zetWerkTab?: (t: LsbType) => void
   // Gevalideerd project (migratie 0071): de inhoud ligt vast, statussen blijven wijzigbaar.
   vast?: boolean
   // Optioneel van buitenaf gestuurd (de projectenlijst links kiest het subproject).
@@ -136,7 +140,10 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
   const [filterEigen, zetFilterEigen] = useState<string>('')
   // Gekozen werktegel als tabblad (Tom 6 dec). Plaatsing staat standaard aan en toont
   // de samenstelling (de rubrieken); Herstelling en Onderhoud tonen hun bonnen.
-  const [werkTab, zetWerkTab] = useState<LsbType>('plaatsing')
+  const [werkTabEigen, zetWerkTabEigen] = useState<LsbType>('plaatsing')
+  const werkTab = werkTabVan ?? werkTabEigen
+  const zetWerkTab = zetWerkTabVan ?? zetWerkTabEigen
+  const werkTabExtern = !!werkTabVan
   const filter = filterVan ?? filterEigen
   const zetFilter = zetFilterVan ?? zetFilterEigen
   // Bewerkmodus: standaard lezen, pas na activeren kan je wijzigen (Tom 26 nov).
@@ -350,9 +357,9 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
           (of het hele project), voorstel A van Tom 6 dec, migratie 0061. */}
       {/* Tabbladkaarten (Tom 6 dec): de gekozen werksoort hangt vast aan het vlak eronder. */}
       <div>
-      <WerkKaarten projectId={projectId} subprojectId={filter ? filter.slice(2) : null}
-        bonnen={data.werkbonnen} onFout={bijFout} actief={werkTab} onKies={zetWerkTab} />
-      <div className="space-y-5 rounded-b-card border border-t-0 border-inkt/10 bg-[#F3EEE4] p-4">
+      {!werkTabExtern && <WerkKaarten projectId={projectId} subprojectId={filter ? filter.slice(2) : null}
+        bonnen={data.werkbonnen} onFout={bijFout} actief={werkTab} onKies={zetWerkTab} />}
+      <div className={werkTabExtern ? 'space-y-5' : 'space-y-5 rounded-b-card border border-t-0 border-inkt/10 bg-[#F3EEE4] p-4'}>
 
       {/* Geen knoppen Plaatsing en Naar de LSB's zetten meer op de samenstelling (Tom 6 dec). */}
         {melding && <Melding soort="ok">{melding}</Melding>}
@@ -874,7 +881,7 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen }: { regel: Projectregel
 /* Drie werkkaarten onder de subprojecten (Tom 6 dec, voorstel A): de stand van de
    plaatsing, herstelling en onderhoud van het gekozen subproject (leeg = het hele
    project). Klik opent de bon op Veld; zonder bon maakt Toevoegen er een aan. */
-const WERK_SOORTEN = [
+export const WERK_SOORTEN = [
   { type: 'plaatsing' as LsbType, titel: 'Plaatsing', icoon: Wrench },
   { type: 'herstelling' as LsbType, titel: 'Herstelling', icoon: Hammer },
   { type: 'onderhoud' as LsbType, titel: 'Onderhoud', icoon: CalendarClock }

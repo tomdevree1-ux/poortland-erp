@@ -15,7 +15,8 @@ import { ChevronDown } from 'lucide-react'
 import { werkbonTitel } from './Veld'
 import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PlusKnop, PotloodKnop, Selecteer, Selectievak, Th, Td, VuilbakKnop, rijKlik, statusTekst } from '../ui'
 import ProductieTab from './dossier/ProductieTab'
-import GlobaalOverzichtTab from './dossier/GlobaalOverzichtTab'
+import GlobaalOverzichtTab, { WERK_SOORTEN } from './dossier/GlobaalOverzichtTab'
+import type { LsbType } from './dossier/lsb'
 import VoorstelDetail from './facturatie/VoorstelDetail'
 import { soortTekst } from './facturatie/gedeeld'
 
@@ -49,6 +50,8 @@ export default function DossierDetail() {
   const { projectId } = useParams({ from: '/app/dossiers/$projectId' })
   const navigeer = useNavigate()
   const qc = useQueryClient()
+  // Plaatsing, Herstelling of Onderhoud van het gekozen project (lijst links, Tom 7 dec).
+  const [werkSoort, zetWerkSoort] = useState<LsbType>('plaatsing')
   const [tab, zetTab] = useState<'globaal' | 'overzicht' | 'productie' | 'offertes' | 'facturatie' | 'communicatie'>('globaal')
   const [offerteOpen, zetOfferteOpen] = useState<string | null>(null) // uitgeklapte versies per offertenummer
   const [openFactuur, zetOpenFactuur] = useState<string | null>(null)
@@ -222,56 +225,48 @@ export default function DossierDetail() {
           </button>
         ))}
       </div>
+      {/* Projecten als tabbladkaarten (Tom 7 dec), chronologisch Project 1, Project 2, ...
+          met status en de drie puntjes; het plusje maakt een nieuw project. */}
+      {tab === 'globaal' && (
+        <div role="tablist" className="flex items-end gap-1 border-b border-inkt/10">
+          {[...dossierProjecten].sort((a, b) => a.volgnummer - b.volgnummer).map(p => {
+            const aan = p.id === projectId
+            return (
+              <div key={p.id} role="tab" aria-selected={aan}
+                className={clsx('relative flex h-[52px] min-w-[180px] items-center gap-2 rounded-t-card border border-t-[3px] pl-4 pr-1 transition',
+                  aan ? '-mb-px border-inkt/10 border-b-[#F3EEE4] border-t-bronze-500 bg-[#F3EEE4]' : 'border-transparent hover:bg-inkt/[.03]')}>
+                <button type="button" onClick={() => { zetSubFilter(''); navigeer({ to: '/dossiers/$projectId', params: { projectId: p.id } }) }}
+                  className={clsx('focusring flex-1 whitespace-nowrap py-2 text-left text-sm font-semibold', aan ? 'text-inkt' : 'text-inkt-muted')}>
+                  {`Project ${p.volgnummer}`}
+                </button>
+                <Badge status={p.status} />
+                <ProjectMenu project={{ id: p.id, naam: `Project ${p.volgnummer}` }} vergrendeld={!!p.vergrendeld} />
+              </div>
+            )
+          })}
+          <span className="mb-1.5 ml-1"><PlusKnop onClick={() => maakProject.mutate()} label="Project toevoegen" /></span>
+        </div>
+      )}
       {/* Minstens een schermhoogte, zodat een korter tabblad (Communicatie) de pagina
-          niet laat terugspringen naar boven (Tom 6 dec). */}
-      <div className="flex min-h-[100vh] items-start gap-6">
-        {tab === 'globaal' && <aside className="w-72 flex-none">
+          niet laat terugspringen naar boven (Tom 6 dec). Bij Projecten loopt het gekozen
+          projecttabblad naadloos over in dit vlak. */}
+      <div className={clsx('flex min-h-[100vh] items-start gap-6',
+        tab === 'globaal' && 'rounded-b-card border border-t-0 border-inkt/10 bg-[#F3EEE4] p-4')}>
+        {/* Links per project: Plaatsing, Herstelling en Onderhoud (Tom 7 dec). Ze stonden
+            vroeger als tabbladen boven de rubrieken; de projecten zijn nu de tabbladen. */}
+        {tab === 'globaal' && <aside className="w-60 flex-none">
           <div className="rounded-card border border-inkt/[.07] bg-vlak-surface shadow-sm">
-            <header className="flex items-center justify-between border-b border-inkt/[.07] px-4 py-3">
-              <h2 className="font-sans text-base font-semibold text-inkt">Projecten</h2>
-              <PlusKnop onClick={() => maakProject.mutate()} label="Project toevoegen" />
+            <header className="border-b border-inkt/[.07] px-4 py-3">
+              <h2 className="font-sans text-base font-semibold text-inkt">{project.volgnummer ? `Project ${project.volgnummer}` : 'Project'}</h2>
             </header>
-            <ul className="p-2">
-              {/* Links altijd chronologisch Project 1, Project 2, ... (Tom 6 dec); de eigen naam
-                  staat op de projectkaart en in de kop rechts. Hernoemen gebeurt daar. */}
-              {[...dossierProjecten].sort((a, b) => a.volgnummer - b.volgnummer).map(p => (
-                <li key={p.id}>
-                  {hernoemId === p.id ? (
-                    <input autoFocus value={hernoemNaam}
-                      onChange={e => zetHernoemNaam(e.target.value)}
-                      onBlur={() => hernoemNaam.trim() ? hernoemProject.mutate({ id: p.id, naam: hernoemNaam.trim() }) : zetHernoemId(null)}
-                      onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') zetHernoemId(null) }}
-                      className="focusring h-8 w-full rounded-control border border-inkt/15 bg-vlak-surface px-2 text-sm" />
-                  ) : (
-                    <div className={clsx('group flex items-center justify-between gap-1 rounded-control px-2',
-                      p.id === projectId ? 'bg-bronze-500/10' : 'hover:bg-bronze-500/[.06]')}>
-                      <button type="button" onClick={() => { zetSubFilter(''); navigeer({ to: '/dossiers/$projectId', params: { projectId: p.id } }) }}
-                        className={clsx('focusring flex-1 truncate py-1.5 text-left text-sm font-semibold',
-                          p.id === projectId ? 'text-bronze-600' : 'text-inkt-body')}>
-                        {`Project ${p.volgnummer}`}
-                      </button>
-                      <span className="flex-none whitespace-nowrap py-1.5"><Badge status={p.status} /></span>
-                      {/* Drie puntjes: Valideren of Ontgrendelen, en Afdrukken (Tom 6 dec). */}
-                      <ProjectMenu project={{ id: p.id, naam: `Project ${p.volgnummer}` }} vergrendeld={!!p.vergrendeld} />
-                    </div>
-                  )}
-                  {/* Subprojecten onder hun project. */}
-                  {!!p.subprojecten?.length && (
-                    <ul className="mb-1 ml-3 border-l border-inkt/10 pl-2">
-                      {p.subprojecten.map(sp => {
-                        const actief = p.id === projectId && subFilter === `s:${sp.id}`
-                        return (
-                          <li key={sp.id}>
-                            <button type="button"
-                              onClick={() => { zetSubFilter(`s:${sp.id}`); if (p.id !== projectId) navigeer({ to: '/dossiers/$projectId', params: { projectId: p.id } }) }}
-                              className={clsx('focusring w-full truncate rounded-control px-2 py-1 text-left text-[13px]',
-                                actief ? 'bg-bronze-500/10 font-semibold text-bronze-600' : 'text-inkt-muted hover:bg-bronze-500/[.06]')}>
-                              {sp.naam}</button>
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  )}
+            <ul className="space-y-0.5 p-2">
+              {WERK_SOORTEN.map(({ type, titel, icoon: Icoon }) => (
+                <li key={type}>
+                  <button type="button" onClick={() => zetWerkSoort(type)} aria-current={werkSoort === type}
+                    className={clsx('focusring flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm font-semibold transition',
+                      werkSoort === type ? 'bg-bronze-500/10 text-bronze-600' : 'text-inkt-body hover:bg-bronze-500/[.06]')}>
+                    <Icoon size={16} className={werkSoort === type ? 'text-bronze-600' : 'text-inkt-faint'} />{titel}
+                  </button>
                 </li>
               ))}
             </ul>
@@ -390,6 +385,7 @@ export default function DossierDetail() {
 
       {tab === 'globaal' && <GlobaalOverzichtTab projectId={projectId} projectNaam={project.naam || 'Project'}
         filter={subFilter} zetFilter={zetSubFilter} vast={!!project.vergrendeld}
+        werkTab={werkSoort} zetWerkTab={zetWerkSoort}
         onHernoem={() => zetProjBewerk({ naam: project.naam ?? '', werfadres: project.werfadres ?? '' })} />}
 
       {tab === 'productie' && <ProductieTab projectId={projectId} />}
