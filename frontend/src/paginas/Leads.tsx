@@ -246,16 +246,13 @@ export default function Leads() {
                         <span className="text-sm font-semibold leading-snug text-[#F4EEE1]">
                           {weergaveNaam(lead) || leeg(lead.email)}
                         </span>
-                        <span className="cijfers whitespace-nowrap text-xs text-[#C9BC9C]">{datum(lead.aangemaaktOp)}</span>
                       </div>
                       <div className="p-3">
-                        {lead.opdrachtgeverNaam && (
-                          <span title="Opdrachtgever" className="mb-1.5 inline-flex max-w-full items-center truncate rounded-chip bg-bronze-500/15 px-2 py-0.5 text-[11px] font-semibold text-bronze-600">
-                            via {lead.opdrachtgeverNaam}</span>
-                        )}
-                        {lead.eersteVraag && (
-                          <p className="line-clamp-2 text-xs leading-snug text-inkt-muted">{lead.eersteVraag}</p>
-                        )}
+                        {/* Enkel naam en adres op de kaart (Tom 7 dec). */}
+                        {(lead.straat || lead.postcode || lead.gemeente)
+                          ? <p className="text-xs leading-snug text-inkt-body">
+                              {lead.straat && <>{lead.straat}<br /></>}{[lead.postcode, lead.gemeente].filter(Boolean).join(' ')}</p>
+                          : <p className="text-xs text-inkt-faint">Geen adres</p>}
                         <div className="mt-2 flex items-center justify-between gap-2">
                           <span className="text-2xs uppercase tracking-[0.12em] text-inkt-faint">
                             {/* Kanaal en gemeente staan niet meer op de kaart (Tom 2026-12-06). */}

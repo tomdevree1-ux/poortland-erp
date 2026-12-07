@@ -75,7 +75,7 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
         OpdrachtgeverNaam = l.OpdrachtgeverKlantId is { } o && og.TryGetValue(o, out var n) ? n : null,
         l.Id, l.Kanaal, l.Status, l.StatusManueel, l.EigenaarId, l.Naam, l.Voornaam, l.Email, l.Telefoon,
         l.EersteVraag, l.Prijsindicatie, l.Opvolgdatum, l.TypeAanvraag, l.KlantType,
-        l.Bedrijfsnaam, l.BtwNummer, l.Gemeente, l.GearchiveerdOp, l.OmgezetProjectId, l.AangemaaktOp
+        l.Bedrijfsnaam, l.BtwNummer, l.Straat, l.Postcode, l.Gemeente, l.GearchiveerdOp, l.OmgezetProjectId, l.AangemaaktOp
     };
 
     [HttpGet("{id:guid}")]

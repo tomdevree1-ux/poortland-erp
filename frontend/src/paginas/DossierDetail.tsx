@@ -5,17 +5,17 @@ import { clsx } from 'clsx'
 import { api } from '../lib/api'
 import { datum, euro, leeg, weergaveNaam } from '../lib/formaat'
 import ContactHeader, { contactUit, klantBody, KopChip } from '../ContactHeader'
-import { OpdrachtgeverKop } from '../Opdrachtgever'
+import { OpdrachtgeverInKop } from '../Opdrachtgever'
 import { ProjectMenu } from './dossier/ProjectActies'
 import type { Klant, MedewerkerKeuze, Offerte, Signature, Onderdeel, OnderdeelStatus, PlanningsItemRij, ProductieData, WerkbonRij } from '../lib/types'
 import { faseTekst } from './Planning'
 import { groepeerVersies } from '../lib/offertes'
 import OfferteRijActies, { SignatureLabel } from './offerte/OfferteRijActies'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Pencil } from 'lucide-react'
 import { werkbonTitel } from './Veld'
 import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PlusKnop, PotloodKnop, Selecteer, Selectievak, Th, Td, VuilbakKnop, rijKlik, statusTekst } from '../ui'
 import ProductieTab from './dossier/ProductieTab'
-import GlobaalOverzichtTab, { WERK_SOORTEN } from './dossier/GlobaalOverzichtTab'
+import GlobaalOverzichtTab from './dossier/GlobaalOverzichtTab'
 import type { LsbType } from './dossier/lsb'
 import VoorstelDetail from './facturatie/VoorstelDetail'
 import { soortTekst } from './facturatie/gedeeld'
@@ -240,7 +240,14 @@ export default function DossierDetail() {
                   {`Project ${p.volgnummer}`}
                 </button>
                 <Badge status={p.status} />
-                <ProjectMenu project={{ id: p.id, naam: `Project ${p.volgnummer}` }} vergrendeld={!!p.vergrendeld} />
+                <ProjectMenu project={{ id: p.id, naam: `Project ${p.volgnummer}` }} vergrendeld={!!p.vergrendeld}
+                  magVerwijderen={isBeheerder} onVerwijderd={() => {
+                    // Naar een ander project van dit dossier, of terug naar de dossiers als er geen meer is.
+                    const ander = dossierProjecten.find(x => x.id !== p.id)
+                    if (p.id !== projectId) return
+                    if (ander) navigeer({ to: '/dossiers/$projectId', params: { projectId: ander.id } })
+                    else navigeer({ to: '/dossiers' })
+                  }} />
               </div>
             )
           })}
@@ -252,48 +259,36 @@ export default function DossierDetail() {
           projecttabblad naadloos over in dit vlak. */}
       <div className={clsx('flex min-h-[100vh] items-start gap-6',
         tab === 'globaal' && 'rounded-b-card border border-t-0 border-inkt/10 bg-[#F3EEE4] p-4')}>
-        {/* Links per project: Plaatsing, Herstelling en Onderhoud (Tom 7 dec). Ze stonden
-            vroeger als tabbladen boven de rubrieken; de projecten zijn nu de tabbladen. */}
-        {tab === 'globaal' && <aside className="w-60 flex-none">
-          <div className="rounded-card border border-inkt/[.07] bg-vlak-surface shadow-sm">
-            <header className="border-b border-inkt/[.07] px-4 py-3">
-              <h2 className="font-sans text-base font-semibold text-inkt">{project.volgnummer ? `Project ${project.volgnummer}` : 'Project'}</h2>
-            </header>
-            <ul className="space-y-0.5 p-2">
-              {WERK_SOORTEN.map(({ type, titel, icoon: Icoon }) => (
-                <li key={type}>
-                  <button type="button" onClick={() => zetWerkSoort(type)} aria-current={werkSoort === type}
-                    className={clsx('focusring flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-sm font-semibold transition',
-                      werkSoort === type ? 'bg-bronze-500/10 text-bronze-600' : 'text-inkt-body hover:bg-bronze-500/[.06]')}>
-                    <Icoon size={16} className={werkSoort === type ? 'text-bronze-600' : 'text-inkt-faint'} />{titel}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </aside>}
         <div className="min-w-0 flex-1">
-          {tab === 'globaal' && <div className="mb-3 flex items-baseline gap-2">
-            <span className="text-lg font-semibold text-inkt">{project.naam || 'Project'}</span>
-            {project.werfadres && <span className="text-sm text-inkt-muted">· {project.werfadres}</span>}
-            {!project.vergrendeld && <PotloodKnop label="Project bewerken" onClick={() => zetProjBewerk({ naam: project.naam ?? '', werfadres: project.werfadres ?? '' })} />}
-            {data?.opdrachtgever && <FactuurAanKeuze projectId={projectId} vast={!!project.vergrendeld} waarde={project.factuurAan ?? 'eindklant'} />}
-          </div>}
-          {/* Opdrachtgever per project, volgens het schema van Poortland (migratie 0069). */}
+          {/* Projectkop (Tom 7 dec): alles wat voor het hele project geldt, in het groen zoals
+              de contactkop: naam met potlood, werfadres, gevalideerd, opdrachtgever en wie de
+              offerte en factuur krijgt. */}
           {tab === 'globaal' && (
-            <>
-              {/* Gevalideerd: de inhoud ligt vast tot iemand ontgrendelt (Tom 6 dec, migratie 0071). */}
-              {project.vergrendeld && (
-                <div className="mb-4 flex items-center justify-between gap-3 rounded-card border border-olive-500/40 bg-olive-500/10 px-4 py-2.5 text-sm text-olive-600">
-                  <span>Gevalideerd{project.gevalideerdOp ? ` op ${datum(project.gevalideerdOp)}` : ''}: de inhoud ligt vast, de status per lijn blijft wijzigbaar.</span>
-                  <ProjectMenu project={{ id: project.id, naam: project.volgnummer ? `Project ${project.volgnummer}` : 'Project' }} vergrendeld />
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-card bg-[#2A3329] px-5 py-4">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="truncate text-lg font-semibold text-[#F4EEE1]">{project.naam || 'Project'}</span>
+                  {!project.vergrendeld && (
+                    <button type="button" aria-label="Project bewerken" title="Project bewerken"
+                      onClick={() => zetProjBewerk({ naam: project.naam ?? '', werfadres: project.werfadres ?? '' })}
+                      className="focusring flex h-7 w-7 items-center justify-center rounded-control text-[#C9BC9C] hover:bg-white/10 hover:text-white">
+                      <Pencil size={14} /></button>
+                  )}
+                  {project.vergrendeld && (
+                    <span title="De inhoud ligt vast tot iemand ontgrendelt; de status per lijn blijft wijzigbaar."
+                      className="rounded-chip bg-olive-500/30 px-2 py-0.5 text-[11px] font-semibold text-[#DDE3B8]">
+                      Gevalideerd{project.gevalideerdOp ? ` op ${datum(project.gevalideerdOp)}` : ''}</span>
+                  )}
                 </div>
-              )}
-              {project.vergrendeld && !data?.opdrachtgever ? null : (
-                <OpdrachtgeverKop opdrachtgever={data?.opdrachtgever ?? null} uitsluitenId={project.klant.id} vast={!!project.vergrendeld}
+                <div className="mt-0.5 text-sm text-[#C9BC9C]">{project.werfadres || 'Nog geen werfadres'}</div>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
+                {/* Opdrachtgever per project, volgens het schema van Poortland (migratie 0069). */}
+                <OpdrachtgeverInKop opdrachtgever={data?.opdrachtgever ?? null} uitsluitenId={project.klant.id} vast={!!project.vergrendeld}
                   onZet={klantId => api.put(`/projecten/${projectId}/opdrachtgever`, { klantId })} />
-              )}
-            </>
+                {data?.opdrachtgever && <FactuurAanKeuze projectId={projectId} vast={!!project.vergrendeld} waarde={project.factuurAan ?? 'eindklant'} donker />}
+              </div>
+            </div>
           )}
       {tab === 'overzicht' && (
         <div className="grid grid-cols-2 gap-6">
@@ -385,7 +380,7 @@ export default function DossierDetail() {
 
       {tab === 'globaal' && <GlobaalOverzichtTab projectId={projectId} projectNaam={project.naam || 'Project'}
         filter={subFilter} zetFilter={zetSubFilter} vast={!!project.vergrendeld}
-        werkTab={werkSoort} zetWerkTab={zetWerkSoort}
+        werkTab={werkSoort} zetWerkTab={zetWerkSoort} boom projectLabel={project.volgnummer ? `Project ${project.volgnummer}` : 'Project'}
         onHernoem={() => zetProjBewerk({ naam: project.naam ?? '', werfadres: project.werfadres ?? '' })} />}
 
       {tab === 'productie' && <ProductieTab projectId={projectId} />}
@@ -581,19 +576,20 @@ export default function DossierDetail() {
 /* Opdrachtgever van het dossier (Tom 6 dec, migratie 0064): een klant (firma of natuurlijk
    persoon) die bestelt voor de eindklant. Zelfde kop als de eindklant, bewerken gaat naar
    die klant (SSOT). Zonder opdrachtgever: een gestippelde knop om er een te kiezen of te maken. */
-function FactuurAanKeuze({ projectId, waarde, vast }: { projectId: string; waarde: 'eindklant' | 'opdrachtgever'; vast?: boolean }) {
+function FactuurAanKeuze({ projectId, waarde, vast, donker }: { projectId: string; waarde: 'eindklant' | 'opdrachtgever'; vast?: boolean; donker?: boolean }) {
   const qc = useQueryClient()
   const zet = useMutation({
     mutationFn: (v: string) => api.put(`/projecten/${projectId}/factuur-aan`, { factuurAan: v }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['dossier', projectId] })
   })
   return (
-    <span className="ml-auto flex items-center gap-2 text-xs text-inkt-muted">
-      Offerte en factuur aan
-      <span className="inline-flex overflow-hidden rounded-control border border-inkt/15">
+    <span className={clsx('flex items-center gap-2 text-xs', donker ? 'flex-col items-start gap-1 text-[#C9BC9C]' : 'ml-auto text-inkt-muted')}>
+      <span className={donker ? 'text-[11px] font-semibold uppercase tracking-[0.12em]' : ''}>Offerte en factuur aan</span>
+      <span className={clsx('inline-flex overflow-hidden rounded-control border', donker ? 'border-white/20' : 'border-inkt/15')}>
         {(['eindklant', 'opdrachtgever'] as const).map(v => (
           <button key={v} type="button" onClick={() => zet.mutate(v)} disabled={zet.isPending || vast}
-            className={clsx('px-2.5 py-1 font-semibold', waarde === v ? 'bg-bronze-500 text-stone2-50' : 'bg-vlak-surface text-inkt-muted hover:text-inkt')}>
+            className={clsx('px-2.5 py-1 font-semibold', waarde === v ? 'bg-bronze-500 text-stone2-50'
+              : donker ? 'bg-transparent text-[#C9BC9C] hover:text-white' : 'bg-vlak-surface text-inkt-muted hover:text-inkt')}>
             {v === 'eindklant' ? 'Eindklant' : 'Opdrachtgever'}</button>
         ))}
       </span>

@@ -89,6 +89,15 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
     {
         var project = await db.Projecten.FirstOrDefaultAsync(p => p.Id == id && p.VerwijderdOp == null);
         if (project is null) return NotFound();
+        // Never remove a project with commercial or field evidence (Tom 7 Dec): an approved
+        // quote with its order, a signed or invoiced work order, or an invoice proposal.
+        if (await db.Orders.AnyAsync(o => o.VerwijderdOp == null && o.Offerte!.ProjectId == id))
+            return Conflict(new { fout = "Dit project heeft een goedgekeurde offerte met een order. Verwijderen kan niet." });
+        if (await db.Werkbonnen.AnyAsync(w => w.ProjectId == id && w.VerwijderdOp == null
+                && (w.Status == WerkbonStatus.KlantGetekend || w.Status == WerkbonStatus.VerwerktInFacturatie)))
+            return Conflict(new { fout = "Dit project heeft een getekende bon. Verwijderen kan niet." });
+        if (await db.Factuurvoorstellen.AnyAsync(f => f.ProjectId == id && f.VerwijderdOp == null))
+            return Conflict(new { fout = "Dit project heeft een factuurvoorstel. Verwijderen kan niet." });
         project.VerwijderdOp = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync();
         return Ok(new { project.Id, verwijderd = true });

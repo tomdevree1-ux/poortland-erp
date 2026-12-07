@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MoreHorizontal } from 'lucide-react'
+import { clsx } from 'clsx'
 import { api } from '../../lib/api'
 import { Knop, Melding, Modaal, Selectievak, Zwevend } from '../../ui'
 
@@ -64,9 +65,12 @@ export function OntgrendelVenster({ project, onSluit }: { project: ProjectRef | 
 }
 
 // De drie puntjes naast een project: Valideren of Ontgrendelen, en Afdrukken.
-export function ProjectMenu({ project, vergrendeld }: { project: ProjectRef; vergrendeld: boolean }) {
+// Verwijderen enkel voor de beheerder (Tom 7 Dec), met een bevestiging; onVerwijderd kiest waarheen.
+export function ProjectMenu({ project, vergrendeld, magVerwijderen, onVerwijderd }: {
+  project: ProjectRef; vergrendeld: boolean; magVerwijderen?: boolean; onVerwijderd?: () => void
+}) {
   const [open, zetOpen] = useState(false)
-  const [venster, zetVenster] = useState<null | 'valideer' | 'ontgrendel' | 'afdruk'>(null)
+  const [venster, zetVenster] = useState<null | 'valideer' | 'ontgrendel' | 'afdruk' | 'verwijder'>(null)
   const anker = useRef<HTMLButtonElement>(null)
   const item = 'flex w-full items-center px-3 py-2 text-left text-sm text-inkt-body hover:bg-bronze-500/10'
   return (
@@ -81,11 +85,39 @@ export function ProjectMenu({ project, vergrendeld }: { project: ProjectRef; ver
           ? <button type="button" className={item} onClick={() => { zetOpen(false); zetVenster('ontgrendel') }}>Ontgrendelen</button>
           : <button type="button" className={item} onClick={() => { zetOpen(false); zetVenster('valideer') }}>Valideren</button>}
         <button type="button" className={item} onClick={() => { zetOpen(false); zetVenster('afdruk') }}>Afdrukken</button>
+        {magVerwijderen && <button type="button" className={clsx(item, 'border-t border-inkt/[.07] text-corten-600 hover:bg-corten-500/10')}
+          onClick={() => { zetOpen(false); zetVenster('verwijder') }}>Verwijderen</button>}
       </Zwevend>
+      <VerwijderVenster project={venster === 'verwijder' ? project : null} onSluit={() => zetVenster(null)}
+        onVerwijderd={() => { zetVenster(null); onVerwijderd?.() }} />
       <ValideerVenster project={venster === 'valideer' ? project : null} onSluit={() => zetVenster(null)} />
       <OntgrendelVenster project={venster === 'ontgrendel' ? project : null} onSluit={() => zetVenster(null)} />
       <AfdrukWizard project={venster === 'afdruk' ? project : null} onSluit={() => zetVenster(null)} />
     </>
+  )
+}
+
+function VerwijderVenster({ project, onSluit, onVerwijderd }: { project: ProjectRef | null; onSluit: () => void; onVerwijderd: () => void }) {
+  const qc = useQueryClient()
+  const [fout, zetFout] = useState<string>()
+  const doe = useMutation({
+    mutationFn: () => api.del(`/projecten/${project!.id}`),
+    onSuccess: () => { zetFout(undefined); qc.invalidateQueries(); onVerwijderd() },
+    onError: f => zetFout((f as Error).message)
+  })
+  return (
+    <Modaal open={!!project} titel="Project verwijderen" onSluit={() => { zetFout(undefined); onSluit() }}>
+      <p className="text-sm text-inkt-body">
+        Ben je zeker dat je <span className="font-semibold text-inkt">{project?.naam}</span> wil verwijderen? Het project
+        verdwijnt uit het dossier, met zijn subprojecten en lijnen. Een project met een order, een getekende bon of een
+        factuurvoorstel kan niet verwijderd worden.
+      </p>
+      {fout && <div className="mt-3"><Melding soort="fout">{fout}</Melding></div>}
+      <div className="mt-5 flex justify-end gap-2">
+        <Knop variant="ghost" onClick={onSluit}>Annuleren</Knop>
+        <Knop variant="destructief" disabled={doe.isPending} onClick={() => doe.mutate()}>{doe.isPending ? 'Bezig…' : 'Verwijderen'}</Knop>
+      </div>
+    </Modaal>
   )
 }
 

@@ -121,11 +121,14 @@ const hoortBijUit = (w: string) => {
 }
 
 export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem, filter: filterVan, zetFilter: zetFilterVan, vast = false,
-  werkTab: werkTabVan, zetWerkTab: zetWerkTabVan }: {
+  werkTab: werkTabVan, zetWerkTab: zetWerkTabVan, boom: boomWeergave = false, projectLabel }: {
   projectId: string; projectNaam?: string; onHernoem?: () => void
   // Optioneel van buitenaf gestuurd (Tom 7 dec): de lijst links op het dossier kiest
   // Plaatsing, Herstelling of Onderhoud; dan tonen we hier geen eigen tabbladen.
   werkTab?: LsbType; zetWerkTab?: (t: LsbType) => void
+  // Boom links (Tom 7 dec): Volledig project en elk subproject met zijn Plaatsing, Herstelling
+  // en Onderhoud; vervangt de kaarten van de subprojecten. projectLabel = Project N.
+  boom?: boolean; projectLabel?: string
   // Gevalideerd project (migratie 0071): de inhoud ligt vast, statussen blijven wijzigbaar.
   vast?: boolean
   // Optioneel van buitenaf gestuurd (de projectenlijst links kiest het subproject).
@@ -314,8 +317,9 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
     <div className="space-y-5">
       {fout && <Melding soort="fout">{fout}</Melding>}
 
-      {/* Subprojecten als kaarten boven de rubrieken; klikken filtert (voorstel 2, Tom 28 nov). */}
-      <div className="flex flex-wrap gap-3">
+      {/* Subprojecten als kaarten boven de rubrieken; klikken filtert (voorstel 2, Tom 28 nov).
+          In de boomweergave staan ze links in de boom. */}
+      <div className={clsx('flex flex-wrap gap-3', boomWeergave && 'hidden')}>
         {/* De kaart van het hele project draagt de projectnaam, met een potlood om die te wijzigen (Tom 6 dec). */}
         <div className={clsx('flex w-44 items-start gap-1 self-start rounded-card border p-3 transition',
           filter === '' ? 'border-bronze-500 bg-bronze-500/10' : 'border-inkt/15 bg-vlak-surface hover:border-bronze-500/50')}>
@@ -356,7 +360,21 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
       {/* Werkkaarten Plaatsing, Herstelling en Onderhoud voor het gekozen subproject
           (of het hele project), voorstel A van Tom 6 dec, migratie 0061. */}
       {/* Tabbladkaarten (Tom 6 dec): de gekozen werksoort hangt vast aan het vlak eronder. */}
-      <div>
+      <div className={clsx(boomWeergave && 'flex items-start gap-4')}>
+      {boomWeergave && (
+        <ProjectBoom subprojecten={data.subprojecten} regels={data.regels} filter={filter} werkTab={werkTab}
+          bewerkbaar={bewerkModus}
+          onKies={(f, t) => { zetFilter(f); zetWerkTab(t) }}
+          onNieuw={() => zetSubOpen({ naam: '', locatie: '', soort: 'poort', type: '', vleugels: '0', werfadres: '' })}
+          onBewerk={s => zetSubOpen({ id: s.id, naam: s.naam, locatie: s.locatie ?? '', soort: s.soort, type: s.type ?? '', vleugels: '0', werfadres: s.werfadres ?? '' })}
+          onVerwijder={s => { if (confirm(`${s.naam} verwijderen? De regels blijven op het project staan.`)) verwijderSub.mutate(s.id) }} />
+      )}
+      <div className={clsx(boomWeergave && 'min-w-0 flex-1 space-y-3')}>
+      {boomWeergave && (
+        <div className="text-sm text-inkt-muted">
+          {projectLabel ?? 'Project'} › {filter ? (data.subprojecten.find(x => `s:${x.id}` === filter)?.naam ?? 'Subproject') : 'Volledig project'} › <span className="font-semibold text-inkt">{WERK_SOORTEN.find(w => w.type === werkTab)?.titel}</span>
+        </div>
+      )}
       {!werkTabExtern && <WerkKaarten projectId={projectId} subprojectId={filter ? filter.slice(2) : null}
         bonnen={data.werkbonnen} onFout={bijFout} actief={werkTab} onKies={zetWerkTab} />}
       <div className={werkTabExtern ? 'space-y-5' : 'space-y-5 rounded-b-card border border-t-0 border-inkt/10 bg-[#F3EEE4] p-4'}>
@@ -525,6 +543,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
         }))}
         {/* Journaal van alle vorige herstellingen of onderhouden (Tom 6 dec). */}
         {werkTab !== 'plaatsing' && <Journaal projectId={projectId} type={werkTab} subprojectId={filter ? filter.slice(2) : null} />}
+      </div>
       </div>
       </div>
 
@@ -881,6 +900,64 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen }: { regel: Projectregel
 /* Drie werkkaarten onder de subprojecten (Tom 6 dec, voorstel A): de stand van de
    plaatsing, herstelling en onderhoud van het gekozen subproject (leeg = het hele
    project). Klik opent de bon op Veld; zonder bon maakt Toevoegen er een aan. */
+/* Boom links van de rubrieken (Tom 7 dec): Volledig project en elk subproject, elk met
+   Plaatsing, Herstelling en Onderhoud en het aantal lijnen. Zonder subprojecten enkel de
+   drie werksoorten. Kiezen zet het filter (subproject) en de werksoort tegelijk. */
+function ProjectBoom({ subprojecten, regels, filter, werkTab, bewerkbaar, onKies, onNieuw, onBewerk, onVerwijder }: {
+  subprojecten: Sub[]; regels: Projectregel[]; filter: string; werkTab: LsbType; bewerkbaar: boolean
+  onKies: (filter: string, t: LsbType) => void; onNieuw: () => void; onBewerk: (s: Sub) => void; onVerwijder: (s: Sub) => void
+}) {
+  const tel = (f: string, t: LsbType) => regels.filter(r => (r.werksoort ?? 'plaatsing') === t && (!f || r.subprojectId === f.slice(2))).length
+  const soorten = (f: string, ingesprongen: boolean) => WERK_SOORTEN.map(({ type, titel, icoon: Icoon }) => {
+    const aan = filter === f && werkTab === type
+    const n = tel(f, type)
+    return (
+      <li key={type}>
+        <button type="button" onClick={() => onKies(f, type)} aria-current={aan}
+          className={clsx('focusring flex w-full items-center gap-2 rounded-control py-1.5 pr-2 text-left text-sm transition',
+            ingesprongen ? 'pl-7' : 'pl-2',
+            aan ? 'bg-bronze-500/15 font-semibold text-bronze-600' : 'text-inkt-body hover:bg-bronze-500/[.06]')}>
+          <Icoon size={15} className={aan ? 'text-bronze-600' : 'text-inkt-faint'} />{titel}
+          {n > 0 && <span className="ml-auto text-xs text-inkt-muted">{n}</span>}
+        </button>
+      </li>
+    )
+  })
+  const kop = (f: string, naam: ReactNode, s?: Sub) => (
+    <div className={clsx('group mt-2 flex items-center gap-1 rounded-control px-2 py-1 first:mt-0', filter === f && 'text-bronze-600')}>
+      <button type="button" onClick={() => onKies(f, werkTab)} className="focusring min-w-0 flex-1 truncate text-left text-sm font-semibold text-inkt">
+        {naam}</button>
+      {s && bewerkbaar && (
+        <span className="flex flex-none opacity-60 group-hover:opacity-100">
+          <PotloodKnop label="Subproject bewerken" onClick={() => onBewerk(s)} />
+          <VuilbakKnop onClick={() => onVerwijder(s)} />
+        </span>
+      )}
+    </div>
+  )
+  return (
+    <nav aria-label="Subprojecten en werksoorten" className="w-60 flex-none rounded-card border border-inkt/[.07] bg-vlak-surface p-2 shadow-sm">
+      {subprojecten.length === 0 ? <ul>{soorten('', false)}</ul> : (
+        <>
+          {kop('', 'Volledig project')}
+          <ul>{soorten('', true)}</ul>
+          {subprojecten.map(s => (
+            <div key={s.id}>
+              {kop(`s:${s.id}`, <>{s.naam}{s.werfadres && <span className="block truncate text-xs font-normal text-bronze-600">Werf: {s.werfadres}</span>}</>, s)}
+              <ul>{soorten(`s:${s.id}`, true)}</ul>
+            </div>
+          ))}
+        </>
+      )}
+      {bewerkbaar && (
+        <button type="button" onClick={onNieuw}
+          className="focusring mt-3 flex w-full items-center justify-center gap-1 rounded-control border border-dashed border-inkt/25 py-2 text-sm font-semibold text-inkt-muted hover:border-bronze-500 hover:text-bronze-600">
+          <Plus size={14} /> Subproject</button>
+      )}
+    </nav>
+  )
+}
+
 export const WERK_SOORTEN = [
   { type: 'plaatsing' as LsbType, titel: 'Plaatsing', icoon: Wrench },
   { type: 'herstelling' as LsbType, titel: 'Herstelling', icoon: Hammer },
