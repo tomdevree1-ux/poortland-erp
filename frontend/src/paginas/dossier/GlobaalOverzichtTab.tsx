@@ -320,6 +320,14 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
     onSuccess: () => { zetBezoekInvoer(null); zetBevestigBezoek(null); ververs(); qc.invalidateQueries({ queryKey: ['dossier-werkbonnen', projectId] }); qc.invalidateQueries({ queryKey: ['journaal'] }); qc.invalidateQueries({ queryKey: ['te-plannen'] }) },
     onError: bijFout
   })
+  // Hooks voor de vroege return (React #310, Tom 8 dec). Status van de laatst aangemaakte herstelling of onderhoud naast de titel (Tom 8 dec); zelfde query als het journaal.
+  const { data: bezoekBonnen } = useQuery({
+    queryKey: ['journaal', projectId, werkTab, filter ? filter.slice(2) : null],
+    queryFn: () => api.get<JournaalBon[]>(`/projecten/${projectId}/journaal?${new URLSearchParams({ type: werkTab, ...(filter ? { subprojectId: filter.slice(2) } : {}) })}`),
+    enabled: werkTab !== 'plaatsing'
+  })
+  const laatsteBezoek = werkTab === 'plaatsing' ? undefined
+    : [...(bezoekBonnen ?? [])].sort((a, b) => b.aangemaaktOp.localeCompare(a.aangemaaktOp))[0]
   if (!data) return null
   const plaatsingAangemaakt = data.werkbonnen.some(b => b.type === 'plaatsing')
   // Lijnen wijzigen kan op herstelling en onderhoud altijd, op de plaatsing enkel voor Aanmaken of na het potlood.
@@ -336,14 +344,6 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
   // blijven in een eigen blok. Nieuwe bezoeken kan je ook op een vergrendeld project maken.
   const subIdFilter = filter ? filter.slice(2) : null
   const bezoekTab = werkTab !== 'plaatsing'
-  // Status van de laatst aangemaakte herstelling of onderhoud naast de titel (Tom 8 dec); zelfde query als het journaal.
-  const { data: bezoekBonnen } = useQuery({
-    queryKey: ['journaal', projectId, werkTab, filter ? filter.slice(2) : null],
-    queryFn: () => api.get<JournaalBon[]>(`/projecten/${projectId}/journaal?${new URLSearchParams({ type: werkTab, ...(filter ? { subprojectId: filter.slice(2) } : {}) })}`),
-    enabled: werkTab !== 'plaatsing'
-  })
-  const laatsteBezoek = werkTab === 'plaatsing' ? undefined
-    : [...(bezoekBonnen ?? [])].sort((a, b) => b.aangemaaktOp.localeCompare(a.aangemaaktOp))[0]
   const groepenVoor = (sleutelRb: string) => {
     const regelsRb = zichtbaar.filter(r => r.rubriek === sleutelRb)
     if (!bezoekTab || sleutelRb !== 'opdracht') return [{ sleutel: 'alles', bon: null as Bon | null, regels: regelsRb }]
