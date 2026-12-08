@@ -154,7 +154,9 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
 
   const sleepStart = (e: React.DragEvent, k: AgendaKaart) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    zetSleep({ id: k.id, grijp: k.geplandStart ? e.clientY - r.top : 0 })
+    // Ook vanuit Te plannen telt waar je de kaart vastnam, zodat het gestippelde vak onder de
+    // kaart valt en niet onder de muis (Tom 8 dec).
+    zetSleep({ id: k.id, grijp: e.clientY - r.top })
     e.dataTransfer.effectAllowed = 'move'
     e.dataTransfer.setData('text/plain', k.id)
   }
