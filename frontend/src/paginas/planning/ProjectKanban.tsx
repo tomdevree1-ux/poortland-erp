@@ -8,7 +8,7 @@ import { adresRegels, weergaveNaam } from '../../lib/formaat'
 import { Melding } from '../../ui'
 import { ValideerVenster } from '../dossier/ProjectActies'
 import { NotitieKnop } from '../dossier/Notities'
-import { ARTIKEL_STATUSSEN, StatusKiezer, ficheTekst, type Projectregel } from '../dossier/GlobaalOverzichtTab'
+import { ARTIKEL_STATUSSEN, StatusKiezer, ficheTekst, toeleverancierTekst, type Projectregel } from '../dossier/GlobaalOverzichtTab'
 import { inschattingTekst, type Inschatting } from '../../lib/types'
 
 /* Projectkanban (Tom 6 dec): elk project als kaart in de kolom van zijn status.
@@ -207,7 +207,8 @@ function ArtikelPaneel({ project, rect, onSluit, onOpen }: {
   const animatie = naarLinks ? 'artikelpaneel-links' : 'artikelpaneel-rechts'
   return createPortal(
     <div ref={wortel} data-artikelpaneel style={{
-      position: 'fixed', zIndex: 60, width: 'max-content',
+      // Onder een venster (z 50), zodat de notities van een lijn ervoor komen (Tom 8 dec).
+      position: 'fixed', zIndex: 45, width: 'max-content',
       minWidth: MIN_BREEDTE, maxWidth: Math.min(MAX_BREEDTE, window.innerWidth - 16), maxHeight: window.innerHeight - 16,
       ...(maat
         ? { left: links, top, animation: `${animatie} 620ms cubic-bezier(.2,.7,.2,1) both` }
@@ -250,6 +251,7 @@ function ArtikelPaneel({ project, rect, onSluit, onOpen }: {
                   <span className="block text-sm text-inkt-body">{r.omschrijving}</span>
                   {/* Productfiche van de lijn, enkel wat ingevuld is (Tom 8 dec). */}
                   {ficheTekst(r) && <span className="block text-xs text-inkt-muted">{ficheTekst(r)}</span>}
+                  {toeleverancierTekst(r) && <span className="block text-xs font-semibold text-bronze-600">{toeleverancierTekst(r)}</span>}
                 </span>
                 <span className="cijfers flex-none text-xs text-inkt-muted">{r.aantal}×</span>
                 {/* Notities bij deze lijn, journaalachtig met tijdstip en auteur (Tom 7 dec). */}

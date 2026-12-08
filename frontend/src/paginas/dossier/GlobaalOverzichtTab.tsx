@@ -6,8 +6,9 @@ import { Box, CalendarClock, Hammer, MoreHorizontal, PaintBucket, Plus, ShieldCh
 import { api } from '../../lib/api'
 import { datum } from '../../lib/formaat'
 import ArtikelKiezer, { type ArtikelKeuze } from '../../ArtikelKiezer'
+import { ToeleverancierKeuze, ToeleveranciersBeheer } from '../planning/Toeleveranciers'
 import { NotitieJournaal } from './Notities'
-import { TyperingVelden, afgeleideKleur, algemeneInfoTekst, doorzichtTekst, materiaalTekst, matenTekst, typeringBody, type Typering } from './Typering'
+import { TyperingVelden, afgeleideKleur, algemeneInfoTekst, doorzichtTekst, glansTekst, materiaalTekst, matenTekst, typeringBody, type Typering } from './Typering'
 import { type Kolom, type LsbType, kiesKolom, lsbKolommen, opKolom } from './lsb'
 import { RalKiezer } from './RalKiezer'
 import { DOORZICHTIGHEDEN, GEWICHTEN, KENMERK_RUBRIEKEN, LAKKLASSEN, MATERIALEN, POORTMODELLEN, POORTTYPES, VOORBEHANDELINGEN, type Kenmerk } from './kenmerken'
@@ -383,7 +384,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                 </button>
                 {bewerkModus && (
                   <span className="flex flex-none">
-                    <PotloodKnop label="Subproject bewerken" onClick={() => zetSubOpen({ id: s.id, naam: s.naam, locatie: s.locatie ?? '', soort: s.soort, type: s.type ?? '', vleugels: '0', werfadres: s.werfadres ?? '', model: s.model, kleur: s.kleur, algemeneInfo: s.algemeneInfo, algemeneInfoVrij: s.algemeneInfoVrij, product: s.product, productType: s.productType, ralCode: s.ralCode, lakklasse: s.lakklasse, materiaal: s.materiaal, breedteMm: s.breedteMm, hoogteMm: s.hoogteMm, diepteMm: s.diepteMm, doorzichtigheid: s.doorzichtigheid })} />
+                    <PotloodKnop label="Subproject bewerken" onClick={() => zetSubOpen({ id: s.id, naam: s.naam, locatie: s.locatie ?? '', soort: s.soort, type: s.type ?? '', vleugels: '0', werfadres: s.werfadres ?? '', model: s.model, kleur: s.kleur, algemeneInfo: s.algemeneInfo, algemeneInfoVrij: s.algemeneInfoVrij, product: s.product, productType: s.productType, ralCode: s.ralCode, lakklasse: s.lakklasse, materiaal: s.materiaal, breedteMm: s.breedteMm, hoogteMm: s.hoogteMm, diepteMm: s.diepteMm, doorzichtigheid: s.doorzichtigheid, aanvulling: s.aanvulling, glansgraad: s.glansgraad })} />
                     <VuilbakKnop onClick={() => { if (confirm(`${s.naam} verwijderen? De regels blijven op het project staan.`)) verwijderSub.mutate(s.id) }} />
                   </span>
                 )}
@@ -407,7 +408,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
           bewerkbaar={bewerkModus}
           onKies={(f, t) => { zetFilter(f); zetWerkTab(t) }}
           onNieuw={() => zetSubOpen({ naam: '', locatie: '', soort: 'poort', type: '', vleugels: '0', werfadres: '' })}
-          onBewerk={s => zetSubOpen({ id: s.id, naam: s.naam, locatie: s.locatie ?? '', soort: s.soort, type: s.type ?? '', vleugels: '0', werfadres: s.werfadres ?? '', model: s.model, kleur: s.kleur, algemeneInfo: s.algemeneInfo, algemeneInfoVrij: s.algemeneInfoVrij, product: s.product, productType: s.productType, ralCode: s.ralCode, lakklasse: s.lakklasse, materiaal: s.materiaal, breedteMm: s.breedteMm, hoogteMm: s.hoogteMm, diepteMm: s.diepteMm, doorzichtigheid: s.doorzichtigheid })}
+          onBewerk={s => zetSubOpen({ id: s.id, naam: s.naam, locatie: s.locatie ?? '', soort: s.soort, type: s.type ?? '', vleugels: '0', werfadres: s.werfadres ?? '', model: s.model, kleur: s.kleur, algemeneInfo: s.algemeneInfo, algemeneInfoVrij: s.algemeneInfoVrij, product: s.product, productType: s.productType, ralCode: s.ralCode, lakklasse: s.lakklasse, materiaal: s.materiaal, breedteMm: s.breedteMm, hoogteMm: s.hoogteMm, diepteMm: s.diepteMm, doorzichtigheid: s.doorzichtigheid, aanvulling: s.aanvulling, glansgraad: s.glansgraad })}
           onVerwijder={s => { if (confirm(`${s.naam} verwijderen? De regels blijven op het project staan.`)) verwijderSub.mutate(s.id) }}
           typering={data.typering ?? {}} onBewerkProject={() => zetProjTyp({ ...(data.typering ?? {}) })} />
       )}
@@ -1060,9 +1061,16 @@ export function ficheTekst(r: Projectregel) {
   return [
     r.model, kies(MATERIALEN, r.materiaal), maat, kies(DOORZICHTIGHEDEN, r.doorzichtigheid), kies(GEWICHTEN, r.gewicht),
     r.leverancier ? `Leverancier ${r.leverancier}` : null,
-    met(kies(VOORBEHANDELINGEN, r.voorbehandeling), r.toeleverancierVoorbehandeling),
+    kies(VOORBEHANDELINGEN, r.voorbehandeling),
     r.ralCode ? `RAL ${r.ralCode}` : null,
-    met(r.lakklasse ? `Lakklasse ${kies(LAKKLASSEN, r.lakklasse)}` : null, r.toeleverancierLakwerk)
+    r.lakklasse ? `Lakklasse ${kies(LAKKLASSEN, r.lakklasse)}` : null
+  ].filter(Boolean).join(' · ')
+}
+// Verzinkerij en lakkerij van een lijn, apart en goed zichtbaar (Tom 8 dec, 0103).
+export function toeleverancierTekst(r: Projectregel) {
+  return [
+    r.toeleverancierVoorbehandeling ? `Verzinkerij ${r.toeleverancierVoorbehandeling}` : null,
+    r.toeleverancierLakwerk ? `Lakkerij ${r.toeleverancierLakwerk}` : null
   ].filter(Boolean).join(' · ')
 }
 
@@ -1090,6 +1098,8 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen }: { regel: Projectregel
     leverancier: leeg(r.leverancier), commentaar: leeg(r.commentaar)
   })
   const [vorm, zetVorm] = useState(uit(regel))
+  // Toeleveranciers kiezen uit een lijst die Jef beheert (Tom 8 dec, 0103).
+  const [beheer, zetBeheer] = useState<'verzinkerij' | 'lakkerij' | null>(null)
   const samenvatting = behandelingTekst(regel)
   const getal = (v: string) => v.trim() ? Number(v.replace(/\D/g, '')) || null : null
   // Label boven het veld en blokken in een crème vlak (layout A, Tom 7 dec).
@@ -1144,11 +1154,8 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen }: { regel: Projectregel
             <div className="grid gap-4 md:grid-cols-2">
               {blok('Product', Box, (
                 <div className="grid grid-cols-2 gap-3">
-                  {veld('Model', <Selecteer value={vorm.model} onChange={e => zetVorm({ ...vorm, model: e.target.value })}>
-                    <option value="">Kies</option>
-                    {POORTMODELLEN.map(m => <option key={m} value={m}>{m}</option>)}
-                  </Selecteer>)}
-                  {veld('Materiaal', keuze('materiaal', MATERIALEN))}
+                  {/* Geen model, doorzichtigheid of gewicht op artikelniveau (Tom 8 dec): die horen bij het (sub)project. */}
+                  <div className="col-span-2">{veld('Materiaal', keuze('materiaal', MATERIALEN))}</div>
                   <div className="col-span-2">{veld('B x H x D (mm)', (
                     <div className="flex items-center gap-2">
                       {(['breedte', 'hoogte', 'diepte'] as const).map(k => (
@@ -1158,8 +1165,6 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen }: { regel: Projectregel
                       ))}
                     </div>
                   ))}</div>
-                  {veld('Doorzichtigheid', keuze('doorzichtigheid', DOORZICHTIGHEDEN))}
-                  {veld('Gewicht', keuze('gewicht', GEWICHTEN))}
                   <div className="col-span-2">{veld('Leverancier', tekst('leverancier'))}</div>
                 </div>
               ))}
@@ -1167,14 +1172,14 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen }: { regel: Projectregel
                 {blok('Voorbehandeling', ShieldCheck, (
                   <div className="grid grid-cols-2 gap-3">
                     {veld('Behandeling', keuze('voorbehandeling', VOORBEHANDELINGEN))}
-                    {veld('Toeleverancier', tekst('toeVoor'))}
+                    {veld('Verzinkerij', <ToeleverancierKeuze soort="verzinkerij" waarde={vorm.toeVoor} onKies={v => zetVorm({ ...vorm, toeVoor: v })} onBeheer={() => zetBeheer('verzinkerij')} />)}
                   </div>
                 ))}
                 {blok('Lakken', PaintBucket, (
                   <div className="grid grid-cols-2 gap-3">
                     <div className="col-span-2">{veld('RAL-code', <RalKiezer waarde={vorm.ralCode} onKies={c => zetVorm({ ...vorm, ralCode: c })} />)}</div>
                     {veld('Lakklasse', keuze('lakklasse', LAKKLASSEN))}
-                    {veld('Toeleverancier', tekst('toeLak'))}
+                    {veld('Lakkerij', <ToeleverancierKeuze soort="lakkerij" waarde={vorm.toeLak} onKies={v => zetVorm({ ...vorm, toeLak: v })} onBeheer={() => zetBeheer('lakkerij')} />)}
                   </div>
                 ))}
               </div>
@@ -1193,6 +1198,7 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen }: { regel: Projectregel
           </div>
         </form>
       </Modaal>
+      <ToeleveranciersBeheer open={!!beheer} soort={beheer ?? undefined} onSluit={() => zetBeheer(null)} />
     </>
   )
 }
@@ -1273,7 +1279,7 @@ function BoomKop({ naam, actief, onKies, typering, afgeleid, gegevens, hoofd, kn
   useEscAnnuleer(open, () => zetOpen(false))
   // Kleur: elk onderdeel (voorbehandeling, RAL, lakklasse) op een eigen lijn (Tom 7 dec).
   const kleurTekst = typering.ralCode
-    ? [`RAL ${typering.ralCode}`, typering.lakklasse ? `Lakklasse ${typering.lakklasse}` : null].filter(Boolean).join(' · ')
+    ? [`RAL ${typering.ralCode}`, typering.lakklasse ? `Lakklasse ${typering.lakklasse}` : null, glansTekst(typering.glansgraad)].filter(Boolean).join(' · ')
     : typering.kleur || afgeleid
   const kleur = kleurTekst ? (
     <span className="block space-y-0.5">
@@ -1292,6 +1298,7 @@ function BoomKop({ naam, actief, onKies, typering, afgeleid, gegevens, hoofd, kn
     ['Model', typering.model],
     ['Materiaal', materiaalTekst(typering.materiaal)],
     ['Maten', matenTekst(typering)],
+    ['Aanvulling', typering.aanvulling],
     ['Doorzichtigheid', doorzichtTekst(typering.doorzichtigheid)],
     ['Kleur', kleur],
     ['Locatie', gegevens.locatie],
