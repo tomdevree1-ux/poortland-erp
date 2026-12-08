@@ -78,7 +78,7 @@ public class SigningController(PoortlandDbContext db, ClaimsContext claims, Supa
             .Where(d => d.Title == $"Offerte {quote.Nummer}").Select(d => (Guid?)d.GroupId).FirstOrDefaultAsync() ?? Guid.NewGuid();
         // Open online signing links for this quote no longer apply.
         var open = await db.SigningDocuments
-            .Where(d => d.QuoteId == quote.Id && SigningStatus.Open.Contains(d.Status)).ToListAsync();
+            .Where(d => d.QuoteId == quote.Id && Enumerable.Contains(SigningStatus.Open, d.Status)).ToListAsync();
         foreach (var d in open)
         {
             db.SigningEvents.Add(Event(d, "superseded", d.Status, SigningStatus.Superseded, "Manueel getekende versie opgeladen."));

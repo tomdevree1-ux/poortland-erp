@@ -4,7 +4,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { Check, CopyPlus, FileCheck, FileSignature, FileText, Pencil, Send, Trash2, X } from 'lucide-react'
 import { api } from '../../lib/api'
 import type { Offerte, Signature } from '../../lib/types'
-import { Invoer, Knop, Melding, Modaal, Selecteer, TekstVak } from '../../ui'
+import { buzz, Invoer, Knop, Melding, Modaal, Selecteer, TekstVak } from '../../ui'
 import VerzendWizard from '../VerzendWizard'
 
 /* Acties op een offerte als icoontjes in een tabelrij (Tom 7 dec): bewerken, pdf bekijken,
@@ -148,6 +148,7 @@ export function ManueelVenster({ offerte, onSluit, onKlaar }: { offerte: Rij; on
   const vandaag = new Date().toISOString().slice(0, 10)
   const [bestand, zetBestand] = useState<File | null>(null)
   const [kanaal, zetKanaal] = useState('')
+  const [kanaalFout, zetKanaalFout] = useState(false)
   const [datum, zetDatum] = useState(vandaag)
   const [naam, zetNaam] = useState('')
   const [opmerking, zetOpmerking] = useState('')
@@ -169,7 +170,8 @@ export function ManueelVenster({ offerte, onSluit, onKlaar }: { offerte: Rij; on
     <Modaal open titel={`Akkoord van de klant · ${offerte.nummer} v${offerte.versieOfferte}`} onSluit={onSluit}>
       <form className="space-y-4" onSubmit={e => {
         e.preventDefault()
-        if (!kanaal) { zetFout('Kies hoe het akkoord binnenkwam.'); return }
+        // Melding onder het veld met buzzer, zoals overal (Tom 8 dec).
+        if (!kanaal) { zetKanaalFout(true); setTimeout(() => buzz(document.getElementById('akkoord-via')), 0); return }
         zetFout(undefined); opladen.mutate()
       }}>
         <p className="text-sm text-inkt-body">
@@ -184,10 +186,13 @@ export function ManueelVenster({ offerte, onSluit, onKlaar }: { offerte: Rij; on
             className="block w-full text-sm text-inkt-body file:mr-3 file:rounded-control file:border-0 file:bg-bronze-500/15 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-bronze-600" />
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Selecteer label="Akkoord via" value={kanaal} onChange={e => zetKanaal(e.target.value)}>
-            <option value="">Kies</option>
-            {KANALEN.map(([w, t]) => <option key={w} value={w}>{t}</option>)}
-          </Selecteer>
+          <div id="akkoord-via">
+            <Selecteer label="Akkoord via" value={kanaal} onChange={e => { zetKanaal(e.target.value); zetKanaalFout(false) }}>
+              <option value="">Kies</option>
+              {KANALEN.map(([w, t]) => <option key={w} value={w}>{t}</option>)}
+            </Selecteer>
+            {kanaalFout && <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-corten-600"><span aria-hidden="true">●</span>Kies hoe het akkoord binnenkwam.</p>}
+          </div>
           <Invoer label="Datum van het akkoord" type="date" max={vandaag} value={datum} onChange={e => zetDatum(e.target.value)} required />
         </div>
         <Invoer label="Naam van wie akkoord gaf" optioneel value={naam} onChange={e => zetNaam(e.target.value)} />
