@@ -219,6 +219,102 @@ export default function OfferteEditor() {
     onError: f => zetFout((f as Error).message)
   })
 
+  // Eén offertelijn met haar opmerkingsrij (Tom 6 dec).
+  const rij = (r: Offerteregel, i: number) => {
+                  const pct = btwPct(r.btw)
+                  const incl = rond(getal(r.eenheidsprijs) * (1 + pct / 100))
+                  return [
+                    <tr key={`r${i}`}>
+                      <td className="border-t border-inkt/[.07] py-2 pr-2 align-top">
+                        {/* Offertelijnen zijn vrije tekst, zonder artikelcode (Tom 6 dec). */}
+                        <input disabled={!bewerkbaar} className={veldCls} value={r.omschrijving}
+                          placeholder="Omschrijving" onChange={e => wijzig(i, { omschrijving: e.target.value })} />
+                      </td>
+                      <td className="border-t border-inkt/[.07] px-1 py-2 align-top">
+                        <input disabled={!bewerkbaar} type="number" step="0.01" min="0.01" className={clsx(veldCls, 'text-right')}
+                          value={r.aantal} onChange={e => wijzig(i, { aantal: Number(e.target.value) })} />
+                      </td>
+                      <td className="border-t border-inkt/[.07] px-1 py-2 align-top">
+                        <input disabled={!bewerkbaar} type="number" step="0.01" className={clsx(veldCls, 'text-right')}
+                          value={r.eenheidsprijs} onChange={e => wijzig(i, { eenheidsprijs: Number(e.target.value) })} />
+                      </td>
+                      <td className="border-t border-inkt/[.07] px-1 py-2 align-top">
+                        <select disabled={!bewerkbaar} value={r.btw} onChange={e => wijzig(i, { btw: e.target.value as BtwTarief })}
+                          className={veldCls}>
+                          <option value="p21">21%</option><option value="p6">6%</option><option value="p0">0%</option>
+                        </select>
+                      </td>
+                      <td className="border-t border-inkt/[.07] px-1 py-2 align-top">
+                        {/* Incl. btw ingeven rekent de prijs excl. btw terug. */}
+                        <input disabled={!bewerkbaar} type="number" step="0.01" className={clsx(veldCls, 'text-right')}
+                          value={incl} onChange={e => wijzig(i, { eenheidsprijs: rond(Number(e.target.value) / (1 + pct / 100)) })} />
+                      </td>
+                      <td className="border-t border-inkt/[.07] px-1 py-2 align-top">
+                        <KortingVeld waarde={getal(r.kortingWaarde)} soort={r.kortingSoort ?? 'bedrag'} disabled={!bewerkbaar}
+                          onWaarde={n => wijzig(i, { kortingWaarde: n })} onSoort={s => wijzig(i, { kortingSoort: s })} />
+                      </td>
+                      <td className="cijfers border-t border-inkt/[.07] px-1 py-2 text-right align-top text-sm leading-9">
+                        {euro(bewerkbaar ? regelTotaal(r) : (r.totaal ?? regelTotaal(r)))}
+                      </td>
+                      <td className="border-t border-inkt/[.07] py-2 pl-1 text-right align-top">
+                        {bewerkbaar && (
+                          <button type="button" title="Lijn verwijderen" aria-label="Lijn verwijderen"
+                            onClick={() => { zetRegels(regels.filter((_, x) => x !== i)) }}
+                            className="flex h-9 w-9 items-center justify-center rounded-control text-inkt-faint hover:text-corten-600"><Trash2 size={15} /></button>
+                        )}
+                      </td>
+                    </tr>,
+                    (bewerkbaar || r.detail) ? (
+                      <tr key={`o${i}`}>
+                        <td colSpan={8} className="pb-3 pr-2">
+                          <input disabled={!bewerkbaar} className={clsx(veldCls, 'h-8 text-xs text-inkt-muted')}
+                            placeholder="Opmerking bij deze lijn, bijvoorbeeld de gebruikte profielen"
+                            value={r.detail ?? ''} onChange={e => wijzig(i, { detail: e.target.value })} />
+                        </td>
+                      </tr>
+                    ) : null
+                  ]
+  }
+
+  // Lijnen van één (sub)project, onder zijn gegevens in hetzelfde kader (Tom 8 dec, TS-05 L20).
+  const lijnenVoor = (g: Groep) => {
+    const lijst = regels.map((r, i) => ({ r, i })).filter(x => groepVan(x.r) === g.sleutel)
+    const subtotaal = lijst.reduce((som, x) => som + (bewerkbaar ? regelTotaal(x.r) : (x.r.totaal ?? regelTotaal(x.r))), 0)
+    if (!bewerkbaar && lijst.length === 0) return null
+    return (
+      <div className="mt-4">
+        <div className="overflow-x-auto">
+          {/* Vaste kolombreedtes (Tom 6 dec): de omschrijving krijgt de ruimte, cijfers blijven smal. */}
+          <table className="w-full min-w-[1000px] table-fixed border-separate border-spacing-0">
+            <colgroup>
+              <col /><col className="w-24" /><col className="w-32" /><col className="w-24" />
+              <col className="w-32" /><col className="w-44" /><col className="w-32" /><col className="w-12" />
+            </colgroup>
+            <thead><tr>
+              <Th>Omschrijving</Th><Th rechts>Aantal</Th><Th rechts>Prijs excl. btw</Th><Th>Btw</Th>
+              <Th rechts>Prijs incl. btw</Th><Th>Korting</Th><Th rechts>Totaal excl.</Th><Th />
+            </tr></thead>
+            <tbody>
+              {lijst.map(x => rij(x.r, x.i))}
+              {meerdereGroepen && (
+                <tr>
+                  <td colSpan={6} className="cijfers border-t border-inkt/10 py-2 pr-2 text-right text-sm text-inkt-muted">Totaal {g.naam} excl. btw</td>
+                  <td className="cijfers border-t border-inkt/10 px-1 py-2 text-right text-sm font-semibold text-inkt">{euro(subtotaal)}</td>
+                  <td className="border-t border-inkt/10" />
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        {bewerkbaar && (
+          <button type="button" onClick={() => voegLijnToe(g.sleutel)}
+            className="focusring mt-2 flex w-full items-center justify-center gap-1.5 rounded-control border border-dashed border-inkt/25 py-2 text-sm font-semibold text-inkt-muted hover:border-bronze-500 hover:text-bronze-600">
+            <Plus size={15} /> Lijn toevoegen</button>
+        )}
+      </div>
+    )
+  }
+
   if (!offerte) return null
   const t = bewerkbaar
     ? berekenTotalen(regels, kortingPct, kortingBedrag, btwVerlegd)
@@ -309,113 +405,8 @@ export default function OfferteEditor() {
         {/* Project en offertelijnen in één blok (Tom 8 dec): eerst het project (voorstel op de offerte
             of het project zelf, TS-05 L19), dan de lijnen per (sub)project. */}
         <Paneel titel="Project en offertelijnen">
-          {offerte && <ProjectvoorstelPaneel ref={voorstel} offerte={offerte} bewerkbaar={bewerkbaar} onGroepen={zetGroepen} zonderKader />}
-          <h3 className="mb-3 mt-8 border-t border-inkt/10 pt-6 text-sm font-semibold uppercase tracking-[.14em] text-bronze-600">Offertelijnen</h3>
-          <div className="overflow-x-auto">
-            {/* Vaste kolombreedtes (Tom 6 dec): de omschrijving krijgt de ruimte, cijfers blijven smal. */}
-            <table className="w-full min-w-[1000px] table-fixed border-separate border-spacing-0">
-              <colgroup>
-                <col /><col className="w-24" /><col className="w-32" /><col className="w-24" />
-                <col className="w-32" /><col className="w-44" /><col className="w-32" /><col className="w-12" />
-              </colgroup>
-              <thead><tr>
-                <Th>Omschrijving</Th><Th rechts>Aantal</Th><Th rechts>Prijs excl. btw</Th><Th>Btw</Th>
-                <Th rechts>Prijs incl. btw</Th><Th>Korting</Th><Th rechts>Totaal excl.</Th><Th />
-              </tr></thead>
-              <tbody>
-                {(() => {
-                  const rij = (r: Offerteregel, i: number) => {
-                  const pct = btwPct(r.btw)
-                  const incl = rond(getal(r.eenheidsprijs) * (1 + pct / 100))
-                  return [
-                    <tr key={`r${i}`}>
-                      <td className="border-t border-inkt/[.07] py-2 pr-2 align-top">
-                        {/* Offertelijnen zijn vrije tekst, zonder artikelcode (Tom 6 dec). */}
-                        <input disabled={!bewerkbaar} className={veldCls} value={r.omschrijving}
-                          placeholder="Omschrijving" onChange={e => wijzig(i, { omschrijving: e.target.value })} />
-                      </td>
-                      <td className="border-t border-inkt/[.07] px-1 py-2 align-top">
-                        <input disabled={!bewerkbaar} type="number" step="0.01" min="0.01" className={clsx(veldCls, 'text-right')}
-                          value={r.aantal} onChange={e => wijzig(i, { aantal: Number(e.target.value) })} />
-                      </td>
-                      <td className="border-t border-inkt/[.07] px-1 py-2 align-top">
-                        <input disabled={!bewerkbaar} type="number" step="0.01" className={clsx(veldCls, 'text-right')}
-                          value={r.eenheidsprijs} onChange={e => wijzig(i, { eenheidsprijs: Number(e.target.value) })} />
-                      </td>
-                      <td className="border-t border-inkt/[.07] px-1 py-2 align-top">
-                        <select disabled={!bewerkbaar} value={r.btw} onChange={e => wijzig(i, { btw: e.target.value as BtwTarief })}
-                          className={veldCls}>
-                          <option value="p21">21%</option><option value="p6">6%</option><option value="p0">0%</option>
-                        </select>
-                      </td>
-                      <td className="border-t border-inkt/[.07] px-1 py-2 align-top">
-                        {/* Incl. btw ingeven rekent de prijs excl. btw terug. */}
-                        <input disabled={!bewerkbaar} type="number" step="0.01" className={clsx(veldCls, 'text-right')}
-                          value={incl} onChange={e => wijzig(i, { eenheidsprijs: rond(Number(e.target.value) / (1 + pct / 100)) })} />
-                      </td>
-                      <td className="border-t border-inkt/[.07] px-1 py-2 align-top">
-                        <KortingVeld waarde={getal(r.kortingWaarde)} soort={r.kortingSoort ?? 'bedrag'} disabled={!bewerkbaar}
-                          onWaarde={n => wijzig(i, { kortingWaarde: n })} onSoort={s => wijzig(i, { kortingSoort: s })} />
-                      </td>
-                      <td className="cijfers border-t border-inkt/[.07] px-1 py-2 text-right align-top text-sm leading-9">
-                        {euro(bewerkbaar ? regelTotaal(r) : (r.totaal ?? regelTotaal(r)))}
-                      </td>
-                      <td className="border-t border-inkt/[.07] py-2 pl-1 text-right align-top">
-                        {bewerkbaar && (
-                          <button type="button" title="Lijn verwijderen" aria-label="Lijn verwijderen"
-                            onClick={() => { zetRegels(regels.filter((_, x) => x !== i)) }}
-                            className="flex h-9 w-9 items-center justify-center rounded-control text-inkt-faint hover:text-corten-600"><Trash2 size={15} /></button>
-                        )}
-                      </td>
-                    </tr>,
-                    (bewerkbaar || r.detail) ? (
-                      <tr key={`o${i}`}>
-                        <td colSpan={8} className="pb-3 pr-2">
-                          <input disabled={!bewerkbaar} className={clsx(veldCls, 'h-8 text-xs text-inkt-muted')}
-                            placeholder="Opmerking bij deze lijn, bijvoorbeeld de gebruikte profielen"
-                            value={r.detail ?? ''} onChange={e => wijzig(i, { detail: e.target.value })} />
-                        </td>
-                      </tr>
-                    ) : null
-                  ]
-                  }
-                  if (!meerdereGroepen) return regels.map((r, i) => rij(r, i))
-                  // Per (sub)project: kop, lijnen, lijn toevoegen en een totaal per groep.
-                  return groepen.map(g => {
-                    const lijst = regels.map((r, i) => ({ r, i })).filter(x => groepVan(x.r) === g.sleutel)
-                    if (!bewerkbaar && lijst.length === 0) return null
-                    const subtotaal = lijst.reduce((som, x) => som + (bewerkbaar ? regelTotaal(x.r) : (x.r.totaal ?? regelTotaal(x.r))), 0)
-                    return [
-                      <tr key={`g${g.sleutel ?? 'hoofd'}`}>
-                        <td colSpan={8} className="pb-1 pt-5 text-sm font-semibold text-bronze-600">{g.naam}</td>
-                      </tr>,
-                      ...lijst.map(x => rij(x.r, x.i)),
-                      bewerkbaar ? (
-                        <tr key={`t${g.sleutel ?? 'hoofd'}`}>
-                          <td colSpan={8} className="pb-2 pt-1">
-                            <button type="button" onClick={() => voegLijnToe(g.sleutel)}
-                              className="focusring flex w-full items-center justify-center gap-1.5 rounded-control border border-dashed border-inkt/20 py-1.5 text-xs font-semibold text-inkt-muted hover:border-bronze-500 hover:text-bronze-600">
-                              <Plus size={14} /> Lijn toevoegen aan {g.naam}</button>
-                          </td>
-                        </tr>
-                      ) : null,
-                      <tr key={`s${g.sleutel ?? 'hoofd'}`}>
-                        <td colSpan={6} className="cijfers border-t border-inkt/10 py-2 pr-2 text-right text-sm text-inkt-muted">Totaal {g.naam} excl. btw</td>
-                        <td className="cijfers border-t border-inkt/10 px-1 py-2 text-right text-sm font-semibold text-inkt">{euro(subtotaal)}</td>
-                        <td className="border-t border-inkt/10" />
-                      </tr>
-                    ]
-                  })
-                })()}
-              </tbody>
-            </table>
-          </div>
-          {regels.length === 0 && !bewerkbaar && <p className="text-sm text-inkt-muted">Nog geen offertelijnen.</p>}
-          {bewerkbaar && !meerdereGroepen && (
-            <button type="button" onClick={() => voegLijnToe()}
-              className="focusring mt-3 flex w-full items-center justify-center gap-1.5 rounded-control border border-dashed border-inkt/25 py-2 text-sm font-semibold text-inkt-muted hover:border-bronze-500 hover:text-bronze-600">
-              <Plus size={15} /> Lijn toevoegen</button>
-          )}
+          {offerte && <ProjectvoorstelPaneel ref={voorstel} offerte={offerte} bewerkbaar={bewerkbaar} onGroepen={zetGroepen} zonderKader lijnen={lijnenVoor} />}
+          {regels.length === 0 && !bewerkbaar && <p className="mt-4 text-sm text-inkt-muted">Nog geen offertelijnen.</p>}
 
           <div className="mt-6 flex justify-end">
             <dl className="cijfers w-80 space-y-1 text-sm">

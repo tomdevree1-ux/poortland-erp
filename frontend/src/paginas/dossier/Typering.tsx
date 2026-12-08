@@ -92,6 +92,11 @@ export function TyperingVelden({ waarde, zet, afgeleid }: {
 }) {
   const p = waarde.product
   const isPoort = p === 'poort'
+  // Geen lege plekken in de eerste rij: wat er niet is, laat de volgende velden breder worden.
+  const tweede = isPoort || p === 'vrij'
+  const model = metModel(p)
+  const modelSpan = tweede ? '' : 'lg:col-span-2'
+  const materiaalSpan = model ? '' : tweede ? 'lg:col-span-2' : 'lg:col-span-3'
   return (
     <div className="space-y-4 rounded-control bg-[#F3EEE4] p-4">
       {/* Eerst het product, bij een poort het type; daarna model en materiaal (Tom 8 dec). */}
@@ -109,19 +114,19 @@ export function TyperingVelden({ waarde, zet, afgeleid }: {
         ) : p === 'vrij' ? (
           <Invoer label="Omschrijving" value={waarde.algemeneInfoVrij ?? ''} maxLength={200} placeholder="Wat wordt het?"
             onChange={e => zet({ ...waarde, algemeneInfoVrij: e.target.value })} />
-        ) : <div className="hidden lg:block" />}
-        {metModel(p) ? (
-          <Selecteer label="Model" optioneel value={waarde.model ?? ''} onChange={e => zet({ ...waarde, model: e.target.value || null })}>
+        ) : null}
+        {model ? (
+          <Selecteer label="Model" optioneel className={modelSpan} value={waarde.model ?? ''} onChange={e => zet({ ...waarde, model: e.target.value || null })}>
             <option value="">Kies</option>
             {waarde.model && !POORTMODELLEN.includes(waarde.model) && <option value={waarde.model}>{waarde.model}</option>}
             {POORTMODELLEN.map(m => <option key={m} value={m}>{m}</option>)}
           </Selecteer>
-        ) : <div className="hidden lg:block" />}
+        ) : null}
         {vrijMateriaal(p) ? (
-          <Invoer label="Materiaal" optioneel value={waarde.materiaal ?? ''} maxLength={120}
+          <Invoer label="Materiaal" optioneel className={materiaalSpan} value={waarde.materiaal ?? ''} maxLength={120}
             onChange={e => zet({ ...waarde, materiaal: e.target.value })} />
         ) : (
-          <Selecteer label="Materiaal" optioneel value={waarde.materiaal ?? ''} onChange={e => zet({ ...waarde, materiaal: e.target.value || null })}>
+          <Selecteer label="Materiaal" optioneel className={materiaalSpan} value={waarde.materiaal ?? ''} onChange={e => zet({ ...waarde, materiaal: e.target.value || null })}>
             <option value="">Kies</option>
             {waarde.materiaal && !MATERIALEN.some(o => o.waarde === waarde.materiaal) && <option value={waarde.materiaal}>{waarde.materiaal}</option>}
             {MATERIALEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}

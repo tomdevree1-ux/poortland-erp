@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useState } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
 import { api } from '../../lib/api'
@@ -64,7 +64,9 @@ function Kader({ titel, zonderKader, children }: { titel: string; zonderKader?: 
     : <Paneel titel={titel}>{children}</Paneel>
 }
 
-const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bewerkbaar: boolean; onGroepen?: (g: Groep[]) => void; zonderKader?: boolean }>(function ProjectvoorstelPaneel({ offerte, bewerkbaar, onGroepen, zonderKader }, ref) {
+const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bewerkbaar: boolean; onGroepen?: (g: Groep[]) => void; zonderKader?: boolean
+  // Per (sub)project de offertelijnen onder zijn gegevens, in dezelfde kaart (Tom 8 dec).
+  lijnen?: (g: Groep) => ReactNode }>(function ProjectvoorstelPaneel({ offerte, bewerkbaar, onGroepen, zonderKader, lijnen }, ref) {
   const qc = useQueryClient()
   const projectId = offerte.projectId ?? null
   const { data: samenstelling } = useQuery({
@@ -120,23 +122,30 @@ const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bew
 
   const zet = (i: number, deel: Partial<Item>) => zetItems(lijst => lijst.map((x, j) => j === i ? { ...x, ...deel } : x))
   const titel = projectId ? 'Project' : 'Project (voorstel)'
+  const groepVan = (i: Item, k: number): Groep => ({
+    sleutel: i.hoofd ? null : i.sleutel ?? null,
+    naam: i.hoofd ? (i.naam.trim() || 'Hoofdproject') : (i.naam.trim() || `Subproject ${k}`)
+  })
 
   if (!bewerkbaar) {
-    const ingevuld = items.filter(i => !i.hoofd || samenvatting(i) || i.naam)
     return (
       <Kader titel={titel} zonderKader={zonderKader}>
-        {ingevuld.length === 0
-          ? <p className="text-sm text-inkt-muted">Nog geen projectgegevens.</p>
-          : (
-            <dl className="divide-y divide-inkt/[.06] text-sm">
-              {ingevuld.map((i, k) => (
-                <div key={i.id ?? k} className="flex justify-between gap-4 py-2">
-                  <dt className="font-semibold text-inkt">{i.hoofd ? (i.naam ? `Hoofdproject · ${i.naam}` : 'Hoofdproject') : i.naam}</dt>
-                  <dd className="text-right text-inkt-body">{samenvatting(i) || '—'}</dd>
+        <div className="space-y-4">
+          {items.map((i, k) => {
+            const g = groepVan(i, k)
+            const inhoud = lijnen?.(g)
+            if (!i.hoofd && !inhoud && !samenvatting(i)) return null
+            return (
+              <div key={i.id ?? i.sleutel ?? k} className="rounded-card border border-inkt/10 p-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h4 className="text-sm font-semibold text-inkt">{i.hoofd ? (i.naam ? `Hoofdproject · ${i.naam}` : 'Hoofdproject') : i.naam}</h4>
+                  <span className="text-sm text-inkt-body">{samenvatting(i) || (i.hoofd ? 'Nog geen projectgegevens.' : '')}</span>
                 </div>
-              ))}
-            </dl>
-          )}
+                {inhoud}
+              </div>
+            )
+          })}
+        </div>
         {!projectId && (
           <p className="mt-3 text-xs text-inkt-muted">Wordt er een dossier van deze offerte gemaakt, dan vult dit het project in.</p>
         )}
@@ -148,7 +157,7 @@ const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bew
     <Kader titel={titel} zonderKader={zonderKader}>
       <div className="space-y-4">
         {items.map((i, k) => (
-          <div key={i.id ?? `n${k}`} className="space-y-2">
+          <div key={i.id ?? i.sleutel ?? `n${k}`} className="space-y-2 rounded-card border border-inkt/10 p-4">
             <div className="flex items-end gap-3">
               {/* Ook het hoofdproject krijgt een naam, zoals in het dossier (Tom 8 dec). */}
               <Invoer label={i.hoofd ? 'Hoofdproject' : 'Subproject'} optioneel={i.hoofd}
@@ -163,6 +172,7 @@ const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bew
               )}
             </div>
             <TyperingVelden waarde={i} zet={t => zet(k, t)} afgeleid={null} />
+            {lijnen?.(groepVan(i, k))}
           </div>
         ))}
         <button type="button" onClick={() => zetItems(lijst => [...lijst, { hoofd: false, naam: '', sleutel: crypto.randomUUID() }])}
