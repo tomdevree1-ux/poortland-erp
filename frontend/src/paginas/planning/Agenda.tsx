@@ -5,13 +5,14 @@ import { clsx } from 'clsx'
 import { api } from '../../lib/api'
 import { weergaveNaam } from '../../lib/formaat'
 import type { PloegRij } from '../../lib/types'
-import { Knop, Melding, Modaal, Selecteer } from '../../ui'
+import { Invoer, Knop, Melding, Modaal, Selecteer } from '../../ui'
 
 /* Agenda van de ploegen (Tom 7 dec, TS-06 L59, migratie 0090).
    Dag en week: kolommen per dag, rijen per uur van 07:00 tot 19:00 zoals Apple Agenda. Een bon
    sleep je per kwartier: uit Te plannen naar een dag en een uur, of binnen de agenda naar een
    ander moment. De onderrand van een blok versleep je om de duur te wijzigen. Een klik opent de
-   bon: ploeg kiezen, terug naar Te plannen of het dossier openen.
+   bon: dag, beginuur, duur en ploeg kiezen (zo lukt plannen ook op een tablet of gsm, waar slepen
+   niet werkt; audit 7 dec), terug naar Te plannen of het dossier openen.
    Maand: per dag de bonnen als korte blokjes; slepen naar een dag zet de bon om 07:30.
    Te plannen onderaan: herstelling en onderhoud na Aanmaken, plaatsing en automatisatie zodra
    het project op Plaatsing plannen staat. Sleep een blok terug naar Te plannen om het vrij te maken. */
@@ -110,6 +111,29 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
   }, [rek?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [open, zetOpen] = useState<AgendaKaart | null>(null)
+  // Formulier in het kaartvenster: dag, beginuur en duur.
+  const [vorm, zetVorm] = useState<{ dag: string; start: number; duur: number }>({ dag: '', start: STANDAARD_START, duur: STANDAARD_MIN })
+  const openKaart = (k: AgendaKaart) => {
+    const vandaag = new Date()
+    const standaardDag = dagen.some(d => iso(d) === iso(vandaag)) ? vandaag : dagen[0]
+    const s = k.geplandStart ? new Date(k.geplandStart) : null
+    zetVorm({
+      dag: iso(s ?? standaardDag),
+      start: s ? minVan(s) : STANDAARD_START,
+      duur: Math.min(duurVan(k), EINDE - (s ? minVan(s) : STANDAARD_START))
+    })
+    zetOpen(k)
+  }
+  const kwartieren = Array.from({ length: (EINDE - BEGIN) / STAP }, (_, i) => BEGIN + i * STAP)
+  const duurTekst = (m: number) => [Math.floor(m / 60) ? `${Math.floor(m / 60)} u` : '', m % 60 ? `${m % 60} min` : ''].filter(Boolean).join(' ')
+  const bewaarVorm = () => {
+    if (!open || !vorm.dag) return
+    const [j, m, d] = vorm.dag.split('-').map(Number)
+    const dag = new Date(j, m - 1, d)
+    const eind = Math.min(vorm.start + vorm.duur, EINDE)
+    plan.mutate({ id: open.id, start: opDag(dag, vorm.start), eind: opDag(dag, eind), ploegId: open.ploegId ?? null })
+    zetOpen(null)
+  }
 
   // Blokken van een dag naast elkaar zetten als ze overlappen.
   const blokkenVan = (dag: Date) => {
@@ -178,7 +202,7 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
                 <div className="space-y-1">
                   {dagKaarten.map(k => (
                     <button key={k.id} type="button" draggable onDragStart={e => sleepStart(e, k)} onDragEnd={() => { zetSleep(null); zetSchaduw(null) }}
-                      onClick={() => zetOpen(k)}
+                      onClick={() => openKaart(k)}
                       className={clsx('focusring block w-full truncate rounded-[6px] border-l-[3px] px-1.5 py-0.5 text-left text-[11px]', kleurVan(k.ploegId))}>
                       <span className="font-semibold">{uur(minVan(new Date(k.geplandStart!)))}</span> {k.titel} · {k.project.dossierNummer ?? ''}
                     </button>
@@ -235,7 +259,7 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
                 )}
                 {blokkenVan(dag).map(({ k, s, e, c, n }) => (
                   <div key={k.id} draggable onDragStart={ev => sleepStart(ev, k)} onDragEnd={() => { zetSleep(null); zetSchaduw(null) }}
-                    onClick={() => zetOpen(k)}
+                    onClick={() => openKaart(k)}
                     className={clsx('absolute cursor-grab overflow-hidden rounded-[6px] border-l-[3px] px-1.5 py-1 text-[11px] leading-tight shadow-sm active:cursor-grabbing',
                       kleurVan(k.ploegId), sleep?.id === k.id && 'opacity-40')}
                     style={{ top: (Math.max(s, BEGIN) - BEGIN) * PX_PER_MIN, height: Math.max(STAP, Math.min(e, EINDE) - Math.max(s, BEGIN)) * PX_PER_MIN - 1,
@@ -260,7 +284,6 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
         className="rounded-card border border-inkt/10 bg-vlak-surface p-4">
         <div className="mb-3 flex items-baseline justify-between">
           <h2 className="text-base font-semibold text-inkt">Te plannen <span className="font-normal text-inkt-muted">({tePlannen?.length ?? 0})</span></h2>
-          <span className="text-xs text-inkt-muted">Sleep een kaart naar een dag en een uur. Sleep een blok hierheen om het weer vrij te maken.</span>
         </div>
         {!tePlannen ? <p className="text-sm text-inkt-muted">Laden…</p>
           : tePlannen.length === 0 ? <p className="text-sm text-inkt-muted">Niets te plannen.</p>
@@ -268,7 +291,7 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
             <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2">
               {tePlannen.map(k => (
                 <div key={k.id} draggable onDragStart={e => sleepStart(e, k)} onDragEnd={() => { zetSleep(null); zetSchaduw(null) }}
-                  onClick={() => zetOpen(k)}
+                  onClick={() => openKaart(k)}
                   className={clsx('cursor-grab rounded-control border border-l-[3px] bg-white px-3 py-2 text-xs shadow-sm hover:border-bronze-500 active:cursor-grabbing',
                     k.ploegId ? kleurVan(k.ploegId) : 'border-inkt/15', sleep?.id === k.id && 'opacity-40')}>
                   {kaartInhoud(k)}
@@ -302,13 +325,25 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
               <option value="">Geen ploeg</option>
               {ploegen.filter(p => p.isActief).map(p => <option key={p.id} value={p.id}>{p.naam}</option>)}
             </Selecteer>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <Invoer label="Dag" type="date" value={vorm.dag} onChange={e => zetVorm(v => ({ ...v, dag: e.target.value }))} />
+              <Selecteer label="Beginuur" value={String(vorm.start)}
+                onChange={e => { const start = Number(e.target.value); zetVorm(v => ({ ...v, start, duur: Math.min(v.duur, EINDE - start) })) }}>
+                {kwartieren.map(m => <option key={m} value={m}>{uur(m)}</option>)}
+              </Selecteer>
+              <Selecteer label="Duur" value={String(vorm.duur)} onChange={e => zetVorm(v => ({ ...v, duur: Number(e.target.value) }))}>
+                {Array.from({ length: (EINDE - vorm.start) / STAP }, (_, i) => (i + 1) * STAP).map(m => <option key={m} value={m}>{duurTekst(m)}</option>)}
+              </Selecteer>
+            </div>
             <div className="flex flex-wrap justify-end gap-2 pt-2">
               <Knop type="button" variant="ghost" onClick={() => navigeer({ to: '/dossiers/$projectId', params: { projectId: open.project.id } })}>Open dossier</Knop>
               {open.geplandStart && (
                 <Knop type="button" variant="ghost" onClick={() => { plan.mutate({ id: open.id, start: null, eind: null, ploegId: open.ploegId ?? null }); zetOpen(null) }}>
                   Terug naar Te plannen</Knop>
               )}
-              <Knop type="button" variant="primair" onClick={() => zetOpen(null)}>Sluiten</Knop>
+              <Knop type="button" variant="ghost" onClick={() => zetOpen(null)}>Sluiten</Knop>
+              <Knop type="button" variant="primair" disabled={!vorm.dag || plan.isPending} onClick={bewaarVorm}>
+                {open.geplandStart ? 'Opslaan' : 'Inplannen'}</Knop>
             </div>
           </div>
         )}

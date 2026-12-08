@@ -124,6 +124,18 @@ builder.Services.AddRateLimiter(o =>
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1) }));
 });
 
+// Achter Caddy is RemoteIpAddress altijd het proxyadres: de snelheidslimiet gold zo voor alle
+// bezoekers samen (audit 7 dec 2026). Caddy overschrijft X-Forwarded-For met het echte adres en
+// de api is enkel binnen het docker netwerk bereikbaar, dus de eerste proxy mag vertrouwd worden.
+builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
+        | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto;
+    o.KnownIPNetworks.Clear();
+    o.KnownProxies.Clear();
+    o.ForwardLimit = 1;
+});
+
 var app = builder.Build();
 
 // Swagger legt de volledige API bloot: enkel buiten productie (audit sectie 6).
@@ -132,6 +144,7 @@ if (!app.Environment.IsProduction())
     app.UseSwagger();
     app.UseSwaggerUI();
 }
+app.UseForwardedHeaders();
 app.UseCors();
 app.UseRateLimiter();
 app.UseAuthentication();

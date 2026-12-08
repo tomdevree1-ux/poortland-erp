@@ -371,6 +371,8 @@ Privacy (TS-03): de bewaartermijn `bewaren_tot` wordt nergens gezet of opgeruimd
 
 **2026-08-11 mobiele audit website en ERP.** Geautomatiseerde audit met mobiele emulatie op vier viewports plus codeanalyse; volledig rapport met scores en prioriteiten in `../Audit_mobiel_website_en_ERP_2026-08-11.md`. Kritiek gevonden en dezelfde dag gefixt: het mobiele websitemenu bleef onzichtbaar (de blur op de kop maakte de kop het referentiekader voor het fixed menupaneel), het ERP had geen mobiele layout (zijbalk nu een uitschuifpaneel met hamburger, tabellen scrollen binnen het werkvlak) en het contactformulier stak buiten het scherm. Verder: noindex op de testomgeving en permanent op het ERP domein, een echte 404 status voor onbekende paden, /offerte leidt door naar contact, aria en autocomplete aanvullingen en de testpopups gedepubliceerd. Als vervolg bundelt en minifieert de Docker bouwfase de sitescripts (`infra/bouw_website.mjs`) en genereert ze per route een index.html met eigen titel, beschrijving, canonical en Open Graph. Nog open als vervolgwerk: prerendering van de volledige paginainhoud.
 
+**2026-12-07 brede audit (scenario's, beveiliging, belasting, UI).** Volledig rapport in het Claude Doc "Poortland ERP audit 7 december 2026". Gefixt: de snelheidslimiet op de publieke endpoints keek naar het adres van Caddy in plaats van de bezoeker, zodat één spammer alle formulieren en het uploadportaal voor iedereen blokkeerde. De api leest nu `X-Forwarded-For` van de eerste proxy (`UseForwardedHeaders`, enkel veilig zolang de api enkel binnen het docker netwerk bereikbaar is). Te bespreken: Turnstile op /fotos, dichtfalen van Turnstile in productie, de doorvoer van de api onder gelijktijdige belasting (rond 11 verzoeken per seconde) en plannen op een touchscherm.
+
 ### Staande auditchecklist (herbruikbare prompts)
 
 Vraag me een van deze rondes uit te voeren; de eerste twee kunnen zonder uitrol, de derde is het sterkst na een uitrol met ingelogde browser.
@@ -550,6 +552,12 @@ Je krijgt telkens een publieke sitesleutel en een geheime sleutel.
   - `VITE_TURNSTILE_SITE_KEY` in de frontend omgeving vóór de bouw.
   - Let op: deze twee horen samen. Zet je de Supabase knop aan zonder de frontend
     sleutel, dan breekt het inloggen.
+- Fotoformulier /fotos (audit 7 dec 2026, nog te bouwen bij livegang): heeft nog geen
+  Turnstile en aanvaardt tot 20 foto's van 20 MB. Bij livegang: Turnstile toevoegen zoals
+  op het webformulier en de limiet verlagen (voorstel 10 foto's van 10 MB).
+- Dichtfalen in productie (audit 7 dec 2026, nog te bouwen bij livegang): zonder
+  `Turnstile__Secret` laat de server nu alles door (bewust voor acc). In productie moet
+  een ontbrekend geheim het formulier weigeren.
 
 **Overig**
 

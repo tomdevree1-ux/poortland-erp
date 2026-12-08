@@ -19,3 +19,7 @@ infra/server.env
 
 # Bouwrestant van TypeScript, hoort niet in versiebeheer.
 *.tsbuildinfo
+
+# Tijdelijke bestanden van vite builds.
+vite.config.ts.timestamp-*
+frontend/_vite_tmp/
