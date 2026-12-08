@@ -379,7 +379,7 @@ export default function DossierDetail() {
         </div>
       )}
 
-      {tab === 'globaal' && <GlobaalOverzichtTab projectId={projectId} projectNaam={project.naam || 'Project'}
+      {tab === 'globaal' && <GlobaalOverzichtTab projectId={projectId} projectNaam={project.naam || 'Project'} projectStatus={project.status}
         filter={subFilter} zetFilter={zetSubFilter} vast={!!project.vergrendeld}
         werkTab={werkSoort} zetWerkTab={zetWerkSoort} boom
         onHernoem={() => zetProjBewerk({ naam: project.naam ?? '', werfadres: project.werfadres ?? '' })} />}

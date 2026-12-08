@@ -123,9 +123,11 @@ const hoortBijUit = (w: string) => {
   return { subprojectId: null, onderdeelId: null }
 }
 
-export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem, filter: filterVan, zetFilter: zetFilterVan, vast = false,
+export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem, projectStatus, filter: filterVan, zetFilter: zetFilterVan, vast = false,
   werkTab: werkTabVan, zetWerkTab: zetWerkTabVan, boom: boomWeergave = false }: {
   projectId: string; projectNaam?: string; onHernoem?: () => void
+  // Status van het project, boven de plaatsing (Tom 8 dec).
+  projectStatus?: string
   // Optioneel van buitenaf gestuurd (Tom 7 dec): de lijst links op het dossier kiest
   // Plaatsing, Herstelling of Onderhoud; dan tonen we hier geen eigen tabbladen.
   werkTab?: LsbType; zetWerkTab?: (t: LsbType) => void
@@ -410,6 +412,26 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
       {/* Geen knoppen Plaatsing en Naar de LSB's zetten meer op de samenstelling (Tom 6 dec). */}
         {melding && <Melding soort="ok" onSluit={() => zetMelding(undefined)}>{melding}</Melding>}
 
+        {/* Titel Plaatsing met de status van het project; het potlood (of Aanmaken/Opslaan) staat
+            een rij boven de opdracht, voor de hele plaatsing (Tom 8 dec). */}
+        {werkTab === 'plaatsing' && (
+          <div className="flex items-center justify-between gap-3 px-1">
+            <div className="flex items-center gap-3">
+              <h2 className="text-lg font-semibold text-inkt">Plaatsing</h2>
+              {projectStatus && <Badge status={projectStatus} />}
+            </div>
+            {/* Plaatsingsbonnen aanmaken of bijwerken (Tom 7 dec, TS-06 L51); vervangt Valideren. */}
+            {plaatsingAangemaakt && !plaatsingOpen ? (
+              bewerkModus ? <PotloodKnop label="Plaatsing wijzigen" onClick={() => zetPlaatsingOpen(true)} /> : null
+            ) : (
+              <Knop type="button" variant="primair" disabled={!bewerkModus || plaatsingsbonnen.isPending || data.regels.every(r => (r.werksoort ?? 'plaatsing') !== 'plaatsing')}
+                onClick={() => plaatsingsbonnen.mutate()}>
+                {plaatsingsbonnen.isPending ? 'Bezig…' : plaatsingAangemaakt ? 'Opslaan' : 'Aanmaken'}
+              </Knop>
+            )}
+          </div>
+        )}
+
         {/* Nieuwe herstelling of nieuw onderhoudsbezoek: een eigen bon, ook op een vergrendeld project (Tom 7 dec). */}
         {bezoekTab && (bezoekInvoer === 'nieuw' ? (
           <BezoekLijnen werksoort={werkTab} kop={werkTab === 'herstelling' ? 'Herstelling' : 'Onderhoud'} knop="Aanmaken"
@@ -475,18 +497,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                 })()}
               </span>
             )}
-              actie={opdracht && werkTab === 'plaatsing' ? (
-                /* Plaatsingsbonnen aanmaken of bijwerken (Tom 7 dec, TS-06 L51); vervangt Valideren.
-                   Geen Type meer bij Hekwerk: dat staat nu als algemene info op het (sub)project. */
-                plaatsingAangemaakt && !plaatsingOpen ? (
-                  bewerkModus ? <PotloodKnop label="Plaatsing wijzigen" onClick={() => zetPlaatsingOpen(true)} /> : undefined
-                ) : (
-                  <Knop type="button" variant="primair" disabled={!bewerkModus || plaatsingsbonnen.isPending || data.regels.every(r => (r.werksoort ?? 'plaatsing') !== 'plaatsing')}
-                    onClick={() => plaatsingsbonnen.mutate()}>
-                    {plaatsingsbonnen.isPending ? 'Bezig…' : plaatsingAangemaakt ? 'Opslaan' : 'Aanmaken'}
-                  </Knop>
-                )
-              ) : groep.bon ? (
+              actie={groep.bon ? (
                 <button type="button" onClick={() => naarBon({ to: '/veld', search: { bon: groep.bon!.id } })}
                   className="text-sm font-semibold text-bronze-600 hover:underline">Open bon ↗</button>
               ) : undefined}>
