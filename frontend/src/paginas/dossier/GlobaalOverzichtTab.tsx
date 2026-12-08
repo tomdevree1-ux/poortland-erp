@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
 import { useNavigate } from '@tanstack/react-router'
-import { Box, CalendarClock, Hammer, MoreHorizontal, PaintBucket, Plus, ShieldCheck, Wrench } from 'lucide-react'
+import { Box, CalendarClock, Hammer, MoreHorizontal, PaintBucket, Plus, ShieldCheck, Wrench, X } from 'lucide-react'
 import { api } from '../../lib/api'
 import { datum } from '../../lib/formaat'
 import ArtikelKiezer, { type ArtikelKeuze } from '../../ArtikelKiezer'
@@ -261,17 +261,21 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
   })
   const [nieuw, zetNieuw] = useState<null | { rubriek: Rubriek; artikel: ArtikelKeuze | null; omschrijving: string; aantal: string; opdrachtSoort: string; geplandeDatum: string; hoortBij: string }>(null)
   const maakRegel = useMutation({
-    mutationFn: async (opdrachtLijnen?: string[]) => {
+    mutationFn: async (opdrachtLijnen?: { tekst: string; nummer: number | null }[]) => {
       const v = nieuw!
       // Opdracht is vrije tekst (Tom 6 dec): elke ingevulde lijn wordt een eigen regel.
       if (v.rubriek === 'opdracht') {
-        const lijnen = (opdrachtLijnen ?? v.omschrijving.split('\n')).map(l => l.trim()).filter(Boolean)
-        for (const lijn of lijnen)
+        const lijnen = (opdrachtLijnen ?? v.omschrijving.split('\n').map(t => ({ tekst: t, nummer: null })))
+          .map(l => ({ ...l, tekst: l.tekst.trim() })).filter(l => l.tekst)
+        for (const { tekst: lijn, nummer } of lijnen)
           await api.post(`/samenstelling/projecten/${projectId}/regels`, {
             rubriek: 'opdracht', ...hoortBijUit(v.hoortBij), artikelId: null, werksoort: werkTab,
             omschrijving: lijn, aantal: 1, opdrachtSoort: v.opdrachtSoort || null, geplandeDatum: v.geplandeDatum || null,
             // Herstelling en onderhoud: de lijn komt meteen op de bon van dat tabblad.
-            lsbType: werkTab === 'plaatsing' ? null : werkTab, lsbPlaatsingNummer: null
+            // Bij plaatsing de aangevinkte plaatsing van die lijn (Tom 8 dec).
+            lsbType: werkTab === 'plaatsing' ? (nummer ? 'plaatsing' : null) : werkTab,
+            lsbPlaatsingNummer: werkTab === 'plaatsing' ? nummer : null,
+            geenLsb: werkTab === 'plaatsing' && !nummer
           })
         return
       }
@@ -323,16 +327,6 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
   const subNaam = (id?: string | null) => data.subprojecten.find(s => s.id === id)?.naam
   const onderdeelNaam = (r: Projectregel) =>
     data.subprojecten.flatMap(s => s.onderdelen).find(o => o.id === r.onderdeelId)?.naam
-  const hoortBijOpties = [
-    { waarde: '', tekst: 'Algemeen' },
-    ...data.subprojecten.flatMap(s => [
-      { waarde: `s:${s.id}`, tekst: s.naam },
-      ...boom(s.onderdelen).map(({ o }) => ({ waarde: `o:${s.id}:${o.id}`, tekst: `${s.naam} · ${o.naam}` }))
-    ])
-  ]
-  // Hoort bij zegt bij welk subproject (en onderdeel) een lijn hoort. Enkel zinvol in
-  // 'Alle regels' van een project met subprojecten; anders staat er overal hetzelfde (Tom 6 dec).
-  const toonHoortBij = !filter && data.subprojecten.length > 0
   // Elke werktegel (plaatsing, herstelling, onderhoud) heeft zijn eigen lijnen (migratie 0062).
   const zichtbaar = data.regels.filter(r => (r.werksoort ?? 'plaatsing') === werkTab && (!filter || r.subprojectId === filter.slice(2)))
   // Herstelling en onderhoud (TS-06 L35): elk bezoek is een eigen bon. Per open bon een blok met
@@ -439,8 +433,22 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
           const kolommenRb: Kolom[] = opdracht && werkTab === 'plaatsing'
             ? Array.from({ length: Math.max(3, data.lsbPlaatsingen) }, (_, i) => ({ type: 'plaatsing' as const, nummer: i + 1, titel: `Plaatsing ${i + 1}` }))
             : []
+          // Exact aantal kolommen: colSpan 99 in een tabel met vaste opmaak maakt 99 kolommen en
+          // drukt de echte kolommen samen (Tom 8 dec, Automatisering werd smal).
+          const aantalKol = opdracht ? 2 + kolommenRb.length + 1 : 5
           return (
-            <Paneel key={`${rb.sleutel}-${groep.sleutel}`} titel={!opdracht ? `${rb.titel} (${regels.length})` : (
+            <Paneel key={`${rb.sleutel}-${groep.sleutel}`} titel={!opdracht ? (rb.sleutel === 'automatisering' && werkTab === 'plaatsing' ? (
+              /* Automatisering krijgt dezelfde inschatting als de opdracht, met techniekers (Tom 8 dec, 0099). */
+              <span className="flex items-baseline gap-3 whitespace-nowrap">
+                {`${rb.titel} (${regels.length})`}
+                {(() => {
+                  const subId = filter ? filter.slice(2) : null
+                  const k: Kenmerk = data.kenmerken?.find(x => x.rubriek === 'automatisering' && (x.subprojectId ?? null) === subId)
+                    ?? { rubriek: 'automatisering', subprojectId: subId }
+                  return <InschattingBand kenmerk={{ ...k, subprojectId: subId }} vast={!regelsBewerkbaar} mensen="Techniekers" onWijzig={v => bewaarKenmerk.mutate(v)} />
+                })()}
+              </span>
+            ) : `${rb.titel} (${regels.length})`) : (
               <span className="flex items-baseline gap-3 whitespace-nowrap">
                 {vastWerk && werkTab !== 'plaatsing' ? (werkTab === 'herstelling' ? 'Herstelling' : 'Onderhoud') : `${rb.titel} (${regels.length})`}
                 {/* Datum van de bon zodra die ingepland is (Tom 6 dec); bij herstelling en onderhoud die van dit bezoek. */}
@@ -456,11 +464,14 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                     : <span className="text-sm font-normal text-inkt-faint">Nog niet ingepland</span>
                 })()}
                 {/* Inschatting van Jef bij het opmaken: plaatsers, uren en transport (Tom 7 dec, 0080). */}
-                {werkTab === 'plaatsing' && (() => {
+                {/* Bij herstelling en onderhoud dezelfde inschatting, met techniekers (Tom 8 dec, 0099). */}
+                {(() => {
                   const subId = filter ? filter.slice(2) : null
-                  const k: Kenmerk = data.kenmerken?.find(x => x.rubriek === 'opdracht' && (x.subprojectId ?? null) === subId)
-                    ?? { rubriek: 'opdracht', subprojectId: subId }
-                  return <InschattingBand kenmerk={{ ...k, subprojectId: subId }} vast={!regelsBewerkbaar} onWijzig={v => bewaarKenmerk.mutate(v)} />
+                  const rubriek = werkTab === 'plaatsing' ? 'opdracht' as const : werkTab as 'herstelling' | 'onderhoud'
+                  const k: Kenmerk = data.kenmerken?.find(x => x.rubriek === rubriek && (x.subprojectId ?? null) === subId)
+                    ?? { rubriek, subprojectId: subId }
+                  return <InschattingBand kenmerk={{ ...k, subprojectId: subId }} vast={!regelsBewerkbaar} mensen={werkTab === 'plaatsing' ? 'Plaatsers' : 'Techniekers'}
+                    onWijzig={v => bewaarKenmerk.mutate(v)} />
                 })()}
               </span>
             )}
@@ -486,7 +497,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                   {!opdracht && <colgroup><col className="w-28" /><col className="w-36" /><col className="w-24" /><col /><col className="w-24" /></colgroup>}
                   <thead><tr>
                     {/* Status vooraan (Tom 6 dec). */}
-                    <Th>Status</Th>{!opdracht && <><Th>Code</Th><Th midden>Aantal</Th></>}<Th>Omschrijving</Th>{opdracht && toonHoortBij && <Th>Hoort bij</Th>}
+                    <Th>Status</Th>{!opdracht && <><Th>Code</Th><Th midden>Aantal</Th></>}<Th>Omschrijving</Th>{/* Geen Hoort bij: de lijn hoort bij het gekozen (sub)project (Tom 8 dec). */}
                     {/* Geen kolom Gepland meer: de datum uit de planning staat naast de titel (Tom 6 dec). */}
                     {opdracht && !vastWerk && <Th>Soort</Th>}
                     {kolommenRb.map(k => (
@@ -517,10 +528,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                             ? <input value={b.omschrijving} onChange={e => zetBewerk({ ...b, omschrijving: e.target.value })}
                                 className="focusring h-8 w-full rounded-control border border-inkt/15 bg-vlak-surface px-2 text-sm" />
                             : r.omschrijving}</Td>
-                          {opdracht && toonHoortBij && <Td className="min-w-40 text-inkt-muted">{b
-                            ? <Selecteer klein value={hoortBijWaarde(b)} onChange={e => zetBewerk({ ...b, ...hoortBijUit(e.target.value) })}>
-                                {hoortBijOpties.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}</Selecteer>
-                            : [subNaam(r.subprojectId), onderdeelNaam(r)].filter(Boolean).join(' · ') || 'Algemeen'}</Td>}
+                          
                           {/* De gekozen behandeling in een eigen kolom (Tom 6 dec). */}
                           {opdracht && <>
                             {!vastWerk && <Td className="min-w-36">{b
@@ -562,17 +570,20 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                         </tr>
                       )
                     })}
-                    {nieuw?.rubriek === rb.sleutel && (
+                    {nieuw?.rubriek === rb.sleutel && !opdracht && (
                       <tr>
-                        <td colSpan={99} className="border-b border-inkt/[.06] bg-bronze-500/[.04] px-3 py-2.5 text-sm">
-                          {opdracht
-                            ? <OpdrachtInvoer werksoort={werkTab} onBewaar={l => l.length ? maakRegel.mutate(l) : zetNieuw(null)} onAnnuleer={() => zetNieuw(null)} />
-                            : <NieuweRegel waarde={nieuw} zet={zetNieuw} opdracht={opdracht} werksoort={werkTab}
-                                bezig={maakRegel.isPending} onBewaar={() => maakRegel.mutate(undefined)} onAnnuleer={() => zetNieuw(null)} />}
+                        <td colSpan={aantalKol} className="border-b border-inkt/[.06] bg-bronze-500/[.04] px-3 py-2.5 text-sm">
+                          <NieuweRegel waarde={nieuw} zet={zetNieuw} opdracht={opdracht} werksoort={werkTab}
+                            bezig={maakRegel.isPending} onBewaar={() => maakRegel.mutate(undefined)} onAnnuleer={() => zetNieuw(null)} />
                         </td>
                       </tr>
                     )}
                   </tbody>
+                  {/* Nieuwe opdrachtlijnen staan meteen in de tabel, met de vinkjes Plaatsing n ernaast (Tom 8 dec). */}
+                  {nieuw?.rubriek === rb.sleutel && opdracht && (
+                    <OpdrachtRijen werksoort={werkTab} kolommen={kolommenRb} eerste={regels.length === 0}
+                      onBewaar={l => l.length ? maakRegel.mutate(l) : zetNieuw(null)} onAnnuleer={() => zetNieuw(null)} />
+                  )}
                 </table>
               </div>
               {/* Lijn bij een open bezoek, ook op een vergrendeld project. */}
@@ -687,8 +698,9 @@ type NieuwVorm = { rubriek: Rubriek; artikel: ArtikelKeuze | null; omschrijving:
 // Voorbeeldtekst volgens het gekozen tabblad (Tom 6 dec).
 const OPDRACHT_VOORBEELD: Record<string, string> = {
   plaatsing: 'Plaatsen hekwerk\nAfvoer oude poort',
-  herstelling: 'Herstellen scharnier poort\nVervangen fotocel',
-  onderhoud: 'Onderhoud motor\nSmeren scharnieren'
+  // Bij herstelling en onderhoud gewoon Type hier ... op elke lijn (Tom 8 dec).
+  herstelling: 'Type hier ...',
+  onderhoud: 'Type hier ...'
 }
 /* Opdracht invoeren (Tom 6 dec): enkel invulvakken, één lijn per vak, met daaronder een
    gestippelde knop voor nog een lijn. Enter voegt ook een lijn toe, Esc annuleert. Zodra
@@ -710,7 +722,7 @@ function OpdrachtInvoer({ werksoort, onBewaar, onAnnuleer }: {
       onBlur={e => { if (!blok.current?.contains(e.relatedTarget as Node)) bewaar() }}
       onKeyDown={e => { if (e.key === 'Escape') { klaar.current = true; onAnnuleer() } }}>
       {lijnen.map((l, i) => (
-        <input key={i} ref={el => { vakken.current[i] = el }} value={l} placeholder={voorbeeld[i] ?? ''}
+        <input key={i} ref={el => { vakken.current[i] = el }} value={l} placeholder={voorbeeld[i] ?? (werksoort === 'plaatsing' ? '' : voorbeeld[0])}
           onChange={e => zetLijnen(lijnen.map((x, j) => j === i ? e.target.value : x))}
           onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (l.trim()) nogEen() } }}
           className="focusring h-10 w-full rounded-control border border-inkt/15 bg-vlak-surface px-3 text-sm" />
@@ -719,6 +731,66 @@ function OpdrachtInvoer({ werksoort, onBewaar, onAnnuleer }: {
         className="focusring flex h-10 w-full items-center justify-center gap-1 rounded-control border border-dashed border-inkt/25 text-sm font-semibold text-inkt-muted transition hover:border-bronze-500 hover:text-bronze-600">
         + Lijn</button>
     </div>
+  )
+}
+
+/* Opdrachtlijnen invoeren als rijen van de tabel (Tom 8 dec): per lijn het invulvak en meteen de
+   vinkjes Plaatsing 1, 2, 3 ... (de eerste lijn van de opdracht standaard op Plaatsing 1, daarna leeg).
+   Enter voegt een lijn toe, Esc annuleert, buiten het blok klikken bewaart. */
+function OpdrachtRijen({ werksoort, kolommen, eerste, onBewaar, onAnnuleer }: {
+  werksoort: string; kolommen: Kolom[]; eerste: boolean; onBewaar: (lijnen: { tekst: string; nummer: number | null }[]) => void; onAnnuleer: () => void
+}) {
+  // Enkel de allereerste lijn van de opdracht staat standaard op Plaatsing 1; elke volgende lijn
+  // start zonder vinkje (Tom 8 dec).
+  const standaard = eerste ? kolommen.find(k => k.type === 'plaatsing')?.nummer ?? null : null
+  const [lijnen, zetLijnen] = useState<{ tekst: string; nummer: number | null }[]>([{ tekst: '', nummer: standaard }])
+  const [focus, zetFocus] = useState(0)
+  const blok = useRef<HTMLTableSectionElement>(null)
+  const vakken = useRef<(HTMLInputElement | null)[]>([])
+  const klaar = useRef(false)
+  useEffect(() => { vakken.current[focus]?.focus() }, [focus, lijnen.length])
+  const voorbeeld = (OPDRACHT_VOORBEELD[werksoort] ?? '').split('\n')
+  const bewaar = () => { if (klaar.current) return; klaar.current = true; onBewaar(lijnen.map(l => ({ ...l, tekst: l.tekst.trim() })).filter(l => l.tekst)) }
+  const nogEen = () => { zetLijnen(l => [...l, { tekst: '', nummer: null }]); zetFocus(lijnen.length) }
+  const cel = 'border-b border-inkt/[.06] bg-bronze-500/[.04] px-3 py-2'
+  return (
+    <tbody ref={blok}
+      onBlur={e => { if (!blok.current?.contains(e.relatedTarget as Node)) bewaar() }}
+      onKeyDown={e => { if (e.key === 'Escape') { klaar.current = true; onAnnuleer() } }}>
+      {lijnen.map((l, i) => (
+        <tr key={i}>
+          <td className={cel} />
+          <td className={cel}>
+            <input ref={el => { vakken.current[i] = el }} value={l.tekst} placeholder={voorbeeld[i] ?? (werksoort === 'plaatsing' ? '' : voorbeeld[0])}
+              onChange={e => zetLijnen(lijnen.map((x, j) => j === i ? { ...x, tekst: e.target.value } : x))}
+              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (l.tekst.trim()) nogEen() } }}
+              className="focusring h-10 w-full rounded-control border border-inkt/15 bg-white px-3 text-sm" />
+          </td>
+          {kolommen.map(k => {
+            const aan = l.nummer === k.nummer
+            return (
+              <td key={`${k.type}${k.nummer ?? ''}`} className={clsx(cel, 'text-center')}>
+                <button type="button" aria-pressed={aan} aria-label={`Nieuwe lijn op ${k.titel}`}
+                  onClick={() => zetLijnen(lijnen.map((x, j) => j === i ? { ...x, nummer: aan ? null : k.nummer ?? null } : x))}
+                  className={clsx('focusring inline-flex h-[18px] w-[18px] items-center justify-center rounded-[4px] border text-[11px] font-bold transition',
+                    aan ? 'border-bronze-500 bg-bronze-500 text-stone2-50' : 'border-inkt/25 text-transparent hover:border-bronze-500')}>
+                  ✓</button>
+              </td>
+            )
+          })}
+          <td className={clsx(cel, 'w-px text-right')}>
+            {lijnen.length > 1 && <VuilbakKnop onClick={() => zetLijnen(lijnen.filter((_, j) => j !== i))} />}
+          </td>
+        </tr>
+      ))}
+      <tr>
+        <td colSpan={3 + kolommen.length} className="px-3 py-2">
+          <button type="button" onClick={nogEen}
+            className="focusring flex h-10 w-full items-center justify-center gap-1 rounded-control border border-dashed border-inkt/25 text-sm font-semibold text-inkt-muted transition hover:border-bronze-500 hover:text-bronze-600">
+            + Lijn</button>
+        </td>
+      </tr>
+    </tbody>
   )
 }
 
@@ -752,7 +824,7 @@ function BezoekLijnen({ werksoort, kop, knop, begin, bezig, onBewaar, onAnnuleer
     <div className="space-y-2">
       {lijnen.map((l, i) => (
         <div key={i} className="flex items-center gap-2">
-          <input ref={el => { vakken.current[i] = el }} value={l.tekst} placeholder={voorbeeld[i] ?? ''}
+          <input ref={el => { vakken.current[i] = el }} value={l.tekst} placeholder={voorbeeld[i] ?? (werksoort === 'plaatsing' ? '' : voorbeeld[0])}
             onChange={e => zetLijnen(lijnen.map((x, j) => j === i ? { ...x, tekst: e.target.value } : x))}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (l.tekst.trim()) nogEen() } }}
             className="focusring h-10 w-full rounded-control border border-inkt/15 bg-vlak-surface px-3 text-sm" />
@@ -887,7 +959,7 @@ export function StatusKiezer({ regel, opties, bezig, onKies }: {
 /* Inschatting bij de opdracht van de plaatsing (Tom 7 dec): aantal plaatsers, geschatte uren
    werk en transport. Bewaart bij het verlaten van een vak. Transport is voorlopig vrije tekst;
    dat kan later een keuzelijst worden. */
-function InschattingBand({ kenmerk, onWijzig, vast }: { kenmerk: Kenmerk; onWijzig: (k: Kenmerk) => void; vast?: boolean }) {
+function InschattingBand({ kenmerk, onWijzig, vast, mensen = 'Plaatsers' }: { kenmerk: Kenmerk; onWijzig: (k: Kenmerk) => void; vast?: boolean; mensen?: string }) {
   const [plaatsers, zetPlaatsers] = useState(kenmerk.aantalPlaatsers?.toString() ?? '')
   const [dagen, zetDagen] = useState(kenmerk.dagenWerk?.toString() ?? '')
   const [uren, zetUren] = useState(kenmerk.urenWerk?.toString().replace('.', ',') ?? '')
@@ -924,7 +996,7 @@ function InschattingBand({ kenmerk, onWijzig, vast }: { kenmerk: Kenmerk; onWijz
   )
   return (
     <span className="ml-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-      {vak('Plaatsers', plaatsers, v => zetPlaatsers(v.replace(/\D/g, '').slice(0, 2)), 'w-14', { inputMode: 'numeric' })}
+      {vak(mensen, plaatsers, v => zetPlaatsers(v.replace(/\D/g, '').slice(0, 2)), 'w-14', { inputMode: 'numeric' })}
       {/* Werktijd in dagen en uren (Tom 7 dec). */}
       <span className="flex flex-none items-center gap-1.5">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-inkt-faint">Werktijd</span>
@@ -1187,7 +1259,8 @@ function BoomKop({ naam, actief, onKies, typering, afgeleid, gegevens, hoofd, kn
     <span className="block space-y-0.5">
       {kleurTekst.split(' / ').map((combinatie, i) => (
         <span key={i} className={clsx('block', i > 0 && 'border-t border-inkt/[.07] pt-1')}>
-          {combinatie.split(' · ').map(deel => <span key={deel} className="block">{deel}</span>)}
+          {/* RAL en lakklasse op één lijn, met een komma (Tom 8 dec). */}
+          {combinatie.split(' · ').join(', ')}
         </span>
       ))}
       {!typering.kleur && !typering.ralCode && <span className="block text-2xs text-inkt-faint">uit de productfiches</span>}
@@ -1215,7 +1288,11 @@ function BoomKop({ naam, actief, onKies, typering, afgeleid, gegevens, hoofd, kn
       {knoppen}
       <Zwevend anker={anker} open={open} breedte={440} maxHoogte={480}>
         <div className="p-4 text-sm">
-          <div className="mb-3 border-b border-inkt/[.07] pb-2 font-semibold text-inkt">{naam}</div>
+          <div className="mb-3 flex items-center justify-between gap-3 border-b border-inkt/[.07] pb-2">
+            <span className="font-semibold text-inkt">{naam}</span>
+            <button type="button" aria-label="Sluiten" title="Sluiten" onClick={() => zetOpen(false)}
+              className="focusring -mr-1 flex h-7 w-7 items-center justify-center rounded-control text-inkt-muted hover:bg-inkt/[.06] hover:text-inkt"><X size={16} /></button>
+          </div>
           {gevuld.length === 0 ? <p className="text-xs text-inkt-muted">Nog niets ingevuld. Vul de gegevens in met het potlood.</p> : (
             <dl className="space-y-2.5">
               {gevuld.map(([l, w]) => (

@@ -162,7 +162,7 @@ export const LAKKLASSEN = [
 ]
 
 export type Kenmerk = {
-  id?: string; subprojectId?: string | null; rubriek: 'afsluitingen' | 'hekwerk' | 'opdracht'
+  id?: string; subprojectId?: string | null; rubriek: 'afsluitingen' | 'hekwerk' | 'opdracht' | 'automatisering' | 'herstelling' | 'onderhoud'
   model?: string | null; materiaal?: string | null; doorzichtigheid?: string | null; gewicht?: string | null
   poorttype?: string | null
   // Inschatting bij de opdracht van de plaatsing (0080, Tom 7 dec).

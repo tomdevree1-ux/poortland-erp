@@ -44,7 +44,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
     public record OnderdeelInvoer(string Naam, Guid? OuderId, int? BreedteMm, int? HoogteMm);
     public record RegelInvoer(string Rubriek, Guid? SubprojectId, Guid? OnderdeelId, Guid? ArtikelId,
         string? Omschrijving, decimal? Aantal, string? OpdrachtSoort, DateOnly? GeplandeDatum,
-        WerkbonType? LsbType, int? LsbPlaatsingNummer, string? Werksoort = null);
+        WerkbonType? LsbType, int? LsbPlaatsingNummer, string? Werksoort = null, bool GeenLsb = false);
     public record StatusInvoer(string? Status);
     public record KenmerkInvoer(Guid? SubprojectId, string Rubriek, string? Model, string? Materiaal,
         string? Doorzichtigheid, string? Gewicht, string? Poorttype = null,
@@ -54,7 +54,9 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         bool MaatStandaard = false, string? Doorzichtigheid = null, string? Gewicht = null,
         string? ToeleverancierVoorbehandeling = null, string? ToeleverancierLakwerk = null, string? Leverancier = null,
         string? Commentaar = null);
-    static readonly string[] KenmerkRubrieken = ["afsluitingen", "hekwerk", "opdracht"];
+    // Inschatting (mensen, werktijd, transport) bij de opdracht, automatisering, herstelling en onderhoud (0099, Tom 8 dec).
+    static readonly string[] KenmerkRubrieken = ["afsluitingen", "hekwerk", "opdracht", "automatisering", "herstelling", "onderhoud"];
+    static readonly string[] InschattingRubrieken = ["opdracht", "automatisering", "herstelling", "onderhoud"];
     static readonly string[] Materialen = ["staal", "aluminium", "inox", "metaal_hout", "metaal_andere", "hout_massief"];
     static readonly string[] Doorzichtigheden = ["d0", "d0_25", "d25_80", "d80_100"];
     static readonly string[] Gewichten = ["lt20", "g20_40", "gt40"];
@@ -140,12 +142,12 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
     public async Task<IActionResult> BewaarKenmerk(Guid projectId, KenmerkInvoer invoer)
     {
         if (await Vast(projectId)) return VastFout();
-        if (!KenmerkRubrieken.Contains(invoer.Rubriek)) return Fout("Kenmerken horen enkel bij opdracht, afsluitingen en hekwerk.");
+        if (!KenmerkRubrieken.Contains(invoer.Rubriek)) return Fout("Onbekende rubriek voor kenmerken.");
         string? Keuze(string? w, string[] lijst) => Leeg(w) is { } v && lijst.Contains(v) ? v : null;
         if (Leeg(invoer.Materiaal) is { } m && !Materialen.Contains(m)) return Fout("Onbekend materiaal.");
         if (Leeg(invoer.Doorzichtigheid) is { } d && !Doorzichtigheden.Contains(d)) return Fout("Onbekende doorzichtigheid.");
         if (Leeg(invoer.Gewicht) is { } g && !Gewichten.Contains(g)) return Fout("Onbekende gewichtsklasse.");
-        if (invoer.AantalPlaatsers is { } ap && (ap < 1 || ap > 50)) return Fout("Het aantal plaatsers ligt tussen 1 en 50.");
+        if (invoer.AantalPlaatsers is { } ap && (ap < 1 || ap > 50)) return Fout("Het aantal plaatsers of techniekers ligt tussen 1 en 50.");
         if (invoer.UrenWerk is { } uw && (uw < 0 || uw > 9999)) return Fout("Vul een geldig aantal uren in.");
         if (invoer.DagenWerk is { } dw && (dw < 0 || dw > 365)) return Fout("Vul een geldig aantal dagen in.");
         if (Leeg(invoer.Transport) is { Length: > 200 }) return Fout("Transport is hoogstens 200 tekens.");
@@ -166,12 +168,25 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         k.Doorzichtigheid = Keuze(invoer.Doorzichtigheid, Doorzichtigheden);
         k.Gewicht = Keuze(invoer.Gewicht, Gewichten);
         k.Poorttype = Keuze(invoer.Poorttype, Poorttypes);
-        var opdrachtRubriek = invoer.Rubriek == "opdracht";
+        var opdrachtRubriek = InschattingRubrieken.Contains(invoer.Rubriek);
+        var urenVoor = Inschatting.Uren(k);
         k.AantalPlaatsers = opdrachtRubriek ? invoer.AantalPlaatsers : null;
         k.DagenWerk = opdrachtRubriek ? invoer.DagenWerk : null;
         k.UrenWerk = opdrachtRubriek && invoer.UrenWerk is { } u ? Math.Round(u, 1) : null;
         k.Transport = opdrachtRubriek ? Leeg(invoer.Transport) : null;
         await db.SaveChangesAsync();
+        // Werktijd gewijzigd: de geplande blokken in de agenda volgen (Tom 8 dec, TS-06 L66).
+        // Onder systeem, want niet elke rol die het dossier bewerkt, mag bonnen wijzigen.
+        if (opdrachtRubriek && Inschatting.Uren(k) is var urenNa && urenNa != urenVoor && urenNa > 0)
+        {
+            var medewerker = claims.MedewerkerId;
+            var rollen = claims.Rollen.ToList();
+            claims.VulAlsSysteem();
+            DbClaims.Wissel(db, claims);
+            await Inschatting.PasAgendaAan(db, projectId, invoer.SubprojectId, invoer.Rubriek, urenNa);
+            await db.SaveChangesAsync();
+            if (medewerker is { } mw) { claims.VulMedewerkerAan(mw, rollen); DbClaims.Wissel(db, claims); }
+        }
         return Ok(new { k.Id });
     }
 
@@ -579,7 +594,8 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         }
 
         // Precies een LSB per regel. Bij een opdracht zonder keuze volgt de LSB de soort.
-        var lsb = invoer.LsbType ?? (nieuw && opdracht ? SamenstellingService.StandaardLsb(opdrachtSoort) : null);
+        // GeenLsb: de lijn bewust zonder plaatsing laten (Tom 8 dec, tweede lijn standaard leeg).
+        var lsb = invoer.GeenLsb ? null : invoer.LsbType ?? (nieuw && opdracht ? SamenstellingService.StandaardLsb(opdrachtSoort) : null);
         int? plaatsing = null;
         if (lsb == WerkbonType.Plaatsing)
         {

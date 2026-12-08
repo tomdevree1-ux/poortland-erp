@@ -176,7 +176,7 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
       {!compact && (schatTekst(k.geschatteUren) || k.plaatsers || k.transport) && (
         <div className="truncate text-inkt-muted">
           {[schatTekst(k.geschatteUren) && `geschat ${schatTekst(k.geschatteUren)}`,
-            k.plaatsers ? `${k.plaatsers} plaatsers` : null, k.transport].filter(Boolean).join(' · ')}
+            k.plaatsers ? `${k.plaatsers} ${k.type === 'plaatsing' ? 'plaatsers' : 'techniekers'}` : null, k.transport].filter(Boolean).join(' · ')}
         </div>
       )}
     </>

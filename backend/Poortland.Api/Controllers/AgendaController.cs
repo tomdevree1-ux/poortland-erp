@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Poortland.Api.Auth;
 using Poortland.Api.Data;
+using Poortland.Api.Domein;
 
 namespace Poortland.Api.Controllers;
 
@@ -15,6 +16,7 @@ namespace Poortland.Api.Controllers;
 [Authorize]
 public class AgendaController(PoortlandDbContext db, ClaimsContext claims) : ControllerBase
 {
+    record Schat(decimal Uren, int? Plaatsers, string Transport);
     public record AgendaInvoer(DateTimeOffset? Start, DateTimeOffset? Eind, Guid? PloegId);
 
     static readonly TimeZoneInfo Brussel = TimeZoneInfo.FindSystemTimeZoneById("Europe/Brussels");
@@ -51,6 +53,7 @@ public class AgendaController(PoortlandDbContext db, ClaimsContext claims) : Con
         // Een bon blijft wijzigbaar tot de klant tekent (Tom 7 dec); daarna ligt hij vast.
         if (bon.Status is WerkbonStatus.KlantGetekend or WerkbonStatus.VerwerktInFacturatie)
             return Conflict(new { fout = "Deze bon is door de klant getekend en verschuift niet meer." });
+        var duurVoor = bon.GeplandStart is { } vs && bon.GeplandEind is { } ve ? ve - vs : (TimeSpan?)null;
         if (invoer.Start is { } start)
         {
             var eind = invoer.Eind ?? start.AddHours(2);
@@ -68,6 +71,20 @@ public class AgendaController(PoortlandDbContext db, ClaimsContext claims) : Con
         {
             bon.GeplandStart = null; bon.GeplandEind = null; bon.Uitvoeringsdatum = null;
             bon.PloegId = invoer.PloegId;
+        }
+        // Blok langer of korter gemaakt: de werktijd in het dossier volgt (Tom 8 dec, TS-06 L66).
+        // Bij de eerste plaatsing enkel als de duur afwijkt van een schatting die in een werkdag past.
+        if (bon.GeplandStart is { } ns && bon.GeplandEind is { } ne && !await db.Projecten.AnyAsync(p => p.Id == bon.ProjectId && p.Vergrendeld))
+        {
+            var duurNa = ne - ns;
+            var rubriek = Inschatting.RubriekVan(bon.Type);
+            var huidige = await db.RubriekKenmerken.AsNoTracking().Where(x => x.ProjectId == bon.ProjectId
+                && x.SubprojectId == bon.SubprojectId && x.Rubriek == rubriek && x.VerwijderdOp == null).FirstOrDefaultAsync();
+            var geschat = huidige is null ? 0m : Inschatting.Uren(huidige);
+            var anders = duurVoor is { } dv
+                ? dv != duurNa
+                : geschat <= Inschatting.UrenPerDag && (decimal)duurNa.TotalHours != (geschat > 0 ? geschat : 2m);
+            if (anders) await Inschatting.PasDossierAan(db, bon, duurNa);
         }
         await db.SaveChangesAsync();
         // Projectstatus volgt: Plaatsing gepland zodra alles een plaats heeft (onder systeem).
@@ -94,21 +111,26 @@ public class AgendaController(PoortlandDbContext db, ClaimsContext claims) : Con
         var projectIds = bonnen.Select(b => b.ProjectId).Distinct().ToList();
         // Geschatte duur: werktijd van de opdracht (dagen x 8 + uren), opgeteld over het project.
         var schatting = (await db.RubriekKenmerken.AsNoTracking()
-            .Where(k => projectIds.Contains(k.ProjectId) && k.Rubriek == "opdracht" && k.VerwijderdOp == null)
-            .Select(k => new { k.ProjectId, k.DagenWerk, k.UrenWerk, k.AantalPlaatsers, k.Transport }).ToListAsync())
-            .GroupBy(k => k.ProjectId).ToDictionary(g => g.Key, g => new
-            {
-                uren = g.Sum(k => (k.DagenWerk ?? 0) * UrenPerDag + (k.UrenWerk ?? 0)),
-                plaatsers = g.Max(k => k.AantalPlaatsers),
-                transport = string.Join(", ", g.Select(k => k.Transport).Where(t => !string.IsNullOrWhiteSpace(t)).Distinct())
-            });
+            .Where(k => projectIds.Contains(k.ProjectId) && k.VerwijderdOp == null)
+            .Select(k => new { k.ProjectId, k.SubprojectId, k.Rubriek, k.DagenWerk, k.UrenWerk, k.AantalPlaatsers, k.Transport }).ToListAsync());
+        // Per bon de inschatting van zijn rubriek (opdracht, automatisering, herstelling, onderhoud) en
+        // zijn subproject; een bon van het hele project telt de inschattingen van die rubriek op (Tom 8 dec).
+        Schat? SchattingVan(Werkbon w)
+        {
+            var rubriek = Inschatting.RubriekVan(w.Type);
+            var g = schatting.Where(k => k.ProjectId == w.ProjectId && k.Rubriek == rubriek
+                && (w.SubprojectId == null || k.SubprojectId == w.SubprojectId)).ToList();
+            if (g.Count == 0) return null;
+            return new Schat(g.Sum(k => (k.DagenWerk ?? 0) * UrenPerDag + (k.UrenWerk ?? 0)), g.Max(k => k.AantalPlaatsers),
+                string.Join(", ", g.Select(k => k.Transport).Where(t => !string.IsNullOrWhiteSpace(t)).Distinct()));
+        }
         var ploegen = await db.Ploegen.AsNoTracking().Where(p => p.VerwijderdOp == null).ToDictionaryAsync(p => p.Id, p => p.Naam);
         var aantallen = await db.Werkbonregels.AsNoTracking()
             .Where(r => bonnen.Select(b => b.Id).Contains(r.WerkbonId) && r.VerwijderdOp == null)
             .GroupBy(r => r.WerkbonId).Select(g => new { g.Key, n = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.n);
         return bonnen.Select(w =>
         {
-            var s = schatting.GetValueOrDefault(w.ProjectId);
+            var s = SchattingVan(w);
             var titel = w.Type switch
             {
                 WerkbonType.Plaatsing => $"Plaatsing {w.PlaatsingNummer ?? 1}",
@@ -122,8 +144,8 @@ public class AgendaController(PoortlandDbContext db, ClaimsContext claims) : Con
                 w.Id, w.Type, titel, w.Status, w.GeplandStart, w.GeplandEind, w.PloegId,
                 ploeg = w.PloegId is { } p ? ploegen.GetValueOrDefault(p) : null,
                 lijnen = aantallen.GetValueOrDefault(w.Id),
-                geschatteUren = w.Type is WerkbonType.Plaatsing or WerkbonType.Automatisatie && s is { uren: > 0 } ? s.uren : (decimal?)null,
-                plaatsers = s?.plaatsers, transport = string.IsNullOrEmpty(s?.transport) ? null : s!.transport,
+                geschatteUren = s is { Uren: > 0 } ? s.Uren : (decimal?)null,
+                plaatsers = s?.Plaatsers, transport = string.IsNullOrEmpty(s?.Transport) ? null : s!.Transport,
                 project = new
                 {
                     w.Project.Id, w.Project.Volgnummer, w.Project.Werfadres, w.Project.Status,
