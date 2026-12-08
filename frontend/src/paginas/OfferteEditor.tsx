@@ -291,8 +291,8 @@ export default function OfferteEditor() {
               <col className="w-32" /><col className="w-44" /><col className="w-32" /><col className="w-12" />
             </colgroup>
             <thead><tr>
-              <Th>Omschrijving</Th><Th rechts>Aantal</Th><Th rechts>Prijs excl. btw</Th><Th>Btw</Th>
-              <Th rechts>Prijs incl. btw</Th><Th>Korting</Th><Th rechts>Totaal excl.</Th><Th />
+              <Th>Omschrijving</Th><Th rechts>Aantal</Th><Th rechts>Excl. btw</Th><Th>Btw</Th>
+              <Th rechts>Incl. btw</Th><Th>Korting</Th><Th rechts>Totaal excl.</Th><Th />
             </tr></thead>
             <tbody>
               {lijst.map(x => rij(x.r, x.i))}
@@ -308,8 +308,8 @@ export default function OfferteEditor() {
         </div>
         {bewerkbaar && (
           <button type="button" onClick={() => voegLijnToe(g.sleutel)}
-            className="focusring mt-2 flex w-full items-center justify-center gap-1.5 rounded-control border border-dashed border-inkt/25 py-2 text-sm font-semibold text-inkt-muted hover:border-bronze-500 hover:text-bronze-600">
-            <Plus size={15} /> Lijn toevoegen</button>
+            className="focusring mt-2 inline-flex items-center gap-1 rounded-control px-2 py-1 text-sm font-semibold text-bronze-600 hover:bg-bronze-500/10">
+            <Plus size={14} /> Lijn toevoegen</button>
         )}
       </div>
     )

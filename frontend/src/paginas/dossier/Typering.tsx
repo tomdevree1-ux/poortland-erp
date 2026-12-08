@@ -23,6 +23,8 @@ export const POORT_TYPES = [
 // Welke velden een product toont: balustrade, trapleuning en raambeveiliging zonder model;
 // trapleuning en raambeveiliging met materiaal als vrije tekst (Tom 8 dec).
 export const metModel = (product?: string | null) => !['balustrade', 'trapleuning', 'raambeveiliging'].includes(product ?? '')
+// Bij een overkapping geen materiaal, doorzichtigheid of lakklasse (Tom 8 dec).
+export const isOverkapping = (product?: string | null) => product === 'overkapping'
 export const vrijMateriaal = (product?: string | null) => product === 'trapleuning' || product === 'raambeveiliging'
 
 export type Typering = {
@@ -38,9 +40,9 @@ export function typeringBody(t: Typering) {
     model: metModel(t.product) ? t.model || null : null, kleur: t.kleur || null,
     product: t.product || null, productType: t.product === 'poort' ? t.productType || null : null,
     algemeneInfoVrij: t.product === 'vrij' ? t.algemeneInfoVrij || null : null,
-    ralCode: t.ralCode || null, lakklasse: t.lakklasse || null,
-    materiaal: t.materiaal || null, breedteMm: t.breedteMm || null, hoogteMm: t.hoogteMm || null, diepteMm: t.diepteMm || null,
-    doorzichtigheid: t.doorzichtigheid || null
+    ralCode: t.ralCode || null, lakklasse: isOverkapping(t.product) ? null : t.lakklasse || null,
+    materiaal: isOverkapping(t.product) ? null : t.materiaal || null, breedteMm: t.breedteMm || null, hoogteMm: t.hoogteMm || null, diepteMm: t.diepteMm || null,
+    doorzichtigheid: isOverkapping(t.product) ? null : t.doorzichtigheid || null
   }
 }
 
@@ -96,6 +98,8 @@ export function TyperingVelden({ waarde, zet, afgeleid }: {
   const tweede = isPoort || p === 'vrij'
   const model = metModel(p)
   const modelSpan = tweede ? '' : 'lg:col-span-2'
+  const ok = isOverkapping(p)
+  const modelSpan2 = ok ? (tweede ? 'lg:col-span-2' : 'lg:col-span-3') : modelSpan
   const materiaalSpan = model ? '' : tweede ? 'lg:col-span-2' : 'lg:col-span-3'
   return (
     <div className="space-y-4 rounded-control bg-[#F3EEE4] p-4">
@@ -116,13 +120,13 @@ export function TyperingVelden({ waarde, zet, afgeleid }: {
             onChange={e => zet({ ...waarde, algemeneInfoVrij: e.target.value })} />
         ) : null}
         {model ? (
-          <Selecteer label="Model" optioneel className={modelSpan} value={waarde.model ?? ''} onChange={e => zet({ ...waarde, model: e.target.value || null })}>
+          <Selecteer label="Model" optioneel className={modelSpan2} value={waarde.model ?? ''} onChange={e => zet({ ...waarde, model: e.target.value || null })}>
             <option value="">Kies</option>
             {waarde.model && !POORTMODELLEN.includes(waarde.model) && <option value={waarde.model}>{waarde.model}</option>}
             {POORTMODELLEN.map(m => <option key={m} value={m}>{m}</option>)}
           </Selecteer>
         ) : null}
-        {vrijMateriaal(p) ? (
+        {ok ? null : vrijMateriaal(p) ? (
           <Invoer label="Materiaal" optioneel className={materiaalSpan} value={waarde.materiaal ?? ''} maxLength={120}
             onChange={e => zet({ ...waarde, materiaal: e.target.value })} />
         ) : (
@@ -145,10 +149,10 @@ export function TyperingVelden({ waarde, zet, afgeleid }: {
             ))}
           </div>
         </div>
-        <Selecteer label="Doorzichtigheid" optioneel value={waarde.doorzichtigheid ?? ''} onChange={e => zet({ ...waarde, doorzichtigheid: e.target.value || null })}>
+        {!ok && <Selecteer label="Doorzichtigheid" optioneel value={waarde.doorzichtigheid ?? ''} onChange={e => zet({ ...waarde, doorzichtigheid: e.target.value || null })}>
           <option value="">Kies</option>
           {DOORZICHTIGHEDEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
-        </Selecteer>
+        </Selecteer>}
         {/* Kleur als RAL-code met lakklasse, zoals in de productfiche (Tom 8 dec). */}
         <div>
           <span className="mb-1.5 block text-sm font-semibold text-inkt">Kleur (RAL) <span className="font-normal text-inkt-muted">· optioneel</span></span>
@@ -160,10 +164,10 @@ export function TyperingVelden({ waarde, zet, afgeleid }: {
             </p>
           )}
         </div>
-        <Selecteer label="Lakklasse" optioneel value={waarde.lakklasse ?? ''} onChange={e => zet({ ...waarde, lakklasse: e.target.value || null })}>
+        {!ok && <Selecteer label="Lakklasse" optioneel value={waarde.lakklasse ?? ''} onChange={e => zet({ ...waarde, lakklasse: e.target.value || null })}>
           <option value="">Kies</option>
           {LAKKLASSEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
-        </Selecteer>
+        </Selecteer>}
       </div>
     </div>
   )

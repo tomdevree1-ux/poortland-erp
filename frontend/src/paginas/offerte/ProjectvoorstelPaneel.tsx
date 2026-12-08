@@ -60,7 +60,7 @@ function samenvatting(i: Item) {
 // Zonder kader: de offerte zet project en offertelijnen samen in één blok (Tom 8 dec).
 function Kader({ titel, zonderKader, children }: { titel: string; zonderKader?: boolean; children: React.ReactNode }) {
   return zonderKader
-    ? <section><h3 className="mb-3 text-sm font-semibold uppercase tracking-[.14em] text-bronze-600">{titel}</h3>{children}</section>
+    ? <section>{children}</section>
     : <Paneel titel={titel}>{children}</Paneel>
 }
 
@@ -160,7 +160,7 @@ const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bew
           <div key={i.id ?? i.sleutel ?? `n${k}`} className="space-y-2 rounded-card border border-inkt/10 p-4">
             <div className="flex items-end gap-3">
               {/* Ook het hoofdproject krijgt een naam, zoals in het dossier (Tom 8 dec). */}
-              <Invoer label={i.hoofd ? 'Hoofdproject' : 'Subproject'} optioneel={i.hoofd}
+              <Invoer label={i.hoofd ? 'Hoofdproject' : 'Subproject'}
                 placeholder={i.hoofd ? 'bv. Poort vooraan' : 'bv. Poort oprit'} value={i.naam} maxLength={120} className="flex-1"
                 onChange={e => zet(k, { naam: e.target.value })} />
               {!i.hoofd && !i.id && (
@@ -176,8 +176,8 @@ const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bew
           </div>
         ))}
         <button type="button" onClick={() => zetItems(lijst => [...lijst, { hoofd: false, naam: '', sleutel: crypto.randomUUID() }])}
-          className="focusring flex w-full items-center justify-center gap-2 rounded-control border border-dashed border-inkt/20 py-2.5 text-sm font-semibold text-inkt-body hover:border-bronze-500 hover:text-bronze-600">
-          <Plus size={15} /> Subproject
+          className="focusring flex w-full items-center justify-center gap-2 rounded-card border-2 border-dashed border-bronze-500/50 bg-bronze-500/5 py-4 text-base font-semibold text-bronze-600 hover:border-bronze-500 hover:bg-bronze-500/10">
+          <Plus size={18} /> Subproject toevoegen
         </button>
         {projectId && <p className="text-xs text-inkt-muted">Dit past het project zelf aan. Een subproject verwijderen doe je in het dossier.</p>}
       </div>
