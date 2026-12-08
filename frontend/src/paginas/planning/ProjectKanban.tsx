@@ -4,11 +4,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { clsx } from 'clsx'
 import { api } from '../../lib/api'
-import { weergaveNaam } from '../../lib/formaat'
+import { adresRegels, weergaveNaam } from '../../lib/formaat'
 import { Melding } from '../../ui'
 import { ValideerVenster } from '../dossier/ProjectActies'
 import { NotitieKnop } from '../dossier/Notities'
-import { ARTIKEL_STATUSSEN, StatusKiezer, type Projectregel } from '../dossier/GlobaalOverzichtTab'
+import { ARTIKEL_STATUSSEN, StatusKiezer, ficheTekst, type Projectregel } from '../dossier/GlobaalOverzichtTab'
 import { inschattingTekst, type Inschatting } from '../../lib/types'
 
 /* Projectkanban (Tom 6 dec): elk project als kaart in de kolom van zijn status.
@@ -109,13 +109,14 @@ export default function ProjectKanban() {
                     }}
                     className={clsx('focusring block w-full cursor-grab rounded-control border border-inkt/10 bg-vlak-surface px-3 py-2 text-left shadow-sm transition hover:border-bronze-500 active:cursor-grabbing',
                       sleep === p.id && 'opacity-40', paneel?.project.id === p.id && 'border-bronze-500 ring-2 ring-bronze-500/30')}>
-                    <div className="truncate text-sm font-semibold text-inkt">{weergaveNaam(p.klant)}</div>
-                    <div className="truncate text-xs text-inkt-body">
-                      {p.dossierNummer ? `${p.dossierNummer} · ` : ''}{p.naam || `Project ${p.volgnummer}`}
+                    {/* Kaart: dossiernummer en naam, straat en huisnummer, postcode en gemeente (Tom 8 dec). */}
+                    <div className="truncate text-sm font-semibold text-inkt">
+                      {p.dossierNummer ? `${p.dossierNummer} · ` : ''}{weergaveNaam(p.klant)}
                     </div>
-                    {(p.klant.gemeente || p.werfadres) && (
-                      <div className="mt-0.5 truncate text-xs text-inkt-muted">{p.werfadres || p.klant.gemeente}</div>
-                    )}
+                    <div className="truncate text-xs text-inkt-body">{p.naam || `Project ${p.volgnummer}`}</div>
+                    {(p.werfadres ? adresRegels(p.werfadres) : [p.klant.gemeente].filter(Boolean)).map((r, i) => (
+                      <div key={i} className="truncate text-xs text-inkt-muted">{r}</div>
+                    ))}
                     {/* Inschatting van de plaatsing (Tom 7 dec). */}
                     {inschattingTekst(p.inschatting) && <div className="mt-0.5 truncate text-xs font-semibold text-bronze-600">{inschattingTekst(p.inschatting)}</div>}
                   </button>
@@ -245,7 +246,11 @@ function ArtikelPaneel({ project, rect, onSluit, onOpen }: {
                 <StatusKiezer regel={r} opties={ARTIKEL_STATUSSEN} bezig={false}
                   onKies={code => zetStatus.mutate({ id: r.id, status: code })} />
                 <span className="w-16 flex-none truncate font-mono text-xs text-inkt-muted">{r.artikelCode ?? ''}</span>
-                <span className="flex-1 text-sm text-inkt-body">{r.omschrijving}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm text-inkt-body">{r.omschrijving}</span>
+                  {/* Productfiche van de lijn, enkel wat ingevuld is (Tom 8 dec). */}
+                  {ficheTekst(r) && <span className="block text-xs text-inkt-muted">{ficheTekst(r)}</span>}
+                </span>
                 <span className="cijfers flex-none text-xs text-inkt-muted">{r.aantal}×</span>
                 {/* Notities bij deze lijn, journaalachtig met tijdstip en auteur (Tom 7 dec). */}
                 <NotitieKnop regelId={r.id} titel={`${r.artikelCode ? `${r.artikelCode} · ` : ''}${r.omschrijving}`} aantal={r.aantalNotities ?? 0} />

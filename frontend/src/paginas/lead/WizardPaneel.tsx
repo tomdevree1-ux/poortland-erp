@@ -14,8 +14,9 @@ export default function WizardPaneel({ groepen, bewerkbaar, onBewerk }: {
           <Paneel titel="Offerteaanvraag" actie={bewerkbaar && <PotloodKnop onClick={onBewerk} />}>
             {groepen.map(groep => (
               <section key={groep.titel} className="mb-4 last:mb-0">
-                <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-[.14em] text-bronze-600">{groep.titel}</h3>
-                <dl className="text-sm">
+                {/* Groepskop als band met achtergrond voor meer hiërarchie (Tom 8 dec). */}
+                <h3 className="mb-1 rounded-control bg-vlak-raised px-3 py-1.5 text-xs font-semibold uppercase tracking-[.14em] text-bronze-600">{groep.titel}</h3>
+                <dl className="px-3 text-sm">
                   {groep.velden.map((veld, i) => (
                     <div key={i} className="flex justify-between gap-4 border-b border-inkt/[.06] py-1.5 last:border-0">
                       <dt className="text-inkt-muted">{wizardLabel(veld.label)}</dt>

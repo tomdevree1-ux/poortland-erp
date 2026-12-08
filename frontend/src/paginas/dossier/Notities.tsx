@@ -75,9 +75,10 @@ export function NotitieJournaal({ regelId, onSluit, autoFocus, compact }: {
 
   return (
     <div className="flex flex-col gap-3">
-      <ol ref={lijstRef} className={clsx('space-y-3 overflow-y-auto rounded-card bg-vlak-raised p-4', compact ? 'max-h-56 min-h-[96px]' : 'max-h-[55vh] min-h-[200px]')}>
+      {/* Zonder commentaar geen leeg vlak, enkel het invoerveld (Tom 8 dec). */}
+      {notities?.length !== 0 && (
+      <ol ref={lijstRef} className={clsx('space-y-3 overflow-y-auto rounded-card bg-vlak-raised p-4', compact ? 'max-h-56' : 'max-h-[55vh]')}>
         {!notities ? <li className="text-sm text-inkt-muted">Laden…</li>
-          : notities.length === 0 ? <li className={clsx('text-center text-sm text-inkt-muted', compact ? 'py-4' : 'py-8')}>Nog geen commentaar bij deze lijn.</li>
           : notities.map(n => (
             <li key={n.id} className={clsx('flex flex-col', n.vanMij ? 'items-end' : 'items-start')}>
               <div className={clsx('max-w-[80%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm leading-relaxed text-inkt',
@@ -88,6 +89,7 @@ export function NotitieJournaal({ regelId, onSluit, autoFocus, compact }: {
             </li>
           ))}
       </ol>
+      )}
       <div>
         <textarea value={tekst} onChange={e => zetTekst(e.target.value)} rows={compact ? 2 : 3} autoFocus={autoFocus}
           aria-label="Nieuw commentaar"

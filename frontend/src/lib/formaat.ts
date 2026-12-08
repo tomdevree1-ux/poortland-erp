@@ -35,3 +35,11 @@ export const relatieveTijd = (iso?: string | null) => {
   if (dagen < 7) return `${dagen} dagen geleden`
   return datum(iso)
 }
+
+// Werfadres staat als een tekst ("Straat 9, 2000 Antwerpen"): splitsen op de laatste komma
+// zodat kaarten straat en huisnummer en postcode en gemeente op aparte regels tonen (Tom 8 dec).
+export const adresRegels = (adres?: string | null) => {
+  const t = (adres ?? '').trim()
+  const i = t.lastIndexOf(',')
+  return (i < 0 ? [t] : [t.slice(0, i).trim(), t.slice(i + 1).trim()]).filter(Boolean)
+}

@@ -958,6 +958,22 @@ function KenmerkBand({ kenmerk, onWijzig, vast }: { kenmerk: Kenmerk; onWijzig: 
 }
 
 // Samenvatting van de productfiche van een lijn voor de kolom Details.
+// Alles wat in de productfiche van een lijn is ingevuld, als korte tekst (Tom 8 dec):
+// getoond onder de lijn in het artikelpaneel van de planning. Lege velden vallen weg.
+export function ficheTekst(r: Projectregel) {
+  const kies = (lijst: { waarde: string; tekst: string }[], w?: string | null) => w ? lijst.find(o => o.waarde === w)?.tekst ?? w : null
+  const maat = r.maatStandaard ? 'Standaardmaat'
+    : [r.breedteMm, r.hoogteMm, r.diepteMm].some(Boolean) ? [r.breedteMm, r.hoogteMm, r.diepteMm].map(x => x ?? '?').join(' x ') + ' mm' : null
+  const met = (t: string | null, toe?: string | null) => t && toe ? `${t} (${toe})` : t
+  return [
+    r.model, kies(MATERIALEN, r.materiaal), maat, kies(DOORZICHTIGHEDEN, r.doorzichtigheid), kies(GEWICHTEN, r.gewicht),
+    r.leverancier ? `Leverancier ${r.leverancier}` : null,
+    met(kies(VOORBEHANDELINGEN, r.voorbehandeling), r.toeleverancierVoorbehandeling),
+    r.ralCode ? `RAL ${r.ralCode}` : null,
+    met(r.lakklasse ? `Lakklasse ${kies(LAKKLASSEN, r.lakklasse)}` : null, r.toeleverancierLakwerk)
+  ].filter(Boolean).join(' · ')
+}
+
 export function behandelingTekst(r: Projectregel) {
   const maat = r.maatStandaard ? 'Standaardmaat'
     : [r.breedteMm, r.hoogteMm, r.diepteMm].some(Boolean) ? [r.breedteMm, r.hoogteMm, r.diepteMm].map(x => x ?? '?').join(' x ') + ' mm' : null

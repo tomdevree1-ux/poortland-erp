@@ -24,6 +24,10 @@ export const wizardVeldLabels: Record<string, string> = {
   // Bovenaanzicht van de situatie
   typeOpening: 'Type opening',
   paal: 'Paal aan de poort',
+  paalLinks: 'Paal links',
+  paalRechts: 'Paal rechts',
+  aansluitingLinks: 'Aansluiting links',
+  aansluitingRechts: 'Aansluiting rechts',
   // Overkappingen
   uitvoering: 'Uitvoering',
   lengte: 'Lengte (cm)',
@@ -55,7 +59,7 @@ export const WIZARD_GROEPEN: { titel: string; sleutels: string[] }[] = [
   },
   {
     titel: 'Situatie ter plaatse',
-    sleutels: ['typeOpening', 'paal']
+    sleutels: ['typeOpening', 'paal', 'paalLinks', 'paalRechts', 'aansluitingLinks', 'aansluitingRechts']
   },
   {
     titel: 'Overkapping',

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { clsx } from 'clsx'
 import { api } from '../../lib/api'
-import { weergaveNaam } from '../../lib/formaat'
+import { adresRegels, weergaveNaam } from '../../lib/formaat'
 import type { PloegRij } from '../../lib/types'
 import { Invoer, Knop, Melding, Modaal, Selecteer } from '../../ui'
 
@@ -168,10 +168,12 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
         {k.project.dossierNummer && <span className="font-normal text-inkt-muted">· {k.project.dossierNummer}</span>}
       </div>
       <div className="truncate text-inkt-body">{weergaveNaam(k.project.klant ?? undefined)}</div>
-      {!compact && <div className="truncate text-inkt-muted">{k.project.werfadres}</div>}
-      {!compact && (
+      {/* Kaart: type, naam, straat en huisnummer, postcode en gemeente (Tom 8 dec). */}
+      {!compact && adresRegels(k.project.werfadres).map((r, i) => <div key={i} className="truncate text-inkt-muted">{r}</div>)}
+      {/* De ploeg lees je af aan de kleur, niet als tekst (Tom 8 dec). */}
+      {!compact && (schatTekst(k.geschatteUren) || k.plaatsers || k.transport) && (
         <div className="truncate text-inkt-muted">
-          {[k.ploeg ?? 'Geen ploeg', schatTekst(k.geschatteUren) && `geschat ${schatTekst(k.geschatteUren)}`,
+          {[schatTekst(k.geschatteUren) && `geschat ${schatTekst(k.geschatteUren)}`,
             k.plaatsers ? `${k.plaatsers} plaatsers` : null, k.transport].filter(Boolean).join(' · ')}
         </div>
       )}
@@ -184,6 +186,17 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
   return (
     <div className="space-y-4">
       {fout && <Melding soort="fout" onSluit={() => zetFout(undefined)}>{fout}</Melding>}
+      {/* Legende: welke kleur bij welke ploeg hoort, want de kaarten tonen de ploeg enkel als kleur. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-inkt-muted">
+        {ploegen.filter(p => p.isActief).map(p => (
+          <span key={p.id} className="inline-flex items-center gap-1.5">
+            <span className={clsx('h-3 w-3 rounded-[3px] border-l-[3px]', kleurVan(p.id))} />{p.naam}
+          </span>
+        ))}
+        <span className="inline-flex items-center gap-1.5">
+          <span className={clsx('h-3 w-3 rounded-[3px] border border-l-[3px]', kleurVan(null))} />Geen ploeg
+        </span>
+      </div>
 
       {maand ? (
         <div className="grid gap-px overflow-hidden rounded-control border border-inkt/10 bg-inkt/10"
@@ -295,7 +308,6 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
                   className={clsx('cursor-grab rounded-control border border-l-[3px] bg-white px-3 py-2 text-xs shadow-sm hover:border-bronze-500 active:cursor-grabbing',
                     k.ploegId ? kleurVan(k.ploegId) : 'border-inkt/15', sleep?.id === k.id && 'opacity-40')}>
                   {kaartInhoud(k)}
-                  <div className="mt-1 text-inkt-muted">{k.lijnen} {k.lijnen === 1 ? 'lijn' : 'lijnen'}</div>
                 </div>
               ))}
             </div>

@@ -186,36 +186,50 @@ export default function Planning() {
       <PaginaKop titel="Planning" />
       {fout && <div className="mb-4"><Melding soort="fout">{fout}</Melding></div>}
 
-      <div className="mb-4 flex items-center justify-between gap-4">
-        <div className="flex gap-1 rounded-control border border-inkt/10 p-1">
-          {([['projecten', 'Projecten'], ['ploegen', 'Ploegen']] as [Weergave, string][]).map(([w, t]) => (
-            <button key={w} type="button" onClick={() => zetWeergave(w)}
-              className={clsx('focusring rounded-[6px] px-3 py-1.5 text-sm font-semibold transition',
-                weergave === w ? 'bg-bronze-500 text-forest-950' : 'text-inkt-muted hover:text-inkt')}>
-              {t}
-            </button>
-          ))}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="flex gap-1 rounded-control border border-inkt/10 p-1">
+            {([['projecten', 'Projecten'], ['ploegen', 'Ploegen']] as [Weergave, string][]).map(([w, t]) => (
+              <button key={w} type="button" onClick={() => zetWeergave(w)}
+                className={clsx('focusring rounded-[6px] px-3 py-1.5 text-sm font-semibold transition',
+                  weergave === w ? 'bg-bronze-500 text-forest-950' : 'text-inkt-muted hover:text-inkt')}>
+                {t}
+              </button>
+            ))}
+          </div>
+          {weergave === 'ploegen' && (
+            /* Navigatie compact links naast de weergave (Tom 8 dec): Vandaag, pijlen en de periode. */
+            <div className="flex items-center gap-1">
+              <button type="button" onClick={() => {
+                const nu = new Date(); nu.setHours(0, 0, 0, 0)
+                zetDagSel(!toonWeekend && isWeekend(nu) ? volgendeDag(nu, 1) : nu)
+                zetStart(maandagVan(nu))
+                zetMaand(new Date(nu.getFullYear(), nu.getMonth(), 1))
+              }} className="focusring mr-1 rounded-control border border-inkt/15 px-2.5 py-1 text-xs font-semibold text-inkt hover:border-bronze-500">Vandaag</button>
+              <button type="button" aria-label="Vorige" onClick={() => periode === 'dag' ? zetDagSel(d => volgendeDag(d, -1))
+                : periode === 'week' ? zetStart(s => plusDagen(s, -7)) : zetMaand(m => new Date(m.getFullYear(), m.getMonth() - 1, 1))}
+                className="focusring flex h-7 w-7 items-center justify-center rounded-control text-inkt-muted hover:bg-inkt/5 hover:text-inkt">←</button>
+              <button type="button" aria-label="Volgende" onClick={() => periode === 'dag' ? zetDagSel(d => volgendeDag(d, 1))
+                : periode === 'week' ? zetStart(s => plusDagen(s, 7)) : zetMaand(m => new Date(m.getFullYear(), m.getMonth() + 1, 1))}
+                className="focusring flex h-7 w-7 items-center justify-center rounded-control text-inkt-muted hover:bg-inkt/5 hover:text-inkt">→</button>
+              <div className="ml-1 text-sm font-semibold capitalize text-inkt">
+                {periode === 'dag' ? new Intl.DateTimeFormat('nl-BE', { weekday: 'long', day: '2-digit', month: 'long' }).format(dagSel)
+                  : periode === 'week' ? weekTekst : maandTekst}
+              </div>
+            </div>
+          )}
         </div>
         {weergave === 'ploegen' && (
           <div className="flex items-center gap-3">
             {/* Ploegen beheren hoort bij de ploegweergave; inplannen gaat via de + in een cel (Tom 6 dec). */}
             <Knop variant="ghost" onClick={openPloegNieuw}>Ploegen beheren</Knop>
-            <div className="flex gap-1 rounded-control border border-inkt/10 p-1">
-              {([['dag', 'Dag'], ['week', 'Week'], ['maand', 'Maand']] as [Periode, string][]).map(([w, t]) => (
-                <button key={w} type="button" onClick={() => zetPeriode(w)}
-                  className={clsx('focusring rounded-[6px] px-3 py-1 text-sm font-semibold transition',
-                    periode === w ? 'bg-bronze-500/20 text-bronze-600' : 'text-inkt-muted hover:text-inkt')}>{t}</button>
-              ))}
-            </div>
+            {/* Periode als keuzelijst (Tom 8 dec). */}
+            <Selecteer klein className="w-28" aria-label="Periode" value={periode} onChange={e => zetPeriode(e.target.value as Periode)}>
+              <option value="dag">Dag</option>
+              <option value="week">Week</option>
+              <option value="maand">Maand</option>
+            </Selecteer>
             <Selectievak checked={toonWeekend} onChange={zetToonWeekend}>Weekend</Selectievak>
-            <Knop variant="ghost" onClick={() => periode === 'dag' ? zetDagSel(d => volgendeDag(d, -1))
-              : periode === 'week' ? zetStart(s => plusDagen(s, -7)) : zetMaand(m => new Date(m.getFullYear(), m.getMonth() - 1, 1))}>←</Knop>
-            <div className="w-52 text-center text-sm font-semibold capitalize text-inkt">
-              {periode === 'dag' ? new Intl.DateTimeFormat('nl-BE', { weekday: 'long', day: '2-digit', month: 'long' }).format(dagSel)
-                : periode === 'week' ? weekTekst : maandTekst}
-            </div>
-            <Knop variant="ghost" onClick={() => periode === 'dag' ? zetDagSel(d => volgendeDag(d, 1))
-              : periode === 'week' ? zetStart(s => plusDagen(s, 7)) : zetMaand(m => new Date(m.getFullYear(), m.getMonth() + 1, 1))}>→</Knop>
           </div>
         )}
       </div>
