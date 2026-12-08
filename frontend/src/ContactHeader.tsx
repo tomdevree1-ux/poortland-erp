@@ -120,7 +120,8 @@ export default function ContactHeader({ gegevens, links, bewerkbaar, onBewaar }:
         {veld('Gemeente', 'gemeente')}
         {gegevens.bedrijf && veld('Bedrijfsnaam', 'bedrijfsnaam')}
         {gegevens.uitgebreid && veld('Mobiel', 'mobiel')}
-        {gegevens.uitgebreid && veld('Facturatie email', 'facturatieEmail')}
+        {/* Facturatie email enkel tonen als ze ingevuld is of tijdens het bewerken (Tom 8 dec). */}
+        {gegevens.uitgebreid && (open || !!gegevens.facturatieEmail) && veld('Facturatie email', 'facturatieEmail')}
         {gegevens.bedrijf && veld('Btw nummer', 'btwNummer')}
         {/* Enkel bij een bedrijf: een particulier is nooit btw-plichtig (Tom 6 dec). */}
         {gegevens.uitgebreid && gegevens.bedrijf && (
