@@ -29,6 +29,11 @@ public class FoutFilter : IExceptionFilter
                 },
             _ => (500, "Er ging onverwacht iets mis.")
         };
+        // Een onverwachte fout altijd loggen met de volledige stack: het antwoord aan de
+        // gebruiker blijft kort, maar zonder log is de oorzaak onvindbaar (audit 8 dec).
+        if (status >= 500)
+            context.HttpContext.RequestServices.GetService<ILogger<FoutFilter>>()?
+                .LogError(context.Exception, "Onverwachte fout op {Methode} {Pad}", context.HttpContext.Request.Method, context.HttpContext.Request.Path);
         context.Result = new Microsoft.AspNetCore.Mvc.ObjectResult(new { fout = boodschap }) { StatusCode = status };
         context.ExceptionHandled = status < 500;
     }
