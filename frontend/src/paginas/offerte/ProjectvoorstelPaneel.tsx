@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useState, type ReactNode } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
 import { api } from '../../lib/api'
@@ -79,8 +79,14 @@ const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bew
   const bron = projectId ? (samenstelling ? uitProject(samenstelling) : null) : uitOfferte(offerte)
   const bronSleutel = JSON.stringify(bron)
   const [items, zetItems] = useState<Item[]>(bron ?? [])
-  // Buiten de bewerkmodus volgt het blok altijd de bron.
-  useEffect(() => { if (!bewerkbaar && bron) zetItems(bron) }, [bronSleutel, bewerkbaar]) // eslint-disable-line react-hooks/exhaustive-deps
+  const geladen = useRef(!!bron)
+  // Buiten de bewerkmodus volgt het blok altijd de bron. Een nieuwe offerte in een dossier opent
+  // meteen in bewerkmodus terwijl het project nog laadt: dan het project overnemen zodra het er
+  // is, anders ontbrak het hoofdproject en bleven enkel nieuwe subprojecten over (Tom 8 dec).
+  useEffect(() => {
+    if (!bron) return
+    if (!bewerkbaar || !geladen.current) { zetItems(bron); geladen.current = true }
+  }, [bronSleutel, bewerkbaar]) // eslint-disable-line react-hooks/exhaustive-deps
   // De offertelijnen groeperen per (sub)project: geef de groepen door aan de editor.
   const groepSleutel = JSON.stringify(items.map(i => [i.sleutel ?? null, i.naam]))
   useEffect(() => {
@@ -162,6 +168,8 @@ const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bew
     )
   }
 
+  // Bewerken pas als het project geladen is: geen subprojecten toevoegen zonder hoofdproject.
+  if (!geladen.current) return null
   return (
     <Kader titel={titel} zonderKader={zonderKader}>
       <div className="space-y-4">

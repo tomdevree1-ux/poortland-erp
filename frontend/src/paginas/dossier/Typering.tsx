@@ -108,13 +108,13 @@ export function TyperingVelden({ waarde, zet, afgeleid }: {
     <div className="space-y-4 rounded-control bg-[#F3EEE4] p-4">
       {/* Eerst het product, bij een poort het type; daarna model en materiaal (Tom 8 dec). */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Selecteer label="Product" optioneel value={p ?? ''}
+        <Selecteer label="Product" value={p ?? ''}
           onChange={e => zet({ ...waarde, product: e.target.value || null, productType: e.target.value === p ? waarde.productType : null })}>
           <option value="">Kies</option>
           {PRODUCTEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
         </Selecteer>
         {types ? (
-          <Selecteer label="Type" optioneel className={ok ? 'lg:col-span-3' : ''} value={waarde.productType ?? ''} onChange={e => zet({ ...waarde, productType: e.target.value || null })}>
+          <Selecteer label="Type" className={ok ? 'lg:col-span-3' : ''} value={waarde.productType ?? ''} onChange={e => zet({ ...waarde, productType: e.target.value || null })}>
             <option value="">Kies</option>
             {types.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
           </Selecteer>
@@ -123,17 +123,17 @@ export function TyperingVelden({ waarde, zet, afgeleid }: {
             onChange={e => zet({ ...waarde, algemeneInfoVrij: e.target.value })} />
         ) : null}
         {model ? (
-          <Selecteer label="Model" optioneel className={modelSpan} value={waarde.model ?? ''} onChange={e => zet({ ...waarde, model: e.target.value || null })}>
+          <Selecteer label="Model" className={modelSpan} value={waarde.model ?? ''} onChange={e => zet({ ...waarde, model: e.target.value || null })}>
             <option value="">Kies</option>
             {waarde.model && !POORTMODELLEN.includes(waarde.model) && <option value={waarde.model}>{waarde.model}</option>}
             {POORTMODELLEN.map(m => <option key={m} value={m}>{m}</option>)}
           </Selecteer>
         ) : null}
         {ok ? null : vrijMateriaal(p) ? (
-          <Invoer label="Materiaal" optioneel className={materiaalSpan} value={waarde.materiaal ?? ''} maxLength={120}
+          <Invoer label="Materiaal" className={materiaalSpan} value={waarde.materiaal ?? ''} maxLength={120}
             onChange={e => zet({ ...waarde, materiaal: e.target.value })} />
         ) : (
-          <Selecteer label="Materiaal" optioneel className={materiaalSpan} value={waarde.materiaal ?? ''} onChange={e => zet({ ...waarde, materiaal: e.target.value || null })}>
+          <Selecteer label="Materiaal" className={materiaalSpan} value={waarde.materiaal ?? ''} onChange={e => zet({ ...waarde, materiaal: e.target.value || null })}>
             <option value="">Kies</option>
             {waarde.materiaal && !MATERIALEN.some(o => o.waarde === waarde.materiaal) && <option value={waarde.materiaal}>{waarde.materiaal}</option>}
             {MATERIALEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
@@ -142,7 +142,7 @@ export function TyperingVelden({ waarde, zet, afgeleid }: {
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div>
-          <span className="mb-1.5 block text-sm font-semibold text-inkt">B x H x D (mm) <span className="font-normal text-inkt-muted">· optioneel</span></span>
+          <span className="mb-1.5 block text-sm font-semibold text-inkt">B x H x D (mm)</span>
           <div className="flex items-center gap-2">
             {(['breedteMm', 'hoogteMm', 'diepteMm'] as const).map((k, i) => (
               <input key={k} inputMode="numeric" aria-label={['Breedte', 'Hoogte', 'Diepte'][i]} placeholder={'BHD'[i]}
@@ -152,13 +152,13 @@ export function TyperingVelden({ waarde, zet, afgeleid }: {
             ))}
           </div>
         </div>
-        {!ok && <Selecteer label="Doorzichtigheid" optioneel value={waarde.doorzichtigheid ?? ''} onChange={e => zet({ ...waarde, doorzichtigheid: e.target.value || null })}>
+        {!ok && <Selecteer label="Doorzichtigheid" value={waarde.doorzichtigheid ?? ''} onChange={e => zet({ ...waarde, doorzichtigheid: e.target.value || null })}>
           <option value="">Kies</option>
           {DOORZICHTIGHEDEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
         </Selecteer>}
         {/* Kleur als RAL-code met lakklasse, zoals in de productfiche (Tom 8 dec). */}
         <div>
-          <span className="mb-1.5 block text-sm font-semibold text-inkt">Kleur (RAL) <span className="font-normal text-inkt-muted">· optioneel</span></span>
+          <span className="mb-1.5 block text-sm font-semibold text-inkt">Kleur (RAL)</span>
           <RalKiezer waarde={waarde.ralCode ?? ''} onKies={c => zet({ ...waarde, ralCode: c || null })} />
           {!waarde.ralCode && (afgeleid || waarde.kleur) && (
             <p className="mt-1 text-xs text-inkt-muted">
@@ -167,7 +167,7 @@ export function TyperingVelden({ waarde, zet, afgeleid }: {
             </p>
           )}
         </div>
-        {!ok && <Selecteer label="Lakklasse" optioneel value={waarde.lakklasse ?? ''} onChange={e => zet({ ...waarde, lakklasse: e.target.value || null })}>
+        {!ok && <Selecteer label="Lakklasse" value={waarde.lakklasse ?? ''} onChange={e => zet({ ...waarde, lakklasse: e.target.value || null })}>
           <option value="">Kies</option>
           {LAKKLASSEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
         </Selecteer>}
