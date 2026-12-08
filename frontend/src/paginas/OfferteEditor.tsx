@@ -437,7 +437,13 @@ export default function OfferteEditor() {
         {/* Project en offertelijnen in één blok (Tom 8 dec): eerst het project (voorstel op de offerte
             of het project zelf, TS-05 L19), dan de lijnen per (sub)project. */}
         <Paneel titel="Project en offertelijnen">
-          {offerte && <ProjectvoorstelPaneel ref={voorstel} offerte={offerte} bewerkbaar={bewerkbaar} onGroepen={zetGroepen} zonderKader lijnen={lijnenVoor} />}
+          {offerte && <ProjectvoorstelPaneel ref={voorstel} offerte={offerte} bewerkbaar={bewerkbaar} onGroepen={zetGroepen} zonderKader lijnen={lijnenVoor}
+            aantalLijnen={g => regels.filter(r => groepVan(r) === g && r.omschrijving.trim()).length}
+            onGroepWeg={(weg, nieuwHoofd) => {
+              // Lijnen van het weggehaalde project gaan mee weg; die van het nieuwe hoofdproject schuiven door (Tom 8 dec).
+              zetRegels(lijst => lijst.filter(r => groepVan(r) !== weg).map(r => nieuwHoofd && r.groep === nieuwHoofd ? { ...r, groep: null } : r))
+              zetRegelFouten({})
+            }} />}
           {regels.length === 0 && !bewerkbaar && <p className="mt-4 text-sm text-inkt-muted">Nog geen offertelijnen.</p>}
 
           <div className="mt-6 flex justify-end">
