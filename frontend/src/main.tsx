@@ -8,6 +8,10 @@ import { supabase } from './lib/supabase'
 import AppSchil from './AppSchil'
 import Aanmelden from './paginas/Aanmelden'
 import './stijl.css'
+import { installeerTooltips } from './lib/tooltip'
+
+// Uitleg bij knoppen verschijnt meteen, in de huisstijl (Tom 8 dec).
+installeerTooltips()
 
 /* Na een uitrol verdwijnen de oude gehashte bundels van de server. Een tabblad
    dat al open stond vraagt er dan een op die er niet meer is en breekt met de

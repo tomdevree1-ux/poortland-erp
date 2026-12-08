@@ -96,9 +96,9 @@ export default function VerzendWizard({ offerteId, open, onSluit }:
               </select>
             )}
           </div>
-          <Invoer label="Onderwerp" value={onderwerp} onChange={e => zetOnderwerp(e.target.value)} required />
-          <TekstVak label="Bericht" rows={9} value={tekst} onChange={e => zetTekst(e.target.value)} required />
-          <div className="rounded-control border border-inkt/10 bg-white px-4 py-4">
+          <Invoer label="Onderwerp" className="[&_input]:bg-white" value={onderwerp} onChange={e => zetOnderwerp(e.target.value)} required />
+          <TekstVak label="Bericht" className="[&_textarea]:bg-white" rows={9} value={tekst} onChange={e => zetTekst(e.target.value)} required />
+          <div className="rounded-control border border-inkt/10 bg-[#F3EEE4] px-4 py-4">
             <div className="mb-3 text-xs text-inkt-muted">Handtekening</div>
             <div dangerouslySetInnerHTML={{ __html: voorstel.handtekeningHtml }} />
           </div>

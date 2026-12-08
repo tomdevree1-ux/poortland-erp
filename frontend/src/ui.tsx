@@ -529,14 +529,15 @@ export function Modaal({ open, titel, children, onSluit, breed, extraBreed, donk
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-forest-950/50 p-4" onClick={onSluit}>
       <div ref={venster} role="dialog" aria-modal="true" aria-label={titel}
-        className={clsx('relative max-h-[90vh] w-full overflow-y-auto overflow-x-hidden rounded-card text-left border border-inkt/10 bg-vlak-surface shadow-xl',
-          donkereKop ? 'p-0' : 'p-6', extraBreed ? 'max-w-5xl' : breed ? 'max-w-2xl' : 'max-w-lg')}
+        className={clsx('relative max-h-[90vh] w-full overflow-y-auto overflow-x-hidden rounded-card text-left bg-vlak-surface shadow-xl',
+          // Bij een donkere kop geen lichte rand: die gaf een wit lijntje rond de balk (Tom 8 dec).
+          donkereKop ? 'p-0' : 'border border-inkt/10 p-6', extraBreed ? 'max-w-5xl' : breed ? 'max-w-2xl' : 'max-w-lg')}
         onClick={e => e.stopPropagation()}>
         <button type="button" onClick={onSluit} aria-label="Sluiten"
           className={clsx('focusring absolute right-4 top-4 z-10 flex h-8 w-8 items-center justify-center rounded-control text-xl leading-none',
             donkereKop ? 'text-[#CFC6AD] hover:bg-white/10 hover:text-white' : 'text-inkt-muted hover:bg-inkt/[.06] hover:text-inkt')}>×</button>
         {donkereKop ? (
-          <div className="flex items-baseline gap-4 bg-[#2A3329] px-6 py-4 pr-14">
+          <div className="-mb-px flex items-baseline gap-4 bg-[#2A3329] px-6 py-4 pr-14">
             <h2 className="font-display text-2xl font-medium text-[#F4EEE1]">{titel}</h2>
             {onderTitel && <span className="text-sm text-[#C9BC9C]">{onderTitel}</span>}
           </div>
