@@ -29,7 +29,7 @@ export function RalKiezer({ waarde, onKies }: { waarde: string; onKies: (code: s
   const gekozen = RAL_KLEUREN.find(k => k.code === waarde)
   const t = term.trim().toLowerCase().replace(/^ral\s*/, '')
   const populairCodes = (populair ?? []).map(p => p.code)
-  const treffers = RAL_KLEUREN.filter(k => !t || k.code.startsWith(t) || k.naam.toLowerCase().includes(t))
+  const treffers = RAL_KLEUREN.filter(k => !t || k.code.startsWith(t) || k.naam.toLowerCase().includes(t) || k.en.toLowerCase().includes(t))
   const bovenaan = populairCodes.map(c => treffers.find(k => k.code === c)).filter((k): k is RalKleur => !!k)
   const rest = treffers.filter(k => !populairCodes.includes(k.code))
   const kies = (k: RalKleur) => { onKies(k.code); zetTerm(''); zetOpen(false) }

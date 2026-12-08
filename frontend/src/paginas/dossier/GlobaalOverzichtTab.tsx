@@ -787,7 +787,7 @@ function NieuweRegel({ waarde, zet, opdracht, werksoort, bezig, onBewaar, onAnnu
           <span className="mb-1.5 block text-sm font-semibold text-inkt-body">Opdracht</span>
           <textarea autoFocus rows={3} value={waarde.omschrijving} placeholder={OPDRACHT_VOORBEELD[werksoort] ?? ''}
             onChange={e => zet({ ...waarde, omschrijving: e.target.value })}
-            className="focusring w-full rounded-control border border-inkt/15 bg-vlak-surface px-3 py-2 text-sm" />
+            className="focusring w-full rounded-control border border-inkt/15 bg-white px-3 py-2 text-sm" />
         </label>
         <div className="space-y-3 md:col-span-2">
           <Selecteer label="Soort" value={waarde.opdrachtSoort} onChange={e => zet({ ...waarde, opdrachtSoort: e.target.value })}>
@@ -1213,13 +1213,13 @@ function BoomKop({ naam, actief, onKies, typering, afgeleid, gegevens, hoofd, kn
         onBlur={e => { if (!(e.relatedTarget as Element | null)?.closest?.('[data-zwevend]')) zetOpen(false) }}
         className="focusring min-w-0 flex-1 truncate text-left text-sm font-semibold text-inkt">{naam}</button>
       {knoppen}
-      <Zwevend anker={anker} open={open} breedte={300} maxHoogte={420}>
+      <Zwevend anker={anker} open={open} breedte={440} maxHoogte={480}>
         <div className="p-4 text-sm">
           <div className="mb-3 border-b border-inkt/[.07] pb-2 font-semibold text-inkt">{naam}</div>
           {gevuld.length === 0 ? <p className="text-xs text-inkt-muted">Nog niets ingevuld. Vul de gegevens in met het potlood.</p> : (
             <dl className="space-y-2.5">
               {gevuld.map(([l, w]) => (
-                <div key={l} className="grid grid-cols-[100px_1fr] items-baseline gap-3">
+                <div key={l} className="grid grid-cols-[130px_1fr] items-baseline gap-4">
                   <dt className="text-2xs font-semibold uppercase tracking-wider text-inkt-faint">{l}</dt>
                   <dd className="leading-snug text-inkt-body">{w}</dd>
                 </div>

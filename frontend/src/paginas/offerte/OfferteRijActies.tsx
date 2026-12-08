@@ -61,9 +61,12 @@ export default function OfferteRijActies({ offerte, magBewerken = true, onGewijz
       {magBewerken && (s === 'nieuw' || s === 'verlopen') &&
         <button type="button" className={knopCls} title="Verzenden" aria-label="Verzenden"
           onClick={() => zetVerzendOpen(true)}><Send size={15} strokeWidth={1.8} /></button>}
-      {magBewerken && s === 'verzonden' && <>
+      {/* Akkoord van de klant (Tom 8 dec): één venster voor e-mail, telefoon, papier ... met optioneel bewijs.
+          Ook bij een offerte die buiten het platform verstuurd werd (nog Nieuw) of verlopen is. */}
+      {magBewerken && (s === 'nieuw' || s === 'verzonden' || s === 'verlopen') &&
         <button type="button" className={knopCls} title="Akkoord van de klant" aria-label="Akkoord van de klant"
-          disabled={akkoord.isPending} onClick={() => akkoord.mutate()}><Check size={16} strokeWidth={2} /></button>
+          onClick={() => zetManueelOpen(true)}><Check size={16} strokeWidth={2} /></button>}
+      {magBewerken && s === 'verzonden' && <>
         <button type="button" className={knopCls} title="Geweigerd door de klant" aria-label="Geweigerd door de klant"
           onClick={() => zetWeigerOpen(true)}><X size={16} strokeWidth={2} /></button>
       </>}
@@ -74,10 +77,6 @@ export default function OfferteRijActies({ offerte, magBewerken = true, onGewijz
       {offerte.signature &&
         <button type="button" className={knopCls} title="Getekend document openen" aria-label="Getekend document openen"
           onClick={() => openGetekend(offerte.id)}><FileCheck size={15} strokeWidth={1.8} /></button>}
-      {/* Manually signed version: paper signature uploaded, counts as approval (Tom 7 Dec, 0077). */}
-      {magBewerken && (s === 'nieuw' || s === 'verzonden' || s === 'verlopen') &&
-        <button type="button" className={knopCls} title="Getekende versie opladen" aria-label="Getekende versie opladen"
-          onClick={() => zetManueelOpen(true)}><FileSignature size={15} strokeWidth={1.8} /></button>}
       {magBewerken && s === 'nieuw' &&
         <button type="button" className={knopCls.replace('hover:text-bronze-600', 'hover:text-corten-600')} title="Offerte verwijderen" aria-label="Offerte verwijderen"
           onClick={() => zetVerwijderOpen(true)}><Trash2 size={15} strokeWidth={1.8} /></button>}
@@ -114,11 +113,11 @@ export default function OfferteRijActies({ offerte, magBewerken = true, onGewijz
 }
 
 const KANALEN: [string, string][] = [
-  ['post', 'Per post'], ['email', 'Per e-mail (gescand)'], ['office', 'Afgegeven op kantoor'],
+  ['email', 'Per e-mail'], ['phone', 'Telefonisch'], ['post', 'Per post'], ['office', 'Afgegeven op kantoor'],
   ['site_visit', 'Bij het plaatsbezoek'], ['whatsapp', 'Via WhatsApp'], ['other', 'Anders']
 ]
 export const kanaalTekst = (c?: string | null) => ({
-  post: 'post', email: 'e-mail', office: 'kantoor', site_visit: 'plaatsbezoek', whatsapp: 'WhatsApp', other: 'anders'
+  post: 'post', email: 'e-mail', phone: 'telefoon', office: 'kantoor', site_visit: 'plaatsbezoek', whatsapp: 'WhatsApp', other: 'anders'
 } as Record<string, string>)[c ?? ''] ?? ''
 
 /* Label next to the status: online or manual, and how a manual one came in. A click opens
@@ -126,8 +125,8 @@ export const kanaalTekst = (c?: string | null) => ({
 export function SignatureLabel({ signature, quoteId }: { signature?: Signature | null; quoteId?: string }) {
   if (!signature) return null
   const tekst = signature.provider === 'manual'
-    ? `Getekend · manueel${signature.channel ? ` (${kanaalTekst(signature.channel)})` : ''}`
-    : 'Getekend · online'
+    ? `Akkoord${signature.channel ? ` · ${kanaalTekst(signature.channel)}` : ''}`
+    : 'Getekend · e-sign'
   const cls = 'inline-flex items-center gap-1 rounded-chip bg-olive-500/[.16] px-2 py-0.5 text-[11px] font-semibold text-olive-600'
   if (!quoteId) return <span className={cls} title={signature.signedAt ? new Date(signature.signedAt).toLocaleDateString('nl-BE') : undefined}><FileSignature size={12} />{tekst}</span>
   return (
@@ -145,7 +144,7 @@ export async function openGetekend(quoteId: string) {
   } catch { venster?.close() }
 }
 
-function ManueelVenster({ offerte, onSluit, onKlaar }: { offerte: Rij; onSluit: () => void; onKlaar: () => void }) {
+export function ManueelVenster({ offerte, onSluit, onKlaar }: { offerte: Rij; onSluit: () => void; onKlaar: () => void }) {
   const vandaag = new Date().toISOString().slice(0, 10)
   const [bestand, zetBestand] = useState<File | null>(null)
   const [kanaal, zetKanaal] = useState('')
@@ -156,7 +155,7 @@ function ManueelVenster({ offerte, onSluit, onKlaar }: { offerte: Rij; onSluit: 
   const opladen = useMutation({
     mutationFn: () => {
       const form = new FormData()
-      form.append('file', bestand!)
+      if (bestand) form.append('file', bestand)
       form.append('channel', kanaal)
       form.append('signedOn', datum)
       if (naam.trim()) form.append('signerName', naam.trim())
@@ -167,36 +166,36 @@ function ManueelVenster({ offerte, onSluit, onKlaar }: { offerte: Rij; onSluit: 
     onError: f => zetFout((f as Error).message)
   })
   return (
-    <Modaal open titel={`Getekende versie · ${offerte.nummer} v${offerte.versieOfferte}`} onSluit={onSluit}>
+    <Modaal open titel={`Akkoord van de klant · ${offerte.nummer} v${offerte.versieOfferte}`} onSluit={onSluit}>
       <form className="space-y-4" onSubmit={e => {
         e.preventDefault()
-        if (!bestand) { zetFout('Kies het getekende bestand.'); return }
-        if (!kanaal) { zetFout('Kies hoe de getekende offerte binnenkwam.'); return }
+        if (!kanaal) { zetFout('Kies hoe het akkoord binnenkwam.'); return }
         zetFout(undefined); opladen.mutate()
       }}>
         <p className="text-sm text-inkt-body">
-          Laad de offerte op die de klant op papier tekende. Dit geldt als akkoord: de offerte wordt goedgekeurd
-          en de order wordt aangemaakt. Het bestand wordt bewaard en kan daarna niet meer gewijzigd worden.
+          Registreer het akkoord van de klant, bijvoorbeeld per e-mail, telefonisch of op papier. De offerte wordt
+          goedgekeurd en de order wordt aangemaakt. Voeg als bewijs de e-mail, de getekende offerte of een foto toe;
+          dat bestand wordt bewaard en kan daarna niet meer gewijzigd worden.
         </p>
         <div>
-          <span className="mb-1 block text-sm font-medium text-inkt-body">Getekend bestand (pdf of foto, max. 20 MB)</span>
-          <input type="file" accept="application/pdf,image/jpeg,image/png,image/heic"
+          <span className="mb-1 block text-sm font-medium text-inkt-body">Bewijs (pdf, foto of e-mail als .eml, max. 20 MB) <span className="font-normal text-inkt-faint">· optioneel</span></span>
+          <input type="file" accept="application/pdf,image/jpeg,image/png,image/heic,message/rfc822,.eml"
             onChange={e => zetBestand(e.target.files?.[0] ?? null)}
             className="block w-full text-sm text-inkt-body file:mr-3 file:rounded-control file:border-0 file:bg-bronze-500/15 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-bronze-600" />
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Selecteer label="Binnengekomen via" value={kanaal} onChange={e => zetKanaal(e.target.value)}>
+          <Selecteer label="Akkoord via" value={kanaal} onChange={e => zetKanaal(e.target.value)}>
             <option value="">Kies</option>
             {KANALEN.map(([w, t]) => <option key={w} value={w}>{t}</option>)}
           </Selecteer>
-          <Invoer label="Getekend op" type="date" max={vandaag} value={datum} onChange={e => zetDatum(e.target.value)} required />
+          <Invoer label="Datum van het akkoord" type="date" max={vandaag} value={datum} onChange={e => zetDatum(e.target.value)} required />
         </div>
-        <Invoer label="Naam van wie tekende" optioneel value={naam} onChange={e => zetNaam(e.target.value)} />
+        <Invoer label="Naam van wie akkoord gaf" optioneel value={naam} onChange={e => zetNaam(e.target.value)} />
         <TekstVak label="Opmerking" optioneel rows={2} value={opmerking} onChange={e => zetOpmerking(e.target.value)} />
         {fout && <Melding soort="fout">{fout}</Melding>}
         <div className="flex justify-end gap-2">
           <Knop type="button" variant="ghost" onClick={onSluit}>Annuleren</Knop>
-          <Knop variant="primair" disabled={opladen.isPending}>{opladen.isPending ? 'Bezig…' : 'Opladen en goedkeuren'}</Knop>
+          <Knop variant="primair" disabled={opladen.isPending}>{opladen.isPending ? 'Bezig…' : 'Akkoord registreren'}</Knop>
         </div>
       </form>
     </Modaal>

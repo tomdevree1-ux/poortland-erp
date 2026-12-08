@@ -8,6 +8,7 @@ import { datum, euro } from '../lib/formaat'
 import type { BtwTarief, Lead, Offerte, Offerteregel } from '../lib/types'
 import VerzendWizard from './VerzendWizard'
 import ProjectvoorstelPaneel, { type Groep, type VoorstelHandle } from './offerte/ProjectvoorstelPaneel'
+import { ManueelVenster } from './offerte/OfferteRijActies'
 import ContactHeader, { bewaarNaarBron, contactUit, KopChip } from '../ContactHeader'
 import { buzz, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, useEscAnnuleer, TekstVak, Th, statusTekst } from '../ui'
 
@@ -107,6 +108,7 @@ export default function OfferteEditor() {
   const [model, zetModel] = useState('')
   const voorstel = useRef<VoorstelHandle>(null)
   // Groepen voor de lijnen: hoofdproject en subprojecten uit het blok Project (Tom 8 dec, TS-05 L20).
+  const [akkoordOpen, zetAkkoordOpen] = useState(false)
   const [regelFouten, zetRegelFouten] = useState<Record<number, string>>({})
   const [groepen, zetGroepen] = useState<Groep[]>([{ sleutel: null, naam: 'Hoofdproject' }])
   const meerdereGroepen = groepen.length > 1
@@ -355,6 +357,10 @@ export default function OfferteEditor() {
   }
 
   if (!offerte) return null
+  // Het potlood ook rechtsboven op elke kaart, zoals bovenaan de pagina (Tom 8 dec).
+  const kaartPotlood = !bewerkModus && (magBewerken || magVersie)
+    ? <PotloodKnop onClick={() => zetBewerkModus(true)} label={magVersie ? 'Wijzigen in een nieuwe versie' : 'Offerte bewerken'} />
+    : undefined
   const t = bewerkbaar
     ? berekenTotalen(regels, kortingPct, kortingBedrag, btwVerlegd)
     : { subtotaal: 0, korting: 0, excl: offerte.totaalExclBtw, btw: offerte.totaalBtw, incl: offerte.totaalInclBtw }
@@ -378,7 +384,7 @@ export default function OfferteEditor() {
                 className="focusring flex h-8 w-8 items-center justify-center rounded-control text-inkt-muted hover:bg-bronze-500/10 hover:text-bronze-600">
                 <Send size={15} strokeWidth={1.8} />
               </button>}
-            {offerte.status === 'verzonden' && <Knop variant="primair" onClick={() => akkoord.mutate()}>Akkoord klant ↗</Knop>}
+            {(offerte.status === 'nieuw' || offerte.status === 'verzonden' || offerte.status === 'verlopen') && <Knop variant={offerte.status === 'nieuw' ? 'neutraal' : 'primair'} onClick={() => zetAkkoordOpen(true)}>Akkoord klant ↗</Knop>}
             {offerte.status === 'verzonden' && <Knop variant="ghost" onClick={() => zetWeigerOpen(true)}>Weigeren</Knop>}
           </div>
         )} />
@@ -411,7 +417,7 @@ export default function OfferteEditor() {
       )}
 
       <div className="space-y-6">
-        <Paneel titel="Algemeen">
+        <Paneel titel="Algemeen" actie={kaartPotlood}>
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             <Invoer label="Offertedatum" type="date" disabled={!bewerkbaar} value={offerteDatum}
               onChange={e => zetOfferteDatum(e.target.value || vandaag())} />
@@ -440,7 +446,7 @@ export default function OfferteEditor() {
 
         {/* Project en offertelijnen in één blok (Tom 8 dec): eerst het project (voorstel op de offerte
             of het project zelf, TS-05 L19), dan de lijnen per (sub)project. */}
-        <Paneel titel="Project en offertelijnen">
+        <Paneel titel="Project en offertelijnen" actie={kaartPotlood}>
           {offerte && <ProjectvoorstelPaneel ref={voorstel} offerte={offerte} bewerkbaar={bewerkbaar} onGroepen={zetGroepen} zonderKader lijnen={lijnenVoor}
             aantalLijnen={g => regels.filter(r => groepVan(r) === g && r.omschrijving.trim()).length}
             onGroepWeg={(weg, nieuwHoofd) => {
@@ -465,7 +471,7 @@ export default function OfferteEditor() {
         </Paneel>
 
         {/* Opmerking als apart blok onder de offertelijnen, op de plaats van de foto's (Tom 6 dec). */}
-        <Paneel titel="Opmerking op de offerte">
+        <Paneel titel="Opmerking op de offerte" actie={kaartPotlood}>
           <TekstVak optioneel disabled={!bewerkbaar} value={opmerking}
             onChange={e => zetOpmerking(e.target.value)} rows={4} />
         </Paneel>
@@ -508,6 +514,8 @@ export default function OfferteEditor() {
           </div>
         </form>
       </Modaal>
+      {akkoordOpen && offerte && <ManueelVenster offerte={offerte} onSluit={() => zetAkkoordOpen(false)}
+        onKlaar={() => { zetAkkoordOpen(false); qc.invalidateQueries() }} />}
       {/* Annuleren en Opslaan in een vaste balk onderaan, ook bij scrollen (Tom 6 dec). */}
       {bewerkModus && (
         <>

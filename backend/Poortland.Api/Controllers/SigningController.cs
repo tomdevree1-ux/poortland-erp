@@ -19,23 +19,25 @@ namespace Poortland.Api.Controllers;
 public class SigningController(PoortlandDbContext db, ClaimsContext claims, SupabaseOpslag storage, OfferteService quotes) : ControllerBase
 {
     public const string Bucket = "signed_documents";
-    static readonly string[] Channels = ["post", "email", "office", "site_visit", "whatsapp", "other"];
+    static readonly string[] Channels = ["post", "email", "phone", "office", "site_visit", "whatsapp", "other"];
     static readonly Dictionary<string, string> AllowedTypes = new()
     {
-        ["application/pdf"] = "pdf", ["image/jpeg"] = "jpg", ["image/png"] = "png", ["image/heic"] = "heic"
+        ["application/pdf"] = "pdf", ["image/jpeg"] = "jpg", ["image/png"] = "png", ["image/heic"] = "heic", ["message/rfc822"] = "eml"
     };
     const long MaxBytes = 20 * 1024 * 1024;
 
     [HttpPost("offertes/{id:guid}/manual-signature")]
     [VereistRol("verkoop")]
     [RequestSizeLimit(MaxBytes + 1024 * 1024)]
-    public async Task<IActionResult> UploadManual(Guid id, [FromForm] IFormFile file, [FromForm] string channel,
+    public async Task<IActionResult> UploadManual(Guid id, [FromForm] IFormFile? file, [FromForm] string channel,
         [FromForm] DateOnly? signedOn, [FromForm] string? signerName, [FromForm] string? note)
     {
-        if (file is null || file.Length == 0) return BadRequest(new { fout = "Kies het getekende bestand." });
-        if (file.Length > MaxBytes) return BadRequest(new { fout = "Het bestand is groter dan 20 MB." });
-        if (!AllowedTypes.TryGetValue(file.ContentType, out var ext))
-            return BadRequest(new { fout = "Enkel een pdf of een foto (jpg, png, heic)." });
+        // Het bewijs is optioneel (Tom 8 dec): een akkoord per e-mail of telefoon kan ook zonder bestand.
+        if (file is { Length: 0 }) file = null;
+        if (file is not null && file.Length > MaxBytes) return BadRequest(new { fout = "Het bestand is groter dan 20 MB." });
+        var ext = "";
+        if (file is not null && !AllowedTypes.TryGetValue(file.ContentType, out ext!))
+            return BadRequest(new { fout = "Enkel een pdf, een foto (jpg, png, heic) of een e-mail (eml)." });
         if (!Channels.Contains(channel)) return BadRequest(new { fout = "Kies hoe de getekende offerte binnenkwam." });
         var date = signedOn ?? DateOnly.FromDateTime(DateTime.Today);
         if (date > DateOnly.FromDateTime(DateTime.Today)) return BadRequest(new { fout = "De datum van ondertekening ligt in de toekomst." });
@@ -45,10 +47,15 @@ public class SigningController(PoortlandDbContext db, ClaimsContext claims, Supa
         if (quote.Status is not (OfferteStatus.Nieuw or OfferteStatus.Verzonden or OfferteStatus.Verlopen))
             return Conflict(new { fout = "Deze versie kan niet meer getekend worden." });
 
-        using var buffer = new MemoryStream();
-        await file.CopyToAsync(buffer);
-        var bytes = buffer.ToArray();
-        var hash = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        byte[]? bytes = null;
+        string? hash = null;
+        if (file is not null)
+        {
+            using var buffer = new MemoryStream();
+            await file.CopyToAsync(buffer);
+            bytes = buffer.ToArray();
+            hash = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        }
         var now = DateTimeOffset.UtcNow;
 
         // Everything in one transaction: when the approval fails (for example because the
@@ -65,7 +72,7 @@ public class SigningController(PoortlandDbContext db, ClaimsContext claims, Supa
         await quotes.Akkoord(quote.Id);
         quote = await db.Offertes.FirstAsync(o => o.Id == id);
 
-        var path = $"quotes/{quote.Nummer}-v{quote.VersieOfferte}/manual-{Guid.NewGuid():N}.{ext}";
+        string? path = file is null ? null : $"quotes/{quote.Nummer}-v{quote.VersieOfferte}/manual-{Guid.NewGuid():N}.{ext}";
         // One group per quote number, so every version of the same quote shares its history.
         var groupId = await db.SigningDocuments
             .Where(d => d.Title == $"Offerte {quote.Nummer}").Select(d => (Guid?)d.GroupId).FirstOrDefaultAsync() ?? Guid.NewGuid();
@@ -89,14 +96,18 @@ public class SigningController(PoortlandDbContext db, ClaimsContext claims, Supa
             UploadedBy = claims.MedewerkerId, CreatedAt = now, UpdatedAt = now
         };
         db.SigningDocuments.Add(doc);
-        db.SigningEvents.Add(Event(doc, "created", null, SigningStatus.Signed, $"Manueel getekende versie opgeladen ({channel}), {file.Length / 1024} kB."));
-        db.SigningEvents.Add(Event(doc, "signed", null, SigningStatus.Signed, $"Manueel ondertekend op {date:dd/MM/yyyy}, binnengekomen via {channel}. SHA-256 {hash}."));
-        quote.OndertekendDocumentPad = $"{Bucket}/{path}";
+        db.SigningEvents.Add(Event(doc, "created", null, SigningStatus.Signed, file is null
+            ? $"Akkoord van de klant geregistreerd ({channel}), zonder bewijsstuk."
+            : $"Akkoord van de klant met bewijsstuk opgeladen ({channel}), {file.Length / 1024} kB."));
+        db.SigningEvents.Add(Event(doc, "signed", null, SigningStatus.Signed, file is null
+            ? $"Akkoord op {date:dd/MM/yyyy}, via {channel}."
+            : $"Akkoord op {date:dd/MM/yyyy}, via {channel}. SHA-256 {hash}."));
+        quote.OndertekendDocumentPad = path is null ? null : $"{Bucket}/{path}";
         quote.OndertekendOp = doc.SignedAt;
         quote.EsignatureReferentie = $"manual:{doc.Id}";
         await db.SaveChangesAsync();
         // The file last, right before the commit: a failed upload rolls everything back.
-        await storage.Upload(Bucket, path, bytes, file.ContentType);
+        if (file is not null && path is not null && bytes is not null) await storage.Upload(Bucket, path, bytes, file.ContentType);
         await tx.CommitAsync();
         return Ok(new { doc.Id, doc.Status, doc.Provider, doc.ManualChannel, doc.SignedAt });
     }

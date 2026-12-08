@@ -240,7 +240,7 @@ export function TekstVak({ label, optioneel, className, id, onInvalid, onInput, 
       {label && <VeldLabel optioneel={optioneel} htmlFor={veldId}>{label}</VeldLabel>}
       <textarea
         id={veldId} aria-invalid={!!controle.melding || undefined}
-        className={clsx('focusring min-h-24 w-full rounded-control border bg-vlak-surface px-3 py-2 text-[15px] text-inkt placeholder:text-inkt-faint',
+        className={clsx('focusring min-h-24 w-full rounded-control border bg-white px-3 py-2 text-[15px] text-inkt placeholder:text-inkt-faint',
           controle.melding ? 'border-corten-500 bg-corten-500/[.04]' : 'border-inkt/15')}
         {...rest} {...controle.props}
       />

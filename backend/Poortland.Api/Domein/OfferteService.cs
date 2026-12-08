@@ -477,7 +477,22 @@ public class OfferteService(
         else if (offerte.ProjectId is { } pid && offerte.EigenProjecten && offerte.Projectvoorstel is { } json)
         {
             var project = await db.Projecten.FirstAsync(p => p.Id == pid);
-            await Projectvoorstel.PasToe(db, project, json, claims.MedewerkerId, [offerte.Id], alsAanvulling: true);
+            // Heeft dit project al een goedgekeurde offerte, dan wordt deze offerte een nieuw project
+            // in hetzelfde dossier (Project 2, 3 ...) met haar hoofdproject en subprojecten (Tom 8 dec).
+            if (await db.Orders.AnyAsync(o => o.VerwijderdOp == null && o.Offerte!.ProjectId == pid && o.OfferteId != offerte.Id))
+            {
+                var volgnummer = await db.Projecten.CountAsync(p => p.DossierId == project.DossierId && p.VerwijderdOp == null) + 1;
+                var nieuw = new Project
+                {
+                    DossierId = project.DossierId, KlantId = project.KlantId, Naam = $"Project {volgnummer}",
+                    Volgnummer = volgnummer, Werfadres = project.Werfadres, AangemaaktDoor = claims.MedewerkerId
+                };
+                db.Projecten.Add(nieuw);
+                await db.SaveChangesAsync();
+                offerte.ProjectId = nieuw.Id;
+                await Projectvoorstel.PasToe(db, nieuw, json, claims.MedewerkerId, [offerte.Id]);
+            }
+            else await Projectvoorstel.PasToe(db, project, json, claims.MedewerkerId, [offerte.Id], alsAanvulling: true);
         }
         offerte.Status = OfferteStatus.Goedgekeurd;
         offerte.BeslistOp = DateTimeOffset.UtcNow;
