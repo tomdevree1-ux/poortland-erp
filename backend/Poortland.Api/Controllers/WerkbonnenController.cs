@@ -39,6 +39,15 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
             .ToDictionaryAsync(m => m.Id, m => ($"{m.Voornaam} {m.Naam}").Trim());
     }
 
+    // Projectie doet zelf databankqueries (inschatting, groep, auteur): een DbContext mag maar
+    // een query tegelijk draaien, dus bon na bon en nooit via Task.WhenAll (fout 8 dec).
+    async Task<List<object>> ProjectiesNaElkaar(IEnumerable<Werkbon> bonnen, IReadOnlyDictionary<Guid, string> namen)
+    {
+        var lijst = new List<object>();
+        foreach (var w in bonnen) lijst.Add(await Projectie(w, namen));
+        return lijst;
+    }
+
     async Task<object> Projectie(Werkbon w, IReadOnlyDictionary<Guid, string> plaatsers)
     {
         // Signed urls parallel ophalen in plaats van een voor een (audit snelheid 1).
@@ -101,7 +110,7 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
             .OrderByDescending(w => w.AangemaaktOp)
             .ToListAsync();
         var namen = await LaadPlaatsers(bonnen);
-        var lijst = await Task.WhenAll(bonnen.Select(w => Projectie(w, namen)));
+        var lijst = await ProjectiesNaElkaar(bonnen, namen);
         return Ok(lijst);
     }
 
@@ -118,7 +127,7 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
         bonnen = bonnen.OrderByDescending(w => w.Uitvoeringsdatum ?? DateOnly.FromDateTime(w.AangemaaktOp.UtcDateTime))
             .ThenByDescending(w => w.AangemaaktOp).ToList();
         var namen = await LaadPlaatsers(bonnen);
-        return Ok(await Task.WhenAll(bonnen.Select(w => Projectie(w, namen))));
+        return Ok(await ProjectiesNaElkaar(bonnen, namen));
     }
 
     // FR-012: de eigen bonnen van de plaatser, open eerst.
@@ -135,7 +144,7 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
             .Take(50)
             .ToListAsync();
         var namen = await LaadPlaatsers(bonnen);
-        var lijst = await Task.WhenAll(bonnen.Select(w => Projectie(w, namen)));
+        var lijst = await ProjectiesNaElkaar(bonnen, namen);
         return Ok(lijst);
     }
 
