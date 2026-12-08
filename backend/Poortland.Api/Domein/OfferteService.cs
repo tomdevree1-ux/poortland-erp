@@ -10,7 +10,8 @@ public record RegelInvoer(string Soort, Guid? ArtikelId, string Omschrijving, de
     string? KortingSoort = null, decimal? KortingWaarde = null);
 public record OfferteInvoer(List<RegelInvoer> Regels, decimal KortingPercentage, decimal KortingBedrag,
     DateOnly? GeldigTot, OfferteSoort? Soort = null, bool? BtwVerlegd = null, string? Model = null,
-    DateOnly? OfferteDatum = null, int? GeldigheidDagen = null, string? Opmerking = null);
+    DateOnly? OfferteDatum = null, int? GeldigheidDagen = null, string? Opmerking = null,
+    List<VoorstelItem>? Projectvoorstel = null);
 public record OfferteFoto(Guid Id, string Bestandsnaam, string Url);
 
 public class OfferteService(
@@ -92,6 +93,7 @@ public class OfferteService(
         nieuw.KortingBedrag = bron.KortingBedrag;
         nieuw.BtwVerlegd = bron.BtwVerlegd;
         nieuw.Model = bron.Model;
+        nieuw.Projectvoorstel = bron.Projectvoorstel;
         nieuw.UitRamingId = bron.UitRamingId;
         nieuw.Opmerking = bron.Opmerking;
         KopieerFotos(bron, nieuw);
@@ -126,6 +128,7 @@ public class OfferteService(
         nieuw.KortingBedrag = raming.KortingBedrag;
         nieuw.BtwVerlegd = raming.BtwVerlegd;
         nieuw.Model = raming.Model;
+        nieuw.Projectvoorstel = raming.Projectvoorstel;
         nieuw.UitRamingId = raming.Id;
         nieuw.Opmerking = raming.Opmerking;
         KopieerFotos(raming, nieuw);
@@ -190,6 +193,9 @@ public class OfferteService(
         if (invoer.Soort is { } soort) offerte.Soort = soort;
         if (invoer.BtwVerlegd is { } verlegd) offerte.BtwVerlegd = verlegd;
         if (invoer.Model is not null) offerte.Model = invoer.Model.Trim() is { Length: > 0 } m ? m : null;
+        // Projectvoorstel enkel op een offerte zonder project; anders bewerkt men het project zelf.
+        if (invoer.Projectvoorstel is not null && offerte.ProjectId is null)
+            offerte.Projectvoorstel = Projectvoorstel.Naar(invoer.Projectvoorstel);
         HerberekenTotalen(offerte, regelTotalen);
         await db.SaveChangesAsync();
         return offerte;
@@ -455,7 +461,7 @@ public class OfferteService(
         // dossier automatisch; daarna hangt de offerte onder het nieuwe project.
         if (offerte.ProjectId is null && offerte.LeadId is { } leadId)
         {
-            await leads.DossierVoorGetekendeOfferte(leadId);
+            await leads.DossierVoorGetekendeOfferte(leadId, offerte.Id);
             offerte = await Laad(id);
         }
         offerte.Status = OfferteStatus.Goedgekeurd;

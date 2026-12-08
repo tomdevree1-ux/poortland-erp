@@ -6,7 +6,7 @@ import { api } from '../lib/api'
 import { useZoekterm } from '../lib/zoek'
 import { datum, euro, leeg, persoon, weergaveNaam } from '../lib/formaat'
 import type { Klant, Lead } from '../lib/types'
-import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, Selecteer, Selectievak, TekstVak, statusTekst } from '../ui'
+import { Badge, DatumVeld, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, Selecteer, Selectievak, TekstVak, statusTekst } from '../ui'
 import { timingOpties, typeAanvraagOpties } from './Leads'
 import { ContactpersonenPaneel } from './ContactpersonenPaneel'
 import { groepeerWizard, wizardLabel, wizardWaarde, type WizardStap } from '../lib/wizardvelden'
@@ -62,11 +62,8 @@ function RichtprijsBalk({ waarde, datum: bewaardeDag, bewerkbaar, onBewaar }:
         {bewerkbaar ? (
           <div className="flex items-center gap-3">
             {/* Geen zichtbaar label meer bij de datum (Tom 6 dec); enkel voor schermlezers. */}
-            <label className="flex items-center">
-              <span className="sr-only">Doorgegeven op</span>
-              <input type="date" value={dag} title="Doorgegeven op" onChange={e => zetDag(e.target.value || vandaag())}
-                className="h-12 rounded-control border border-bronze-300 bg-white px-3 text-sm font-semibold normal-case tracking-normal text-inkt outline-none focus:border-bronze-500" />
-            </label>
+            <DatumVeld accent required title="Doorgegeven op" value={dag} onChange={e => zetDag(e.target.value || vandaag())}
+              className="w-44 normal-case tracking-normal" />
             <div className="flex h-12 items-center gap-2 rounded-control border border-bronze-300 bg-white px-3.5">
               <span className="text-lg font-semibold text-inkt-muted">€</span>
               <input value={invoer} onChange={e => zetInvoer(e.target.value)}

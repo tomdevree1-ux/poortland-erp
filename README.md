@@ -37,6 +37,9 @@ Controleer bij elk nieuw of gewijzigd scherm automatisch of ze kloppen.
 - Esc annuleert elke bewerking die op de pagina openstaat, net als de knop Annuleren (`useEscAnnuleer` uit ui.tsx). Een pop-up of zwevend paneel sluit eerst. Elk nieuw bewerkvak op een pagina krijgt deze hook (Tom 7 dec).
 - Domeinacties (kwalificeren, verzenden, publiceren, archiveren en dergelijke)
   zijn geen bewerkingen en blijven gewone actieknoppen.
+- Datums kies je altijd met `DatumVeld` uit ui.tsx (Tom 8 dec): een kalender in de
+  huisstijl in plaats van die van de browser. `Invoer type="date"` gebruikt hem vanzelf;
+  een los `<input type="date">` hoort niet meer in de app.
 
 **3. Gegevensregel naam, voornaam en bedrijfsnaam**
 
@@ -327,6 +330,8 @@ Bewaren via `PUT /api/v1/samenstelling/regels/{id}/behandeling`. Toegepast op de
 **0092 overrulen door planner en beheerder (2026-12-08).** Elke overgang tussen de negen kanbanstatussen staat open voor planning en beheerder; andere rollen houden de strikte keten. `bewaak_status` meldt een geweigerde stap nu leesbaar via `statustekst()` (TS-06 L62).
 
 **0093 communicatie bijwerken als systeem (2026-12-08).** Update policy op `communicatie` (`mag('communicatie','U')`), systeem krijgt RCU. `LeadService.Omzetten` koppelt de berichten van de lead als systeem aan klant en project (TS-04 L11). `FoutFilter` logt elke 500 met stack (`Onverwachte fout op ...`); de bonnenlijsten in `WerkbonnenController` projecteren bon na bon (geen `Task.WhenAll` op een DbContext).
+
+**0094 projectvoorstel op de offerte (2026-12-08).** `offerte.projectvoorstel` (jsonb): lijst van `{ hoofd, naam, model, kleur, algemeneInfo, algemeneInfoVrij, materiaal, breedteMm, hoogteMm, diepteMm, doorzichtigheid }`, bewaard via `PATCH /offertes/{id}` (`projectvoorstel`), enkel zolang de offerte geen project heeft. `Domein/Projectvoorstel.PasToe` vult het project bij `LeadService.Omzetten` (bij akkoord het voorstel van de getekende offerte). Frontend: `paginas/offerte/ProjectvoorstelPaneel.tsx` (TS-05 L19).
 
 **Identiteit wisselen tijdens een verzoek.** `claims.VulAlsSysteem()` alleen bereikt de databank niet, want SaveChanges leest de identiteit die de middleware bij het begin vastzette. Roep daarna altijd `DbClaims.Wissel(db, claims)` op (ook na `VulMedewerkerAan`). Hersteld in valideren en nieuwe bezoeken (TS-06 L39).
 

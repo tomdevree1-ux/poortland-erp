@@ -1,6 +1,6 @@
 import { Children, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Pencil, Plus, Trash2, X } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { clsx } from 'clsx'
 import type { ReactNode, ButtonHTMLAttributes, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react'
 
@@ -29,8 +29,8 @@ export function Knop({ variant = 'secundair', className, ...rest }:
 
 /* Segmentschakelaar: de weergaven staan naast elkaar in één kader, zodat in
    één oogopslag zichtbaar is welke aan staat en wat de andere keuze is. */
-export function Schakelaar<T extends string>({ waarde, onKies, opties, label = 'Weergave' }:
-  { waarde: T; onKies: (v: T) => void; opties: { waarde: T; label: string; icoon?: ReactNode }[]; label?: string }) {
+export function Schakelaar<T extends string>({ waarde, onKies, opties, label = 'Weergave', alleenIcoon }:
+  { waarde: T; onKies: (v: T) => void; opties: { waarde: T; label: string; icoon?: ReactNode }[]; label?: string; alleenIcoon?: boolean }) {
   return (
     <div role="group" aria-label={label}
       className="inline-flex h-10 shrink-0 items-center gap-1 rounded-control border border-inkt/15 bg-vlak-sunken p-1">
@@ -38,11 +38,14 @@ export function Schakelaar<T extends string>({ waarde, onKies, opties, label = '
         const actief = o.waarde === waarde
         return (
           <button key={o.waarde} type="button" aria-pressed={actief} onClick={() => onKies(o.waarde)}
-            className={clsx('focusring inline-flex h-8 items-center gap-1.5 rounded-control px-3 text-sm font-semibold transition',
+            // Enkel icoon (Tom 8 dec): de naam verschijnt bij hover en voor schermlezers.
+            title={alleenIcoon ? o.label : undefined} aria-label={alleenIcoon ? o.label : undefined}
+            className={clsx('focusring inline-flex h-8 items-center gap-1.5 rounded-control text-sm font-semibold transition',
+              alleenIcoon && o.icoon ? 'w-8 justify-center' : 'px-3',
               actief
                 ? 'bg-vlak-canvas text-forest-900 shadow-sm ring-1 ring-bronze-500/40'
                 : 'text-inkt-muted hover:text-inkt')}>
-            {o.icoon}{o.label}
+            {o.icoon}{alleenIcoon && o.icoon ? null : o.label}
           </button>
         )
       })}
@@ -94,8 +97,115 @@ function useVeldControle<T extends HTMLInputElement | HTMLTextAreaElement>(
   }
 }
 
+/* Datumkiezer in de huisstijl (Tom 8 dec): vervangt de kalender van de browser, die zich
+   niet laat opmaken. Zelfde waarde als een datumveld (jjjj-mm-dd) en een onChange met
+   e.target.value, zodat elke Invoer type="date" hem zonder aanpassing gebruikt. */
+const MAANDEN = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december']
+const isoDag = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const uitIso = (v?: string | null) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v ?? '')
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null
+}
+export function DatumVeld({ label, optioneel, value, onChange, disabled, required, min, max, className, id, title, fout, accent }: {
+  accent?: boolean; label?: string; optioneel?: boolean; value?: string | number | readonly string[]; disabled?: boolean; required?: boolean
+  min?: string | number; max?: string | number; className?: string; id?: string; title?: string; fout?: string
+  onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void
+}) {
+  const autoId = useId()
+  const veldId = id ?? autoId
+  const waarde = typeof value === 'string' ? value : ''
+  const gekozen = uitIso(waarde)
+  const [open, zetOpen] = useState(false)
+  const [maand, zetMaand] = useState(() => { const d = gekozen ?? new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
+  const knop = useRef<HTMLButtonElement>(null)
+  const paneel = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const d = uitIso(waarde) ?? new Date()
+    zetMaand(new Date(d.getFullYear(), d.getMonth(), 1))
+    const sluitBuiten = (e: MouseEvent) => {
+      const doel = e.target as Node
+      if (knop.current?.contains(doel) || paneel.current?.contains(doel)) return
+      zetOpen(false)
+    }
+    const sluitToets = (e: KeyboardEvent) => { if (e.key === 'Escape') zetOpen(false) }
+    document.addEventListener('mousedown', sluitBuiten)
+    document.addEventListener('keydown', sluitToets)
+    return () => { document.removeEventListener('mousedown', sluitBuiten); document.removeEventListener('keydown', sluitToets) }
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  const zet = (v: string) => {
+    onChange?.({ target: { value: v }, currentTarget: { value: v } } as unknown as React.ChangeEvent<HTMLInputElement>)
+    zetOpen(false)
+  }
+  const vandaag = isoDag(new Date())
+  const minS = min != null ? String(min) : null
+  const maxS = max != null ? String(max) : null
+  const buiten = (iso: string) => (minS != null && iso < minS) || (maxS != null && iso > maxS)
+  // Raster van zes weken, maandag eerst.
+  const eerste = new Date(maand)
+  const verschuif = (eerste.getDay() + 6) % 7
+  const dagen = Array.from({ length: 42 }, (_, i) => new Date(maand.getFullYear(), maand.getMonth(), 1 - verschuif + i))
+  const tekst = gekozen ? `${String(gekozen.getDate()).padStart(2, '0')}-${String(gekozen.getMonth() + 1).padStart(2, '0')}-${gekozen.getFullYear()}` : ''
+  return (
+    <div className={className}>
+      {label && <VeldLabel optioneel={optioneel} htmlFor={veldId}>{label}</VeldLabel>}
+      <button ref={knop} id={veldId} type="button" disabled={disabled} title={title}
+        onClick={() => zetOpen(o => !o)} aria-haspopup="dialog" aria-expanded={open}
+        className={clsx('focusring flex w-full items-center justify-between gap-2 rounded-control border px-3 text-left text-inkt disabled:cursor-not-allowed disabled:opacity-40',
+          accent ? 'h-12 bg-white text-sm font-semibold' : 'h-10 bg-vlak-surface text-[15px]',
+          fout ? 'border-corten-500' : accent ? 'border-bronze-300' : 'border-inkt/15')}>
+        <span className={clsx('cijfers', !tekst && 'text-inkt-faint')}>{tekst || 'dd-mm-jjjj'}</span>
+        <CalendarDays size={16} className="flex-none text-bronze-600" aria-hidden="true" />
+      </button>
+      {/* Verborgen veld zodat een verplichte datum mee de formuliercontrole doet. */}
+      {required && <input tabIndex={-1} aria-hidden="true" className="sr-only" required value={waarde} onChange={() => {}} />}
+      {fout && <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-corten-600"><span aria-hidden="true">●</span>{fout}</p>}
+      <Zwevend anker={knop} open={open} paneel={paneel} breedte={284} maxHoogte={380} className="!py-0">
+        <div role="dialog" aria-label="Kies een datum" className="p-3">
+          <div className="mb-2 flex items-center justify-between">
+            <button type="button" aria-label="Vorige maand" onClick={() => zetMaand(m => new Date(m.getFullYear(), m.getMonth() - 1, 1))}
+              className="focusring flex h-8 w-8 items-center justify-center rounded-control text-inkt-muted hover:bg-bronze-500/10 hover:text-bronze-600"><ChevronLeft size={16} /></button>
+            <div className="text-sm font-semibold capitalize text-inkt">{MAANDEN[maand.getMonth()]} {maand.getFullYear()}</div>
+            <button type="button" aria-label="Volgende maand" onClick={() => zetMaand(m => new Date(m.getFullYear(), m.getMonth() + 1, 1))}
+              className="focusring flex h-8 w-8 items-center justify-center rounded-control text-inkt-muted hover:bg-bronze-500/10 hover:text-bronze-600"><ChevronRight size={16} /></button>
+          </div>
+          <div className="grid grid-cols-7 text-center text-2xs font-semibold uppercase tracking-[.1em] text-bronze-600">
+            {['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'].map(d => <div key={d} className="py-1">{d}</div>)}
+          </div>
+          <div className="grid grid-cols-7 gap-0.5">
+            {dagen.map(d => {
+              const iso = isoDag(d)
+              const inMaand = d.getMonth() === maand.getMonth()
+              const isGekozen = iso === waarde
+              const isVandaag = iso === vandaag
+              const uit = buiten(iso)
+              return (
+                <button key={iso} type="button" disabled={uit} onClick={() => zet(iso)}
+                  className={clsx('cijfers h-8 rounded-control text-sm transition disabled:cursor-not-allowed disabled:opacity-30',
+                    isGekozen ? 'bg-bronze-500 font-semibold text-stone2-50'
+                      : isVandaag ? 'font-semibold text-bronze-600 ring-1 ring-inset ring-bronze-500/60 hover:bg-bronze-500/10'
+                      : inMaand ? 'text-inkt-body hover:bg-bronze-500/10' : 'text-inkt-faint hover:bg-bronze-500/10')}>
+                  {d.getDate()}
+                </button>
+              )
+            })}
+          </div>
+          <div className="mt-2 flex items-center justify-between border-t border-inkt/10 pt-2 text-sm">
+            {!required ? <button type="button" onClick={() => zet('')} className="focusring rounded-control px-2 py-1 font-semibold text-inkt-muted hover:text-inkt">Wissen</button> : <span />}
+            <button type="button" disabled={buiten(vandaag)} onClick={() => zet(vandaag)}
+              className="focusring rounded-control px-2 py-1 font-semibold text-bronze-600 hover:bg-bronze-500/10 disabled:opacity-30">Vandaag</button>
+          </div>
+        </div>
+      </Zwevend>
+    </div>
+  )
+}
+
 export function Invoer({ label, optioneel, fout, className, id, onInvalid, onInput, ...rest }:
   InputHTMLAttributes<HTMLInputElement> & { label?: string; optioneel?: boolean; fout?: string }) {
+  if (rest.type === 'date')
+    return <DatumVeld label={label} optioneel={optioneel} fout={fout} className={className} id={id} value={rest.value}
+      onChange={rest.onChange} disabled={rest.disabled} required={rest.required} min={rest.min} max={rest.max} title={rest.title} />
   // Label en veld gekoppeld: nodig voor schermlezers en de e2e-suite.
   const autoId = useId()
   const veldId = id ?? autoId

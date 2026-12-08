@@ -116,6 +116,8 @@ public class Offerte : BasisEntiteit
     // Algemeen (migratie 0058): offertedatum en een opmerking voor de klant.
     public DateOnly OfferteDatum { get; set; } = DateOnly.FromDateTime(DateTime.Today);
     public string? Opmerking { get; set; }
+    // Projectvoorstel (0094, Tom 8 dec): hoofdproject en subprojecten zolang er geen project is.
+    public string? Projectvoorstel { get; set; }
     public List<Offerteregel> Regels { get; set; } = new();
     [JsonIgnore] public List<OfferteBijlage> Bijlagen { get; set; } = new();
 }

@@ -57,6 +57,12 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
         return Ok(leads.Select(l => Lijstrij(l, og)));
     }
 
+    // Teller voor het menu (Tom 8 dec): hoeveel actieve leads er nog in Nieuw staan.
+    [HttpGet("teller-nieuw")]
+    public async Task<IActionResult> TellerNieuw() =>
+        Ok(new { aantal = await db.Leads.AsNoTracking()
+            .CountAsync(l => l.VerwijderdOp == null && l.GearchiveerdOp == null && l.Status == LeadStatus.Nieuw) });
+
     // Naam van de opdrachtgever per klant-id, voor het label op het leadbord (0067).
     async Task<Dictionary<Guid, string>> OpdrachtgeverNamen(List<Lead> leads)
     {

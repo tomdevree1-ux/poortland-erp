@@ -222,6 +222,7 @@ public class PoortlandDbContext(DbContextOptions<PoortlandDbContext> opties) : D
         model.Entity<Artikel>().Property(a => a.PoortlandId).HasColumnName("poortland_id");
         model.Entity<Artikel>().Property(a => a.PrijsOntbreekt).HasColumnName("prijs_ontbreekt");
         model.Entity<Offerte>().ToTable("offerte");
+        model.Entity<Offerte>().Property(o => o.Projectvoorstel).HasColumnType("jsonb");
         model.Entity<Offerte>().HasMany(o => o.Regels).WithOne().HasForeignKey(r => r.OfferteId);
         model.Entity<Offerteregel>().ToTable("offerteregel");
         model.Entity<Order>().ToTable("order");

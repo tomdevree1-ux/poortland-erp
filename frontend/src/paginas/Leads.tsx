@@ -206,7 +206,7 @@ export default function Leads() {
         <Invoer placeholder="Zoek naam, email of vraag…" value={invoer} onChange={e => zetInvoer(e.target.value)} className="w-full sm:w-72" />
         {/* Weergaveschakelaar en vernieuwen rechts (Tom 6 dec) */}
         <div className="ml-auto flex items-center gap-3">
-          <Schakelaar<'lijst' | 'kanban'> waarde={aanzicht} onKies={zetAanzicht} label="Weergave"
+          <Schakelaar<'lijst' | 'kanban'> waarde={aanzicht} onKies={zetAanzicht} label="Weergave" alleenIcoon
             opties={[
               { waarde: 'lijst', label: 'Lijst', icoon: <List size={15} /> },
               { waarde: 'kanban', label: 'Kanban', icoon: <Columns3 size={15} /> }

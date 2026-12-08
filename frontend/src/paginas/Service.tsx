@@ -6,7 +6,7 @@ import { ShieldCheck, ShieldOff } from 'lucide-react'
 import { api } from '../lib/api'
 import { datum, leeg, persoon, weergaveNaam } from '../lib/formaat'
 import type { Klant, MedewerkerKeuze, ServiceRij, ServiceStatus } from '../lib/types'
-import { Badge, Knop, LegeStaat, Melding, Modaal, PaginaKop, Paneel, Selecteer, TekstVak, VeldLabel } from '../ui'
+import { Badge, DatumVeld, Knop, LegeStaat, Melding, Modaal, PaginaKop, Paneel, Selecteer, TekstVak, VeldLabel } from '../ui'
 
 /* TS-11 Service en nazorg (FR-015): meldingen na oplevering met een
    garantie-indicatie uit het dossier en een eenvoudige statusflow. */
@@ -175,11 +175,7 @@ function NieuweMelding({ medewerkers, fout, zetFout, onSluit, onKlaar }: {
             <option value="">Nog niet toegewezen</option>
             {medewerkers.map(m => <option key={m.id} value={m.id}>{m.naam}</option>)}
           </Selecteer>
-          <div>
-            <VeldLabel optioneel htmlFor="service-gewenste-datum">Gewenste datum</VeldLabel>
-            <input id="service-gewenste-datum" type="date" value={geplandOp} onChange={e => zetGeplandOp(e.target.value)}
-              className="w-full rounded-control border border-stone2-300 bg-vlak-surface px-3 py-2 text-sm outline-none focus:border-bronze-500" />
-          </div>
+          <DatumVeld id="service-gewenste-datum" label="Gewenste datum" optioneel value={geplandOp} onChange={e => zetGeplandOp(e.target.value)} />
         </div>
         <p className="text-xs text-inkt-faint">
           De garantie wordt automatisch afgetoetst op het recentste dossier van deze klant.
@@ -253,11 +249,7 @@ function MeldingDetail({ dossier, medewerkers, rollen, fout, zetFout, onSluit, o
               <option value="">Nog niet toegewezen</option>
               {medewerkers.map(m => <option key={m.id} value={m.id}>{m.naam}</option>)}
             </Selecteer>
-            <div>
-              <VeldLabel optioneel htmlFor="service-geplande-datum">Geplande datum</VeldLabel>
-              <input id="service-geplande-datum" type="date" value={geplandOp} onChange={e => zetGeplandOp(e.target.value)}
-                className="w-full rounded-control border border-stone2-300 bg-vlak-surface px-3 py-2 text-sm outline-none focus:border-bronze-500" />
-            </div>
+            <DatumVeld id="service-geplande-datum" label="Geplande datum" optioneel value={geplandOp} onChange={e => zetGeplandOp(e.target.value)} />
           </div>
         )}
         <p className="text-xs text-inkt-faint">Gemeld op {datum(dossier.gemeldOp)}</p>

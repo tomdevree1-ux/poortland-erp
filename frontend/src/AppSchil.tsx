@@ -56,6 +56,13 @@ export default function AppSchil() {
     queryFn: () => api.get<{ ongelezen: number; lijst: NotificatieRij[] }>('/notificaties'),
     refetchInterval: 60_000
   })
+  // Teller bij Leads in het menu: zolang er leads in Nieuw staan (Tom 8 dec).
+  const { data: nieuweLeads } = useQuery({
+    queryKey: ['leads-teller-nieuw'],
+    queryFn: () => api.get<{ aantal: number }>('/leads/teller-nieuw'),
+    enabled: rollen.length > 0, // RLS bepaalt wat iemand mag zien
+    refetchInterval: 60_000
+  })
   const markeerGelezen = useMutation({
     mutationFn: (id: string) => api.post(`/notificaties/${id}/gelezen`, {}),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['notificaties'] })
@@ -119,6 +126,12 @@ export default function AppSchil() {
                       : 'text-inkt-muted hover:bg-stone2-100 hover:text-inkt')}>
                   <Icoon size={16} strokeWidth={1.8} />
                   {item.label}
+                  {item.naar === '/leads' && (nieuweLeads?.aantal ?? 0) > 0 && (
+                    <span title={`${nieuweLeads!.aantal} ${nieuweLeads!.aantal === 1 ? 'nieuwe lead' : 'nieuwe leads'}`}
+                      className="cijfers ml-auto inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-corten-500 px-1.5 text-2xs font-semibold text-white">
+                      {nieuweLeads!.aantal}
+                    </span>
+                  )}
                 </Link>
               )
             })}

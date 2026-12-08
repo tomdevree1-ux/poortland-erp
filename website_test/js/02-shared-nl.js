@@ -3425,8 +3425,7 @@ function OfferteModal({
       width: '100%',
       maxWidth: 660,
       maxHeight: '90vh',
-      minHeight: step > 1 ? '85vh' : 0,
-      transition: 'min-height 420ms var(--ease-out)',
+      // Elke stap is zo hoog als zijn inhoud, hoogstens 90vh en dan scrollt de stap (Tom 8 dec).
       background: 'var(--surface-paper)',
       borderRadius: 12,
       boxShadow: 'var(--shadow-lg)',

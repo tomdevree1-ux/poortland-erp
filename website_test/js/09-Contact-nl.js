@@ -95,6 +95,30 @@ function ContactNL({
   const [bezig, setBezig] = React.useState(false);
   const [fout, setFout] = React.useState('');
   const [klantType, setKlantType] = React.useState('particulier');
+  // Waarom verzenden nog niet kan: getoond als je over de knop gaat (Tom 8 dec).
+  const [waarom, setWaarom] = React.useState([]);
+  const VELDNAMEN = {
+    bedrijfsnaam: 'Bedrijfsnaam', btwNummer: 'Btw nummer', voornaam: 'Voornaam', naam: 'Naam',
+    email: 'Email', telefoon: 'Telefoon', straat: 'Straat en huisnummer', postcode: 'Postcode',
+    gemeente: 'Gemeente of stad', vraag: 'Omschrijving van uw project'
+  };
+  const bepaalWaarom = el => {
+    const form = el && el.closest ? el.closest('form') : null;
+    const redenen = [];
+    if (form) {
+      const leeg = [];
+      let emailFout = false;
+      Array.prototype.forEach.call(form.querySelectorAll('input[name], textarea[name], select[name]'), veld => {
+        if (!VELDNAMEN[veld.name] || veld.checkValidity()) return;
+        if (veld.validity.valueMissing) leeg.push(t(VELDNAMEN[veld.name]));
+        else if (veld.name === 'email') emailFout = true;
+      });
+      if (leeg.length) redenen.push(t('Vul nog in') + ': ' + leeg.join(', ') + '.');
+      if (emailFout) redenen.push(t('Het emailadres is nog niet volledig.'));
+    }
+    if (!akkoord) redenen.push(t('Vink het akkoord met het privacybeleid aan.'));
+    setWaarom(redenen);
+  };
   const typeOpties = [{
     value: 'poorten',
     label: 'Poorten'
@@ -315,11 +339,13 @@ function ContactNL({
       fontWeight: 400
     }
   }, t('(meerdere mogelijk)'))), /*#__PURE__*/React.createElement("div", {
-    className: "pl-grid3",
+    // Keuzepillen die meegroeien met hun tekst en netjes doorlopen op de volgende regel,
+    // zonder lege cel zoals in het raster van drie (Tom 8 dec).
     style: {
-      display: 'grid',
-      gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-      gap: 10
+      display: 'flex',
+      flexWrap: 'wrap',
+      gap: 10,
+      marginBottom: 12
     }
   }, typeOpties.map(o => {
     const aan = types.indexOf(o.value) !== -1;
@@ -329,15 +355,18 @@ function ContactNL({
       onClick: () => setTypes(prev => aan ? prev.filter(v => v !== o.value) : prev.concat(o.value)),
       "aria-pressed": aan,
       style: {
-        display: 'flex',
+        display: 'inline-flex',
         alignItems: 'center',
         gap: 10,
-        width: '100%',
+        flex: '1 1 auto',
+        minWidth: 140,
+        justifyContent: 'flex-start',
         textAlign: 'left',
         fontFamily: 'var(--font-sans)',
         fontSize: 15,
+        fontWeight: aan ? 600 : 400,
         cursor: 'pointer',
-        padding: '12px 14px',
+        padding: '12px 18px',
         borderRadius: 'var(--radius-md)',
         transition: 'all var(--dur) var(--ease-out)',
         background: aan ? 'rgba(138,106,60,0.08)' : '#fff',
@@ -630,13 +659,40 @@ function ContactNL({
       fontSize: 12,
       color: 'var(--text-on-dark-faint)'
     }
-  }, t('')), /*#__PURE__*/React.createElement(CoButton, {
+  }, t('')), /*#__PURE__*/React.createElement("span", {
+    style: { position: 'relative', display: 'inline-block' },
+    onMouseEnter: e => bepaalWaarom(e.currentTarget),
+    onTouchStart: e => bepaalWaarom(e.currentTarget),
+    onMouseLeave: () => setWaarom([])
+  }, waarom.length && !bezig ? /*#__PURE__*/React.createElement("div", {
+    role: "tooltip",
+    style: {
+      position: 'absolute',
+      right: 0,
+      bottom: 'calc(100% + 10px)',
+      width: 300,
+      maxWidth: '80vw',
+      padding: '12px 14px',
+      background: 'var(--surface-paper, #fbf8f1)',
+      border: '1px solid var(--bronze-500)',
+      borderRadius: 'var(--radius-md)',
+      boxShadow: 'var(--shadow-lg)',
+      fontFamily: 'var(--font-sans)',
+      fontSize: 13.5,
+      lineHeight: 1.45,
+      color: 'var(--text-body)',
+      textAlign: 'left',
+      zIndex: 5
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: { fontWeight: 600, marginBottom: 4 }
+  }, t('Nog niet klaar om te verzenden')), waarom.map((r, i) => /*#__PURE__*/React.createElement("div", { key: i }, r))) : null, /*#__PURE__*/React.createElement(CoButton, {
     variant: "primary",
     arrow: true,
     as: "button",
     type: "submit",
     disabled: !akkoord || bezig
-  }, bezig ? t('Bezig met verzenden') : t('Verstuur aanvraag')))))))));
+  }, bezig ? t('Bezig met verzenden') : t('Verstuur aanvraag'))))))))));
 }
 window.ContactNL = ContactNL;
 })();

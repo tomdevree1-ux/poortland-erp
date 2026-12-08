@@ -7,6 +7,7 @@ import { api } from '../lib/api'
 import { datum, euro } from '../lib/formaat'
 import type { BtwTarief, Lead, Offerte, Offerteregel } from '../lib/types'
 import VerzendWizard from './VerzendWizard'
+import ProjectvoorstelPaneel, { type VoorstelHandle } from './offerte/ProjectvoorstelPaneel'
 import ContactHeader, { bewaarNaarBron, contactUit, KopChip } from '../ContactHeader'
 import { Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, useEscAnnuleer, TekstVak, Th, statusTekst } from '../ui'
 
@@ -104,6 +105,7 @@ export default function OfferteEditor() {
   const [bewerkModus, zetBewerkModus] = useState(false)
   const [btwVerlegd, zetBtwVerlegd] = useState(false)
   const [model, zetModel] = useState('')
+  const voorstel = useRef<VoorstelHandle>(null)
   const magBewerken = offerte?.status === 'nieuw'
   const bewerkbaar = magBewerken && bewerkModus
   // Een net gemaakte offerte (of een die nog leeg is) opent meteen in bewerkmodus.
@@ -155,7 +157,8 @@ export default function OfferteEditor() {
   const kortingPct = kortingSoort === 'procent' ? getal(kortingWaarde) : 0
   const kortingBedrag = kortingSoort === 'bedrag' ? getal(kortingWaarde) : 0
   const bewaar = useMutation({
-    mutationFn: () => api.patch<Offerte>(`/offertes/${offerteId}`, {
+    mutationFn: async () => {
+      const resultaat = await api.patch<Offerte>(`/offertes/${offerteId}`, {
       regels: regels.filter(r => r.omschrijving.trim()).map(r => ({
         soort: r.soort, artikelId: r.artikelId ?? null, omschrijving: r.omschrijving.trim(),
         detail: r.detail?.trim() || null,
@@ -164,8 +167,13 @@ export default function OfferteEditor() {
         btw: r.btw })),
       kortingPercentage: kortingPct, kortingBedrag, geldigTot: null,
       offerteDatum, geldigheidDagen: getal(geldigheid), opmerking,
-      btwVerlegd, model: model || null
-    }),
+      btwVerlegd, model: model || null,
+      projectvoorstel: voorstel.current?.body() ?? null
+      })
+      // Hangt de offerte aan een project, dan gaan de projectgegevens naar het project zelf.
+      await voorstel.current?.bewaarProject()
+      return resultaat
+    },
     onSuccess: () => { zetFout(undefined); zetBewerkModus(false); qc.invalidateQueries({ queryKey: ['offerte', offerteId] }); qc.invalidateQueries({ queryKey: ['lead'] }) },
     onError: f => zetFout((f as Error).message)
   })
@@ -267,7 +275,7 @@ export default function OfferteEditor() {
 
       <div className="space-y-6">
         <Paneel titel="Algemeen">
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             <Invoer label="Offertedatum" type="date" disabled={!bewerkbaar} value={offerteDatum}
               onChange={e => zetOfferteDatum(e.target.value || vandaag())} />
             <div>
@@ -281,13 +289,20 @@ export default function OfferteEditor() {
               <KortingVeld breed waarde={kortingWaarde} soort={kortingSoort} disabled={!bewerkbaar}
                 onWaarde={zetKortingWaarde} onSoort={zetKortingSoort} />
             </div>
+            {/* Btw verlegd als vierde kolom naast de korting (Tom 8 dec): het blok wordt lager. */}
+            <div>
+              <div className="mb-1.5 text-sm font-semibold text-inkt-body">Btw</div>
+              <label className="flex h-10 items-center gap-2 text-sm text-inkt-body">
+                <input type="checkbox" checked={btwVerlegd} disabled={!bewerkbaar}
+                  onChange={e => zetBtwVerlegd(e.target.checked)} className="h-4 w-4 accent-bronze-600" />
+                Btw verlegd
+              </label>
+            </div>
           </div>
-          <label className="mt-4 flex items-center gap-2 text-sm text-inkt-body">
-            <input type="checkbox" checked={btwVerlegd} disabled={!bewerkbaar}
-              onChange={e => zetBtwVerlegd(e.target.checked)} className="h-4 w-4 accent-bronze-600" />
-            Btw verlegd
-          </label>
         </Paneel>
+
+        {/* Projectgegevens: voorstel op de offerte of het project zelf (Tom 8 dec, TS-05 L19). */}
+        {offerte && <ProjectvoorstelPaneel ref={voorstel} offerte={offerte} bewerkbaar={bewerkbaar} />}
 
         <Paneel titel="Offertelijnen">
           <div className="overflow-x-auto">

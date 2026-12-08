@@ -117,12 +117,21 @@ public class LeadService(PoortlandDbContext db, ClaimsContext claims)
     /* TS-04 sectie 4: een getekende offerte op een lead zonder dossier maakt het dossier
        automatisch. Heeft de lead al een klant of bestaat er een klant met exact hetzelfde
        emailadres, dan koppelen we die; anders maken we de klant uit de leadgegevens. */
-    public async Task<Project> DossierVoorGetekendeOfferte(Guid leadId)
+    public async Task<Project> DossierVoorGetekendeOfferte(Guid leadId, Guid? offerteId = null)
     {
         var lead = await db.Leads.FirstOrDefaultAsync(l => l.Id == leadId)
             ?? throw new DomeinFout("Lead niet gevonden.");
         if (lead.OmgezetProjectId is { } bestaand)
-            return await db.Projecten.FirstAsync(p => p.Id == bestaand);
+        {
+            // Het project bestond al: het voorstel van de getekende offerte vult het enkel aan.
+            var p = await db.Projecten.FirstAsync(p => p.Id == bestaand);
+            if (offerteId is { } oid && await db.Offertes.AsNoTracking().Where(o => o.Id == oid).Select(o => o.Projectvoorstel).FirstOrDefaultAsync() is { } json)
+            {
+                await Projectvoorstel.PasToe(db, p, json, claims.MedewerkerId);
+                await db.SaveChangesAsync();
+            }
+            return p;
+        }
 
         var klantId = lead.KlantId;
         if (klantId is null && !string.IsNullOrWhiteSpace(lead.Email))
@@ -139,14 +148,14 @@ public class LeadService(PoortlandDbContext db, ClaimsContext claims)
             lead.Email, lead.Telefoon);
         var postGemeente = string.Join(" ", new[] { lead.Postcode, lead.Gemeente }.Where(x => !string.IsNullOrWhiteSpace(x)));
         var werf = string.Join(", ", new[] { lead.Straat, postGemeente }.Where(x => !string.IsNullOrWhiteSpace(x)));
-        var (_, project) = await Omzetten(leadId, new OmzettenVerzoek(klantId, nieuw, werf, null), automatisch: true);
+        var (_, project) = await Omzetten(leadId, new OmzettenVerzoek(klantId, nieuw, werf, null), automatisch: true, voorstelVan: offerteId);
         return project;
     }
 
     /* TS-04 sectie 4: een dossier aanmaken maakt of koppelt een klant en maakt het
        project. Dat verandert de kolom van de lead niet; ramingen en offertes die nog
        los op de lead hingen verhuizen naar het project (TS-04 sectie 11). */
-    public async Task<(Lead lead, Project project)> Omzetten(Guid id, OmzettenVerzoek verzoek, bool automatisch = false)
+    public async Task<(Lead lead, Project project)> Omzetten(Guid id, OmzettenVerzoek verzoek, bool automatisch = false, Guid? voorstelVan = null)
     {
         var lead = await db.Leads.FirstOrDefaultAsync(l => l.Id == id)
             ?? throw new DomeinFout("Lead niet gevonden.");
@@ -239,6 +248,12 @@ public class LeadService(PoortlandDbContext db, ClaimsContext claims)
             .Where(o => o.LeadId == lead.Id && o.ProjectId == null && o.VerwijderdOp == null)
             .ToListAsync();
         foreach (var o in losseOffertes) o.ProjectId = project.Id;
+        // Het projectvoorstel van de offerte vult het nieuwe project in (Tom 8 dec, 0094): bij akkoord
+        // dat van de getekende offerte, anders het jongste voorstel op de lead.
+        var bron = losseOffertes.FirstOrDefault(o => o.Id == voorstelVan && o.Projectvoorstel != null)
+            ?? losseOffertes.Where(o => o.Projectvoorstel != null)
+                .OrderByDescending(o => o.VersieOfferte).ThenByDescending(o => o.GewijzigdOp).FirstOrDefault();
+        if (bron is not null) await Projectvoorstel.PasToe(db, project, bron.Projectvoorstel, claims.MedewerkerId);
         await db.SaveChangesAsync();
 
         // Communicatie die enkel aan de lead hing (een verzonden offerte) komt bij de klant.
