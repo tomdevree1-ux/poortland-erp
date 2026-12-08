@@ -145,7 +145,7 @@ export default function AppSchil() {
           </button>
         </div>
       </aside>
-      <div className="flex-1 lg:ml-[236px]">
+      <div className="min-w-0 flex-1 lg:ml-[236px]">
         <header className="sticky top-0 z-30 flex h-[56px] items-center justify-between border-b border-inkt/[.07] bg-vlak-canvas/90 px-4 backdrop-blur lg:px-8">
           <div className="flex items-center gap-2 lg:gap-4">
             <button type="button" onClick={() => zetZijbalkOpen(o => !o)} aria-label="Menu openen" aria-expanded={zijbalkOpen}

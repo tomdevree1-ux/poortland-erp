@@ -21,6 +21,10 @@ public static class TyperingRegels
 {
     public static readonly string[] Producten = ["poort", "overkapping", "afspanning", "balustrade", "trapleuning", "raambeveiliging", "vrij"];
     public static readonly string[] PoortTypes = ["EV", "DV", "VH", "SR", "DSR", "SV", "DSV"];
+    // Types bij een overkapping (Tom 8 dec).
+    public static readonly string[] OverkappingTypes = ["Comfortline Plus", "Black"];
+    public static string[]? TypesVoor(string? product) => product switch { "poort" => PoortTypes, "overkapping" => OverkappingTypes, _ => null };
+    public static string? TypeVoor(string? product, string? type) => TypesVoor(product) is null ? null : Leeg(type);
     public static readonly string[] Lakklassen = ["A", "B", "C"];
     // Bij trapleuning en raambeveiliging is materiaal vrije tekst (Tom 8 dec).
     public static bool VrijMateriaal(string? product) => product is "trapleuning" or "raambeveiliging";
@@ -29,7 +33,7 @@ public static class TyperingRegels
     public static string? ProductKeuzeFout(string? product, string? type, string? vrij, string? ral, string? lak)
     {
         if (product is not null && !Producten.Contains(product)) return "Kies het product uit de lijst.";
-        if (type is not null && (product != "poort" || !PoortTypes.Contains(type))) return "Een type kies je enkel bij een poort, uit de lijst.";
+        if (type is not null && (TypesVoor(product) is not { } lijst || !lijst.Contains(type))) return "Een type kies je enkel bij een poort of overkapping, uit de lijst.";
         if (vrij is { Length: > 200 }) return "De vrije ingave is hoogstens 200 tekens.";
         if (ral is { Length: > 12 }) return "Onbekende RAL-code.";
         if (lak is not null && !Lakklassen.Contains(lak)) return "Kies de lakklasse uit de lijst.";
@@ -78,7 +82,7 @@ public static class Projectvoorstel
                 null, product == "vrij" ? TyperingRegels.Leeg(i.AlgemeneInfoVrij) : null, TyperingRegels.Leeg(i.Materiaal),
                 i.BreedteMm, i.HoogteMm, i.DiepteMm, TyperingRegels.Leeg(i.Doorzichtigheid),
                 i.Hoofd ? null : i.Sleutel ?? Guid.NewGuid(),
-                product, product == "poort" ? TyperingRegels.Leeg(i.ProductType) : null, TyperingRegels.Leeg(i.RalCode), TyperingRegels.Leeg(i.Lakklasse));
+                product, TyperingRegels.TypeVoor(product, i.ProductType), TyperingRegels.Leeg(i.RalCode), TyperingRegels.Leeg(i.Lakklasse));
             if (TyperingRegels.TyperingFout(item.Model, item.Kleur, null, null) is { } tf) throw new DomeinFout(tf);
             if (TyperingRegels.ProductKeuzeFout(item.Product, item.ProductType, item.AlgemeneInfoVrij, item.RalCode, item.Lakklasse) is { } kf) throw new DomeinFout(kf);
             if (TyperingRegels.ProductFout(item.Materiaal, item.BreedteMm, item.HoogteMm, item.DiepteMm, item.Doorzichtigheid, item.Product) is { } pf) throw new DomeinFout(pf);
@@ -150,7 +154,7 @@ public static class Projectvoorstel
             db.Subprojecten.Add(new Subproject
             {
                 Id = s.Sleutel ?? Guid.NewGuid(),
-                ProjectId = project.Id, Naam = s.Naam!, Soort = "poort", Volgnummer = volgnummer++, AangemaaktDoor = door,
+                ProjectId = project.Id, Naam = s.Naam!, Soort = s.Product == "overkapping" ? "overkapping" : "poort", Volgnummer = volgnummer++, AangemaaktDoor = door,
                 Model = s.Model, Kleur = s.Kleur, AlgemeneInfo = null, AlgemeneInfoVrij = s.AlgemeneInfoVrij,
                 Product = s.Product, ProductType = s.ProductType, RalCode = s.RalCode, Lakklasse = s.Lakklasse,
                 Materiaal = s.Materiaal, BreedteMm = s.BreedteMm, HoogteMm = s.HoogteMm, DiepteMm = s.DiepteMm,

@@ -142,7 +142,12 @@ export default function OfferteEditor() {
   useEffect(() => { if (offerte && !bewerkModus) laadUit(offerte) },
     [offerte?.id, offerte?.status, offerte?.gewijzigdOp, bewerkModus])
   // In bewerkmodus staat er altijd minstens één lege lijn open (Tom 6 dec); lege lijnen worden niet bewaard.
-  useEffect(() => { if (bewerkModus && regels.length === 0) zetRegels([leegRegel()]) }, [bewerkModus, regels.length])
+  // Elk (sub)project zonder lijnen krijgt in bewerkmodus één lege lijn, ook een nieuw subproject (Tom 8 dec).
+  useEffect(() => {
+    if (!bewerkModus) return
+    const zonder = groepen.filter(g => !regels.some(r => groepVan(r) === g.sleutel))
+    if (zonder.length) zetRegels([...regels, ...zonder.map(g => ({ ...leegRegel(), groep: g.sleutel }))])
+  }, [bewerkModus, regels, groepen])
 
   function annuleerBewerken() {
     if (offerte) laadUit(offerte)

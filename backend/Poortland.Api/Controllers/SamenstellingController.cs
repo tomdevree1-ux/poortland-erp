@@ -233,7 +233,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         if (project is null) return NotFound();
         if (TyperingFout(Leeg(invoer.Model), Leeg(invoer.Kleur), null, null) is { } tf) return Fout(tf);
         var pProduct = Leeg(invoer.Product);
-        var pType = pProduct == "poort" ? Leeg(invoer.ProductType) : null;
+        var pType = TyperingRegels.TypeVoor(pProduct, invoer.ProductType);
         var pVrij = pProduct == "vrij" ? Leeg(invoer.AlgemeneInfoVrij) : null;
         if (KeuzeFout(pProduct, pType, pVrij, Leeg(invoer.RalCode), Leeg(invoer.Lakklasse)) is { } kf) return Fout(kf);
         project.Model = Leeg(invoer.Model); project.Kleur = Leeg(invoer.Kleur); project.AlgemeneInfo = null;
@@ -266,7 +266,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         if (!SamenstellingService.Soorten.Contains(soort)) return Fout("Onbekend soort subproject.");
         if (invoer.Vleugels is { } v && v is < 0 or > 2) return Fout("Een poort heeft een of twee vleugels.");
         var nProduct = Leeg(invoer.Product);
-        var nType = nProduct == "poort" ? Leeg(invoer.ProductType) : null;
+        var nType = TyperingRegels.TypeVoor(nProduct, invoer.ProductType);
         var nVrij = nProduct == "vrij" ? Leeg(invoer.AlgemeneInfoVrij) : null;
         if (ProductFout(Leeg(invoer.Materiaal), invoer.BreedteMm, invoer.HoogteMm, invoer.DiepteMm, Leeg(invoer.Doorzichtigheid), nProduct) is { } pf) return Fout(pf);
         if (TyperingFout(Leeg(invoer.Model), Leeg(invoer.Kleur), null, null) is { } tf) return Fout(tf);
@@ -312,7 +312,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         if (!SamenstellingService.Soorten.Contains(soort)) return Fout("Onbekend soort subproject.");
         if (TyperingFout(Leeg(invoer.Model), Leeg(invoer.Kleur), null, null) is { } tf) return Fout(tf);
         var wProduct = Leeg(invoer.Product);
-        var wType = wProduct == "poort" ? Leeg(invoer.ProductType) : null;
+        var wType = TyperingRegels.TypeVoor(wProduct, invoer.ProductType);
         var wVrij = wProduct == "vrij" ? Leeg(invoer.AlgemeneInfoVrij) : null;
         if (KeuzeFout(wProduct, wType, wVrij, Leeg(invoer.RalCode), Leeg(invoer.Lakklasse)) is { } kf) return Fout(kf);
         sub.Naam = naam; sub.Locatie = Leeg(invoer.Locatie); sub.Werfadres = Leeg(invoer.Werfadres); sub.Soort = soort; sub.Type = Leeg(invoer.Type);

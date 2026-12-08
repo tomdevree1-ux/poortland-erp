@@ -112,7 +112,7 @@ const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bew
           })
         } else {
           await api.post(`/samenstelling/projecten/${projectId}/subprojecten`, {
-            id: sub.sleutel ?? null, naam: sub.naam.trim(), locatie: null, werfadres: null, soort: 'poort', type: null, vleugels: null, ...typeringBody(sub)
+            id: sub.sleutel ?? null, naam: sub.naam.trim(), locatie: null, werfadres: null, soort: sub.product === 'overkapping' ? 'overkapping' : 'poort', type: null, vleugels: null, ...typeringBody(sub)
           })
         }
       }

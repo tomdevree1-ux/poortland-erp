@@ -22,7 +22,10 @@ export const POORT_TYPES = [
 ]
 // Welke velden een product toont: balustrade, trapleuning en raambeveiliging zonder model;
 // trapleuning en raambeveiliging met materiaal als vrije tekst (Tom 8 dec).
-export const metModel = (product?: string | null) => !['balustrade', 'trapleuning', 'raambeveiliging'].includes(product ?? '')
+export const OVERKAPPING_TYPES = [{ waarde: 'Comfortline Plus', tekst: 'Comfortline Plus' }, { waarde: 'Black', tekst: 'Black' }]
+export const typesVoor = (product?: string | null) => product === 'poort' ? POORT_TYPES : product === 'overkapping' ? OVERKAPPING_TYPES : null
+// Een overkapping kiest een type in plaats van een model (Tom 8 dec).
+export const metModel = (product?: string | null) => !['balustrade', 'trapleuning', 'raambeveiliging', 'overkapping'].includes(product ?? '')
 // Bij een overkapping geen materiaal, doorzichtigheid of lakklasse (Tom 8 dec).
 export const isOverkapping = (product?: string | null) => product === 'overkapping'
 export const vrijMateriaal = (product?: string | null) => product === 'trapleuning' || product === 'raambeveiliging'
@@ -38,7 +41,7 @@ export type Typering = {
 export function typeringBody(t: Typering) {
   return {
     model: metModel(t.product) ? t.model || null : null, kleur: t.kleur || null,
-    product: t.product || null, productType: t.product === 'poort' ? t.productType || null : null,
+    product: t.product || null, productType: typesVoor(t.product) ? t.productType || null : null,
     algemeneInfoVrij: t.product === 'vrij' ? t.algemeneInfoVrij || null : null,
     ralCode: t.ralCode || null, lakklasse: isOverkapping(t.product) ? null : t.lakklasse || null,
     materiaal: isOverkapping(t.product) ? null : t.materiaal || null, breedteMm: t.breedteMm || null, hoogteMm: t.hoogteMm || null, diepteMm: t.diepteMm || null,
@@ -75,7 +78,7 @@ export function algemeneInfoTekst(t: Typering) {
   if (!t.product) return null
   if (t.product === 'vrij') return t.algemeneInfoVrij || 'Vrije ingave'
   const p = PRODUCTEN.find(o => o.waarde === t.product)?.tekst ?? t.product
-  return t.product === 'poort' && t.productType ? `${p} · ${t.productType}` : p
+  return typesVoor(t.product) && t.productType ? `${p} · ${t.productType}` : p
 }
 
 // Kleur: de RAL-code (met lakklasse), anders de vrije kleur of die uit de productfiches.
@@ -93,34 +96,33 @@ export function TyperingVelden({ waarde, zet, afgeleid }: {
   waarde: Typering; zet: (t: Typering) => void; afgeleid: string | null
 }) {
   const p = waarde.product
-  const isPoort = p === 'poort'
+  const types = typesVoor(p)
   // Geen lege plekken in de eerste rij: wat er niet is, laat de volgende velden breder worden.
-  const tweede = isPoort || p === 'vrij'
+  const tweede = !!types || p === 'vrij'
   const model = metModel(p)
   const modelSpan = tweede ? '' : 'lg:col-span-2'
   const ok = isOverkapping(p)
-  const modelSpan2 = ok ? (tweede ? 'lg:col-span-2' : 'lg:col-span-3') : modelSpan
   const materiaalSpan = model ? '' : tweede ? 'lg:col-span-2' : 'lg:col-span-3'
   return (
     <div className="space-y-4 rounded-control bg-[#F3EEE4] p-4">
       {/* Eerst het product, bij een poort het type; daarna model en materiaal (Tom 8 dec). */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Selecteer label="Product" optioneel value={p ?? ''}
-          onChange={e => zet({ ...waarde, product: e.target.value || null, productType: e.target.value === 'poort' ? waarde.productType : null })}>
+          onChange={e => zet({ ...waarde, product: e.target.value || null, productType: e.target.value === p ? waarde.productType : null })}>
           <option value="">Kies</option>
           {PRODUCTEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
         </Selecteer>
-        {isPoort ? (
-          <Selecteer label="Type" optioneel value={waarde.productType ?? ''} onChange={e => zet({ ...waarde, productType: e.target.value || null })}>
+        {types ? (
+          <Selecteer label="Type" optioneel className={ok ? 'lg:col-span-3' : ''} value={waarde.productType ?? ''} onChange={e => zet({ ...waarde, productType: e.target.value || null })}>
             <option value="">Kies</option>
-            {POORT_TYPES.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
+            {types.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
           </Selecteer>
         ) : p === 'vrij' ? (
           <Invoer label="Omschrijving" value={waarde.algemeneInfoVrij ?? ''} maxLength={200} placeholder="Wat wordt het?"
             onChange={e => zet({ ...waarde, algemeneInfoVrij: e.target.value })} />
         ) : null}
         {model ? (
-          <Selecteer label="Model" optioneel className={modelSpan2} value={waarde.model ?? ''} onChange={e => zet({ ...waarde, model: e.target.value || null })}>
+          <Selecteer label="Model" optioneel className={modelSpan} value={waarde.model ?? ''} onChange={e => zet({ ...waarde, model: e.target.value || null })}>
             <option value="">Kies</option>
             {waarde.model && !POORTMODELLEN.includes(waarde.model) && <option value={waarde.model}>{waarde.model}</option>}
             {POORTMODELLEN.map(m => <option key={m} value={m}>{m}</option>)}
