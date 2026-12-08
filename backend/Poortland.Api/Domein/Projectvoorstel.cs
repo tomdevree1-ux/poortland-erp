@@ -122,10 +122,23 @@ public static class Projectvoorstel
         return (hoofd, subs);
     }
 
-    public static async Task PasToe(PoortlandDbContext db, Project project, string? json, Guid? door, IReadOnlyCollection<Guid>? offertes = null)
+    public static async Task PasToe(PoortlandDbContext db, Project project, string? json, Guid? door, IReadOnlyCollection<Guid>? offertes = null, bool alsAanvulling = false)
     {
         var items = Uit(json);
         if (items.Count == 0) return;
+        // Aanvulling (0097): heeft het dossier al een ingevuld hoofdproject, dan wordt het hoofdproject
+        // van de offerte een nieuw subproject en schuiven zijn lijnen mee (Tom 8 dec).
+        var hoofdBezet = project.Product is not null || (!string.IsNullOrWhiteSpace(project.Naam) && project.Naam != $"Project {project.Volgnummer}");
+        if (alsAanvulling && hoofdBezet && items.FirstOrDefault(i => i.Hoofd) is { } ah
+            && !string.Equals(ah.Naam, project.Naam, StringComparison.OrdinalIgnoreCase)
+            && new object?[] { ah.Naam, ah.Product, ah.Model, ah.Materiaal, ah.RalCode, ah.BreedteMm, ah.HoogteMm }.Any(v => v is not null))
+        {
+            var nieuw = Guid.NewGuid();
+            if (offertes is { Count: > 0 })
+                foreach (var r in await db.Offerteregels.Where(r => offertes.Contains(r.OfferteId) && r.Groep == null).ToListAsync())
+                    r.Groep = nieuw;
+            items = items.Select(i => i.Hoofd ? i with { Hoofd = false, Sleutel = nieuw, Naam = i.Naam ?? i.Product ?? "Project uit offerte" } : i).ToList();
+        }
         if (items.FirstOrDefault(i => i.Hoofd) is { } h)
         {
             // Een eigen naam van het hoofdproject vervangt de standaardnaam (Project 1, Project 2 ...).

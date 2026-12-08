@@ -68,8 +68,9 @@ export default function OfferteRijActies({ offerte, magBewerken = true, onGewijz
           onClick={() => zetWeigerOpen(true)}><X size={16} strokeWidth={2} /></button>
       </>}
       {magBewerken && (s === 'verzonden' || s === 'geweigerd' || s === 'verlopen') &&
-        <button type="button" className={knopCls} title="Nieuwe versie" aria-label="Nieuwe versie"
-          disabled={nieuweVersie.isPending} onClick={() => nieuweVersie.mutate()}><CopyPlus size={15} strokeWidth={1.8} /></button>}
+        // Wijzigen opent de offerte; Opslaan maakt dan de nieuwe versie (Tom 8 dec).
+        <button type="button" className={knopCls} title="Wijzigen in een nieuwe versie" aria-label="Wijzigen in een nieuwe versie"
+          onClick={() => naarEditor(offerte.id, true)}><Pencil size={15} strokeWidth={1.8} /></button>}
       {offerte.signature &&
         <button type="button" className={knopCls} title="Getekend document openen" aria-label="Getekend document openen"
           onClick={() => openGetekend(offerte.id)}><FileCheck size={15} strokeWidth={1.8} /></button>}

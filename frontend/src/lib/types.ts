@@ -63,6 +63,7 @@ export interface Offerteregel {
 export interface Offerte {
   // Op een project, of (zolang er geen dossier is) op een lead (TS-04 sectie 11).
   id: string; projectId?: string; leadId?: string; nummer: string; versieOfferte: number; status: OfferteStatus
+  eigenProjecten?: boolean
   soort?: 'prijsraming' | 'offerte'; uitRamingId?: string; btwVerlegd?: boolean; model?: string
   taal: string; geldigTot: string; kortingPercentage: number; kortingBedrag: number
   totaalExclBtw: number; totaalBtw: number; totaalInclBtw: number

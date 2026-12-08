@@ -37,6 +37,7 @@ Controleer bij elk nieuw of gewijzigd scherm automatisch of ze kloppen.
 - Esc annuleert elke bewerking die op de pagina openstaat, net als de knop Annuleren (`useEscAnnuleer` uit ui.tsx). Een pop-up of zwevend paneel sluit eerst. Elk nieuw bewerkvak op een pagina krijgt deze hook (Tom 7 dec).
 - Domeinacties (kwalificeren, verzenden, publiceren, archiveren en dergelijke)
   zijn geen bewerkingen en blijven gewone actieknoppen.
+- Offerte in een dossier (0097): `eigen_projecten` true geeft de offerte een eigen projectvoorstel; bij akkoord voegt `Projectvoorstel.PasToe(..., alsAanvulling: true)` haar projecten toe. Wijzigen van een verzonden offerte maakt bij Opslaan een nieuwe versie.
 - Veldfouten (Tom 8 dec): altijd onder het veld, met buzzer (`buzz` en `meldVeldFout` in lib/veldfout.ts). Invoer en TekstVak doen dit vanzelf bij de controle van de browser. Een serverfout die bij een veld hoort gooit `new DomeinFout(tekst, "<data-veld>")`; de api client zet ze dan onder het veld met `data-veld="<naam>"` en de pagina toont bovenaan niets.
 - Datums kies je altijd met `DatumVeld` uit ui.tsx (Tom 8 dec): een kalender in de
   huisstijl in plaats van die van de browser. `Invoer type="date"` gebruikt hem vanzelf;

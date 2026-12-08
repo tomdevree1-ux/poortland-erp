@@ -112,14 +112,17 @@ export default function OfferteEditor() {
   const meerdereGroepen = groepen.length > 1
   const groepVan = (r: Offerteregel) => groepen.some(g => g.sleutel === (r.groep ?? null)) ? (r.groep ?? null) : null
   const magBewerken = offerte?.status === 'nieuw'
-  const bewerkbaar = magBewerken && bewerkModus
+  // Een verzonden, geweigerde of verlopen offerte wijzig je ook: Opslaan maakt dan een nieuwe
+  // versie en de vorige blijft zoals ze verstuurd is (Tom 8 dec, TS-05 L13).
+  const magVersie = offerte?.status === 'verzonden' || offerte?.status === 'geweigerd' || offerte?.status === 'verlopen'
+  const bewerkbaar = (magBewerken || magVersie) && bewerkModus
   // Een net gemaakte offerte (of een die nog leeg is) opent meteen in bewerkmodus.
   const zoek = useSearch({ strict: false }) as { bewerk?: boolean }
   const autoOpen = useRef<string | null>(null)
   useEffect(() => {
     if (!offerte || autoOpen.current === offerte.id) return
     autoOpen.current = offerte.id
-    if (offerte.status === 'nieuw' && (zoek.bewerk || offerte.regels.length === 0)) zetBewerkModus(true)
+    if ((offerte.status === 'nieuw' && (zoek.bewerk || offerte.regels.length === 0)) || (zoek.bewerk && (offerte.status === 'verzonden' || offerte.status === 'geweigerd' || offerte.status === 'verlopen'))) zetBewerkModus(true)
   }, [offerte?.id])
   // Contactkop: de klant van het dossier, of de lead zolang er geen dossier is (SSOT).
   const klant = offerte?.project?.klant
@@ -190,7 +193,8 @@ export default function OfferteEditor() {
       // Hangt de offerte aan een project: eerst het project (nieuwe subprojecten krijgen hun id),
       // dan de offerte, zodat lijnen naar die subprojecten kunnen wijzen.
       await voorstel.current?.bewaarProject()
-      const resultaat = await api.patch<Offerte>(`/offertes/${offerteId}`, {
+      const doel = magVersie ? (await api.post<Offerte>(`/offertes/${offerteId}/nieuwe-versie`)).id : offerteId
+      const resultaat = await api.patch<Offerte>(`/offertes/${doel}`, {
       regels: regels.filter(r => r.omschrijving.trim()).map(r => ({
         soort: r.soort, artikelId: r.artikelId ?? null, omschrijving: r.omschrijving.trim(),
         detail: r.detail?.trim() || null,
@@ -204,7 +208,10 @@ export default function OfferteEditor() {
       })
       return resultaat
     },
-    onSuccess: () => { zetFout(undefined); zetBewerkModus(false); qc.invalidateQueries({ queryKey: ['offerte', offerteId] }); qc.invalidateQueries({ queryKey: ['lead'] }) },
+    onSuccess: r => {
+      zetFout(undefined); zetBewerkModus(false); qc.invalidateQueries({ queryKey: ['offerte', offerteId] }); qc.invalidateQueries({ queryKey: ['lead'] })
+      if (r.id !== offerteId) { qc.invalidateQueries(); navigeer({ to: '/offertes/$offerteId', params: { offerteId: r.id } }) }
+    },
     onError: f => zetFout((f as Error).message)
   })
   const actie = (pad: string, body?: unknown) => useMutation({
@@ -360,7 +367,7 @@ export default function OfferteEditor() {
         actie={bewerkModus ? undefined : (
           <div className="flex items-center gap-2">
             {/* Bewerken via het potlood (platformregel); geen aparte omzetstap meer: een bewaard document is de offerte (Tom 6 dec). */}
-            {magBewerken && <PotloodKnop onClick={() => zetBewerkModus(true)} label="Offerte bewerken" />}
+            {(magBewerken || magVersie) && <PotloodKnop onClick={() => zetBewerkModus(true)} label={magVersie ? 'Wijzigen in een nieuwe versie' : 'Offerte bewerken'} />}
             {/* PDF als icoon in dezelfde lijn als potlood en vliegertje (Tom 7 dec). */}
             <button type="button" onClick={() => api.bekijk(`/offertes/${offerte.id}/pdf`).catch(f => zetFout((f as Error).message))} aria-label="PDF bekijken" title="PDF bekijken"
               className="focusring flex h-8 w-8 items-center justify-center rounded-control text-inkt-muted hover:bg-bronze-500/10 hover:text-bronze-600">
@@ -373,9 +380,6 @@ export default function OfferteEditor() {
               </button>}
             {offerte.status === 'verzonden' && <Knop variant="primair" onClick={() => akkoord.mutate()}>Akkoord klant ↗</Knop>}
             {offerte.status === 'verzonden' && <Knop variant="ghost" onClick={() => zetWeigerOpen(true)}>Weigeren</Knop>}
-            {/* Nieuwe versie: zelfde nummer, versie plus één (TS-05 L13). */}
-            {(offerte.status === 'verzonden' || offerte.status === 'geweigerd' || offerte.status === 'verlopen') &&
-              <Knop variant="neutraal" onClick={() => nieuweVersie.mutate()}>Nieuwe versie</Knop>}
           </div>
         )} />
 
@@ -510,7 +514,9 @@ export default function OfferteEditor() {
           <div className="h-24" aria-hidden="true" />
           <div className="fixed inset-x-0 bottom-0 z-40 border-t border-inkt/10 bg-vlak-surface/95 shadow-[0_-6px_20px_rgba(31,29,25,0.08)] backdrop-blur lg:left-[236px]">
             <div className="mx-auto flex w-full max-w-[1800px] items-center justify-between gap-4 px-6 py-3 xl:px-10">
-              <span className="text-sm text-inkt-muted">Je bewerkt de offerte {offerte.nummer}</span>
+              <span className="text-sm text-inkt-muted">{magVersie
+                ? `Je maakt versie ${offerte.versieOfferte + 1} van ${offerte.nummer}. Versie ${offerte.versieOfferte} blijft zoals ze verstuurd is.`
+                : `Je bewerkt de offerte ${offerte.nummer}`}</span>
               <div className="flex gap-2">
                 <Knop variant="ghost" onClick={annuleerBewerken}>Annuleren</Knop>
                 <Knop variant="primair" onClick={probeerBewaar} disabled={bewaar.isPending}>

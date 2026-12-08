@@ -125,6 +125,9 @@ public class Offerte : BasisEntiteit
     public string? Opmerking { get; set; }
     // Projectvoorstel (0094, Tom 8 dec): hoofdproject en subprojecten zolang er geen project is.
     public string? Projectvoorstel { get; set; }
+    // 0097 (Tom 8 dec): nieuwe offerte in een bestaand dossier met een eigen voorstel; bij akkoord
+    // komen haar projecten erbij en blijven de bestaande projecten onaangeroerd.
+    public bool EigenProjecten { get; set; }
     public List<Offerteregel> Regels { get; set; } = new();
     [JsonIgnore] public List<OfferteBijlage> Bijlagen { get; set; } = new();
 }

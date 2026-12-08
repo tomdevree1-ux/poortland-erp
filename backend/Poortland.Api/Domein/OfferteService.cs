@@ -60,7 +60,7 @@ public class OfferteService(
             : lead!.KlantType == "bedrijf" && !string.IsNullOrWhiteSpace(lead.BtwNummer);
         var offerte = new Offerte
         {
-            ProjectId = projectId,
+            ProjectId = projectId, EigenProjecten = projectId is not null,
             LeadId = leadId,
             Nummer = nummer,
             VersieOfferte = versie,
@@ -94,6 +94,7 @@ public class OfferteService(
         nieuw.BtwVerlegd = bron.BtwVerlegd;
         nieuw.Model = bron.Model;
         nieuw.Projectvoorstel = bron.Projectvoorstel;
+        nieuw.EigenProjecten = bron.EigenProjecten;
         nieuw.UitRamingId = bron.UitRamingId;
         nieuw.Opmerking = bron.Opmerking;
         KopieerFotos(bron, nieuw);
@@ -129,6 +130,7 @@ public class OfferteService(
         nieuw.BtwVerlegd = raming.BtwVerlegd;
         nieuw.Model = raming.Model;
         nieuw.Projectvoorstel = raming.Projectvoorstel;
+        nieuw.EigenProjecten = raming.EigenProjecten;
         nieuw.UitRamingId = raming.Id;
         nieuw.Opmerking = raming.Opmerking;
         KopieerFotos(raming, nieuw);
@@ -193,8 +195,8 @@ public class OfferteService(
         if (invoer.Soort is { } soort) offerte.Soort = soort;
         if (invoer.BtwVerlegd is { } verlegd) offerte.BtwVerlegd = verlegd;
         if (invoer.Model is not null) offerte.Model = invoer.Model.Trim() is { Length: > 0 } m ? m : null;
-        // Projectvoorstel enkel op een offerte zonder project; anders bewerkt men het project zelf.
-        if (invoer.Projectvoorstel is not null && offerte.ProjectId is null)
+        // Projectvoorstel op een offerte zonder project of met eigen projecten (0097); anders bewerkt men het project zelf.
+        if (invoer.Projectvoorstel is not null && (offerte.ProjectId is null || offerte.EigenProjecten))
             offerte.Projectvoorstel = Projectvoorstel.Naar(invoer.Projectvoorstel);
         // Een lijn wijst naar een bestaand (sub)project van deze offerte; anders hoort ze bij het hoofdproject.
         var (_, groepen) = await Projectvoorstel.GroepNamen(db, offerte);
@@ -469,6 +471,13 @@ public class OfferteService(
         {
             await leads.DossierVoorGetekendeOfferte(leadId, offerte.Id);
             offerte = await Laad(id);
+        }
+        // 0097: een offerte met eigen projecten in een bestaand dossier voegt bij akkoord haar
+        // projecten toe; het hoofdproject van het dossier blijft zoals het is (Tom 8 dec).
+        else if (offerte.ProjectId is { } pid && offerte.EigenProjecten && offerte.Projectvoorstel is { } json)
+        {
+            var project = await db.Projecten.FirstAsync(p => p.Id == pid);
+            await Projectvoorstel.PasToe(db, project, json, claims.MedewerkerId, [offerte.Id], alsAanvulling: true);
         }
         offerte.Status = OfferteStatus.Goedgekeurd;
         offerte.BeslistOp = DateTimeOffset.UtcNow;

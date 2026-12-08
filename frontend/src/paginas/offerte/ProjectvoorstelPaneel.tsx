@@ -75,7 +75,8 @@ const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bew
   onGroepWeg?: (weg: string | null, nieuwHoofd?: string | null) => void
   aantalLijnen?: (sleutel: string | null) => number }>(function ProjectvoorstelPaneel({ offerte, bewerkbaar, onGroepen, zonderKader, lijnen, onGroepWeg, aantalLijnen }, ref) {
   const qc = useQueryClient()
-  const projectId = offerte.projectId ?? null
+  // Een offerte met eigen projecten (0097) bewerkt haar voorstel, ook al hangt ze aan een dossier.
+  const projectId = offerte.eigenProjecten ? null : offerte.projectId ?? null
   const { data: samenstelling } = useQuery({
     queryKey: ['samenstelling', projectId],
     queryFn: () => api.get<Samenstelling>(`/samenstelling/projecten/${projectId}`),
@@ -173,7 +174,7 @@ const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bew
           })}
         </div>
         {!projectId && (
-          <p className="mt-3 text-xs text-inkt-muted">Wordt er een dossier van deze offerte gemaakt, dan vult dit het project in.</p>
+          <p className="mt-3 text-xs text-inkt-muted">{offerte.projectId ? 'Gaat de klant akkoord, dan komen deze projecten in het dossier erbij.' : 'Wordt er een dossier van deze offerte gemaakt, dan vult dit het project in.'}</p>
         )}
       </Kader>
     )
