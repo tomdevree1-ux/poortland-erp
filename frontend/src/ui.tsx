@@ -2,6 +2,8 @@ import { Children, isValidElement, useEffect, useId, useLayoutEffect, useRef, us
 import { createPortal } from 'react-dom'
 import { CalendarDays, ChevronLeft, ChevronRight, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { clsx } from 'clsx'
+import { buzz } from './lib/veldfout'
+export { buzz, meldVeldFout } from './lib/veldfout'
 import type { ReactNode, ButtonHTMLAttributes, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react'
 
 /* Componenten volgens de huisstijlgids bladen 04 tot 07.
@@ -86,10 +88,13 @@ function useVeldControle<T extends HTMLInputElement | HTMLTextAreaElement>(
         e.preventDefault()
         const el = e.currentTarget
         zetMelding(meldingVan(el))
+        buzz(el)
         if (el.form?.querySelector(':invalid') === el) { el.focus(); el.scrollIntoView({ block: 'center', behavior: 'smooth' }) }
         onInvalid?.(e)
       },
       onInput: (e: React.FormEvent<T>) => {
+        // Een melding van de server of een eigen controle verdwijnt zodra je het veld aanpast.
+        if (e.currentTarget.validity.customError) e.currentTarget.setCustomValidity('')
         if (melding && e.currentTarget.validity.valid) zetMelding(undefined)
         onInput?.(e)
       }

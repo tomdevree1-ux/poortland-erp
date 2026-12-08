@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { meldVeldFout } from './veldfout'
 
 // Dunne API client: de backend rekent en beslist, de frontend toont (TS-05).
 export class ApiFout extends Error {
@@ -25,6 +26,9 @@ async function verzoek<T>(pad: string, init?: RequestInit): Promise<T> {
     try {
       const json = await antwoord.json()
       if (json.fout) boodschap = json.fout
+      // Hoort de fout bij een veld dat op het scherm staat, dan komt ze onder dat veld met een
+      // buzzer en niet meer bovenaan: de lege boodschap laat de melding van de pagina weg (Tom 8 dec).
+      if (json.veld && meldVeldFout(String(json.veld), boodschap)) boodschap = ''
     } catch { /* geen json */ }
     throw new ApiFout(antwoord.status, boodschap)
   }

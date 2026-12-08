@@ -75,8 +75,10 @@ public static class Projectvoorstel
         if (items is null) return null;
         var schoon = new List<VoorstelItem>();
         var hoofd = 0;
+        var k = -1;
         foreach (var i in items)
         {
+            k++;
             var product = TyperingRegels.Leeg(i.Product);
             var item = new VoorstelItem(i.Hoofd, TyperingRegels.Leeg(i.Naam), TyperingRegels.Leeg(i.Model), TyperingRegels.Leeg(i.Kleur),
                 null, product == "vrij" ? TyperingRegels.Leeg(i.AlgemeneInfoVrij) : null, TyperingRegels.Leeg(i.Materiaal),
@@ -86,9 +88,9 @@ public static class Projectvoorstel
             if (TyperingRegels.TyperingFout(item.Model, item.Kleur, null, null) is { } tf) throw new DomeinFout(tf);
             if (TyperingRegels.ProductKeuzeFout(item.Product, item.ProductType, item.AlgemeneInfoVrij, item.RalCode, item.Lakklasse) is { } kf) throw new DomeinFout(kf);
             if (TyperingRegels.ProductFout(item.Materiaal, item.BreedteMm, item.HoogteMm, item.DiepteMm, item.Doorzichtigheid, item.Product) is { } pf) throw new DomeinFout(pf);
-            if (item.Naam is { Length: > 120 }) throw new DomeinFout("De naam van een subproject is hoogstens 120 tekens.");
+            if (item.Naam is { Length: > 120 }) throw new DomeinFout("De naam van een subproject is hoogstens 120 tekens.", $"voorstel-{k}-naam");
             if (item.Hoofd) hoofd++;
-            else if (item.Naam is null) throw new DomeinFout("Geef elk subproject een naam, bijvoorbeeld poort oprit.");
+            else if (item.Naam is null) throw new DomeinFout("Geef dit subproject een naam, bijvoorbeeld poort oprit.", $"voorstel-{k}-naam");
             schoon.Add(item);
         }
         if (hoofd > 1) throw new DomeinFout("Een offerte heeft één hoofdproject.");

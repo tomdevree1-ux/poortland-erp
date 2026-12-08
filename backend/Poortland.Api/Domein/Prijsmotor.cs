@@ -62,4 +62,9 @@ public static class Prijsmotor
     }
 }
 
-public class DomeinFout(string boodschap) : Exception(boodschap);
+// Veld: optioneel de naam (data-veld) van het veld waar de fout bij hoort; de frontend zet de
+// melding dan onder dat veld met een buzzer in plaats van bovenaan (Tom 8 dec).
+public class DomeinFout(string boodschap, string? veld = null) : Exception(boodschap)
+{
+    public string? Veld { get; } = veld;
+}

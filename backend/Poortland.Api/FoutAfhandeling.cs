@@ -34,7 +34,7 @@ public class FoutFilter : IExceptionFilter
         if (status >= 500)
             context.HttpContext.RequestServices.GetService<ILogger<FoutFilter>>()?
                 .LogError(context.Exception, "Onverwachte fout op {Methode} {Pad}", context.HttpContext.Request.Method, context.HttpContext.Request.Path);
-        context.Result = new Microsoft.AspNetCore.Mvc.ObjectResult(new { fout = boodschap }) { StatusCode = status };
+        context.Result = new Microsoft.AspNetCore.Mvc.ObjectResult(new { fout = boodschap, veld = (context.Exception as DomeinFout)?.Veld }) { StatusCode = status };
         context.ExceptionHandled = status < 500;
     }
 }

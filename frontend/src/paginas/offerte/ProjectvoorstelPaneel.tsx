@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
 import { api } from '../../lib/api'
 import type { Offerte } from '../../lib/types'
-import { Invoer, Paneel } from '../../ui'
+import { Invoer, meldVeldFout, Paneel } from '../../ui'
 import {
   TyperingVelden, typeringBody, typeringTekst, materiaalTekst, matenTekst, doorzichtTekst, type Typering
 } from '../dossier/Typering'
@@ -24,6 +24,8 @@ type Samenstelling = { typering?: Bron; subprojecten: (Bron & { id: string; naam
 export type VoorstelHandle = {
   // Body voor de offerte (lead): het voorstel als lijst, of undefined als het via het project gaat.
   body: () => unknown[] | undefined
+  // Controle voor Opslaan: zet een melding onder elk subproject zonder naam. False als er iets ontbreekt.
+  controleer: () => boolean
   // Project: wijzigingen naar het project schrijven (na Opslaan van de offerte).
   bewaarProject: () => Promise<void>
 }
@@ -89,6 +91,13 @@ const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bew
   }, [groepSleutel]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useImperativeHandle(ref, () => ({
+    controleer: () => {
+      let goed = true
+      items.forEach((i, k) => {
+        if (!i.hoofd && !i.naam.trim()) { if (goed) meldVeldFout(`voorstel-${k}-naam`, 'Geef dit subproject een naam, bijvoorbeeld poort oprit.'); goed = false }
+      })
+      return goed
+    },
     body: () => projectId ? undefined : items.map(i => ({ hoofd: i.hoofd, naam: i.naam.trim() || null, sleutel: i.hoofd ? null : i.sleutel ?? null, ...typeringBody(i) })),
     bewaarProject: async () => {
       if (!projectId || !samenstelling) return
@@ -160,7 +169,7 @@ const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bew
           <div key={i.id ?? i.sleutel ?? `n${k}`} className="space-y-2 rounded-card border border-inkt/10 p-4">
             <div className="flex items-end gap-3">
               {/* Ook het hoofdproject krijgt een naam, zoals in het dossier (Tom 8 dec). */}
-              <Invoer label={i.hoofd ? 'Hoofdproject' : 'Subproject'}
+              <Invoer label={i.hoofd ? 'Hoofdproject' : 'Subproject'} data-veld={`voorstel-${k}-naam`}
                 placeholder={i.hoofd ? 'bv. Poort vooraan' : 'bv. Poort oprit'} value={i.naam} maxLength={120} className="flex-1"
                 onChange={e => zet(k, { naam: e.target.value })} />
               {!i.hoofd && !i.id && (

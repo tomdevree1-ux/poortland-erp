@@ -9,7 +9,7 @@ import type { BtwTarief, Lead, Offerte, Offerteregel } from '../lib/types'
 import VerzendWizard from './VerzendWizard'
 import ProjectvoorstelPaneel, { type Groep, type VoorstelHandle } from './offerte/ProjectvoorstelPaneel'
 import ContactHeader, { bewaarNaarBron, contactUit, KopChip } from '../ContactHeader'
-import { Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, useEscAnnuleer, TekstVak, Th, statusTekst } from '../ui'
+import { buzz, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, useEscAnnuleer, TekstVak, Th, statusTekst } from '../ui'
 
 /* Offerte editor (TS-05, opbouw Tom 2026-12-06).
    Algemeen: offertedatum (standaard vandaag), geldigheid in dagen, model, btw verlegd,
@@ -107,6 +107,7 @@ export default function OfferteEditor() {
   const [model, zetModel] = useState('')
   const voorstel = useRef<VoorstelHandle>(null)
   // Groepen voor de lijnen: hoofdproject en subprojecten uit het blok Project (Tom 8 dec, TS-05 L20).
+  const [regelFouten, zetRegelFouten] = useState<Record<number, string>>({})
   const [groepen, zetGroepen] = useState<Groep[]>([{ sleutel: null, naam: 'Hoofdproject' }])
   const meerdereGroepen = groepen.length > 1
   const groepVan = (r: Offerteregel) => groepen.some(g => g.sleutel === (r.groep ?? null)) ? (r.groep ?? null) : null
@@ -151,7 +152,7 @@ export default function OfferteEditor() {
 
   function annuleerBewerken() {
     if (offerte) laadUit(offerte)
-    zetFout(undefined); zetBewerkModus(false)
+    zetFout(undefined); zetRegelFouten({}); zetBewerkModus(false)
   }
   // Esc annuleert het bewerken, zoals de knop Annuleren (Tom 7 dec).
   useEscAnnuleer(bewerkModus, annuleerBewerken)
@@ -165,6 +166,25 @@ export default function OfferteEditor() {
 
   const kortingPct = kortingSoort === 'procent' ? getal(kortingWaarde) : 0
   const kortingBedrag = kortingSoort === 'bedrag' ? getal(kortingWaarde) : 0
+  /* Controle voor Opslaan (Tom 8 dec): een lijn met een prijs maar zonder omschrijving werd stil
+     weggelaten. Nu komt er een melding onder dat veld, met buzzer, en wordt er niets bewaard. */
+  function probeerBewaar() {
+    if (voorstel.current && !voorstel.current.controleer()) return
+    const fouten: Record<number, string> = {}
+    regels.forEach((r, i) => {
+      if (!r.omschrijving.trim() && (getal(r.eenheidsprijs) !== 0 || r.artikelId || getal(r.kortingWaarde) !== 0 || (r.detail ?? '').trim()))
+        fouten[i] = 'Geef een omschrijving voor deze lijn, anders wordt ze niet bewaard.'
+    })
+    zetRegelFouten(fouten)
+    const eerste = Object.keys(fouten)[0]
+    if (eerste !== undefined) {
+      const el = document.querySelector<HTMLInputElement>(`[data-veld="regel-${eerste}-omschrijving"]`)
+      el?.focus({ preventScroll: true }); el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      setTimeout(() => Object.keys(fouten).forEach(k => buzz(document.querySelector(`[data-veld="regel-${k}-omschrijving"]`))), 0)
+      return
+    }
+    bewaar.mutate()
+  }
   const bewaar = useMutation({
     mutationFn: async () => {
       // Hangt de offerte aan een project: eerst het project (nieuwe subprojecten krijgen hun id),
@@ -232,8 +252,10 @@ export default function OfferteEditor() {
                     <tr key={`r${i}`}>
                       <td className="border-t border-inkt/[.07] py-2 pr-2 align-top">
                         {/* Offertelijnen zijn vrije tekst, zonder artikelcode (Tom 6 dec). */}
-                        <input disabled={!bewerkbaar} className={veldCls} value={r.omschrijving}
-                          placeholder="Omschrijving" onChange={e => wijzig(i, { omschrijving: e.target.value })} />
+                        <input disabled={!bewerkbaar} className={clsx(veldCls, regelFouten[i] && 'border-corten-500 bg-corten-500/[.04]')} value={r.omschrijving}
+                          data-veld={`regel-${i}-omschrijving`} aria-invalid={!!regelFouten[i] || undefined}
+                          placeholder="Omschrijving" onChange={e => { wijzig(i, { omschrijving: e.target.value }); if (regelFouten[i]) zetRegelFouten(f => { const n = { ...f }; delete n[i]; return n }) }} />
+                        {regelFouten[i] && <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-corten-600"><span aria-hidden="true">●</span>{regelFouten[i]}</p>}
                       </td>
                       <td className="border-t border-inkt/[.07] px-1 py-2 align-top">
                         <input disabled={!bewerkbaar} type="number" step="0.01" min="0.01" className={clsx(veldCls, 'text-right')}
@@ -264,7 +286,7 @@ export default function OfferteEditor() {
                       <td className="border-t border-inkt/[.07] py-2 pl-1 text-right align-top">
                         {bewerkbaar && (
                           <button type="button" title="Lijn verwijderen" aria-label="Lijn verwijderen"
-                            onClick={() => { zetRegels(regels.filter((_, x) => x !== i)) }}
+                            onClick={() => { zetRegels(regels.filter((_, x) => x !== i)); zetRegelFouten({}) }}
                             className="flex h-9 w-9 items-center justify-center rounded-control text-inkt-faint hover:text-corten-600"><Trash2 size={15} /></button>
                         )}
                       </td>
@@ -480,7 +502,7 @@ export default function OfferteEditor() {
               <span className="text-sm text-inkt-muted">Je bewerkt de offerte {offerte.nummer}</span>
               <div className="flex gap-2">
                 <Knop variant="ghost" onClick={annuleerBewerken}>Annuleren</Knop>
-                <Knop variant="primair" onClick={() => bewaar.mutate()} disabled={bewaar.isPending}>
+                <Knop variant="primair" onClick={probeerBewaar} disabled={bewaar.isPending}>
                   {bewaar.isPending ? 'Bezig…' : 'Opslaan'}</Knop>
               </div>
             </div>

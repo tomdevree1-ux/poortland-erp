@@ -53,7 +53,8 @@ export const materiaalTekst = (w?: string | null) => MATERIALEN.find(o => o.waar
 export const lakklasseTekst = (w?: string | null) => LAKKLASSEN.find(o => o.waarde === w)?.tekst ?? w ?? null
 export const doorzichtTekst = (w?: string | null) => DOORZICHTIGHEDEN.find(o => o.waarde === w)?.tekst ?? w ?? null
 export function matenTekst(t: Typering) {
-  const m = [t.breedteMm, t.hoogteMm, t.diepteMm]
+  // Zonder diepte geen "x ?" achteraan (Tom 8 dec).
+  const m = t.diepteMm ? [t.breedteMm, t.hoogteMm, t.diepteMm] : [t.breedteMm, t.hoogteMm]
   return m.some(Boolean) ? `${m.map(x => x ?? '?').join(' x ')} mm` : null
 }
 
