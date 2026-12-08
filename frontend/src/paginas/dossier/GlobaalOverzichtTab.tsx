@@ -336,6 +336,14 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
   // blijven in een eigen blok. Nieuwe bezoeken kan je ook op een vergrendeld project maken.
   const subIdFilter = filter ? filter.slice(2) : null
   const bezoekTab = werkTab !== 'plaatsing'
+  // Status van de laatst aangemaakte herstelling of onderhoud naast de titel (Tom 8 dec); zelfde query als het journaal.
+  const { data: bezoekBonnen } = useQuery({
+    queryKey: ['journaal', projectId, werkTab, filter ? filter.slice(2) : null],
+    queryFn: () => api.get<JournaalBon[]>(`/projecten/${projectId}/journaal?${new URLSearchParams({ type: werkTab, ...(filter ? { subprojectId: filter.slice(2) } : {}) })}`),
+    enabled: werkTab !== 'plaatsing'
+  })
+  const laatsteBezoek = werkTab === 'plaatsing' ? undefined
+    : [...(bezoekBonnen ?? [])].sort((a, b) => b.aangemaaktOp.localeCompare(a.aangemaaktOp))[0]
   const groepenVoor = (sleutelRb: string) => {
     const regelsRb = zichtbaar.filter(r => r.rubriek === sleutelRb)
     if (!bezoekTab || sleutelRb !== 'opdracht') return [{ sleutel: 'alles', bon: null as Bon | null, regels: regelsRb }]
@@ -414,14 +422,15 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
 
         {/* Titel Plaatsing met de status van het project; het potlood (of Aanmaken/Opslaan) staat
             een rij boven de opdracht, voor de hele plaatsing (Tom 8 dec). */}
-        {werkTab === 'plaatsing' && (
+        {/* Ook bij Herstelling en Onderhoud de titel met de status van het project (Tom 8 dec). */}
+        {(
           <div className="flex items-center justify-between gap-3 px-1">
             <div className="flex items-center gap-3">
-              <h2 className="text-lg font-semibold text-inkt">Plaatsing</h2>
-              {projectStatus && <Badge status={projectStatus} />}
+              <h2 className="text-lg font-semibold text-inkt">{werkTab === 'plaatsing' ? 'Plaatsing' : werkTab === 'herstelling' ? 'Herstelling' : 'Onderhoud'}</h2>
+              {werkTab === 'plaatsing' ? projectStatus && <Badge status={projectStatus} /> : laatsteBezoek && <Badge status={laatsteBezoek.status} />}
             </div>
             {/* Plaatsingsbonnen aanmaken of bijwerken (Tom 7 dec, TS-06 L51); vervangt Valideren. */}
-            {plaatsingAangemaakt && !plaatsingOpen ? (
+            {werkTab !== 'plaatsing' ? null : plaatsingAangemaakt && !plaatsingOpen ? (
               bewerkModus ? <PotloodKnop label="Plaatsing wijzigen" onClick={() => zetPlaatsingOpen(true)} /> : null
             ) : (
               <Knop type="button" variant="primair" disabled={!bewerkModus || plaatsingsbonnen.isPending || data.regels.every(r => (r.werksoort ?? 'plaatsing') !== 'plaatsing')}
@@ -1383,18 +1392,13 @@ function Journaal({ projectId, type, subprojectId, onFout, onGewijzigd }: {
   // Elke herstelling of onderhoud staat in het journaal zodra je op Aanmaken klikt, ook als
   // de bon nog open staat: met tijdstip en auteur, de jongste bovenaan (Tom 7 dec).
   const bonnen = alleBonnen ? [...alleBonnen].sort((a, b) => b.aangemaaktOp.localeCompare(a.aangemaaktOp)) : undefined
-  return (
-    <Paneel titel={`Journaal van de ${naam}`}>
-      {!bonnen ? <p className="text-sm text-inkt-muted">Laden…</p>
-        : bonnen.length === 0 ? <p className="text-sm text-inkt-muted">Nog geen {naam}.</p>
-        : (
-          <ol className="relative space-y-5 border-l-2 border-bronze-500/30 pl-6">
-            {bonnen.map(b => (
-              <li key={b.id} className="relative">
-                <span className="absolute -left-[31px] top-1.5 h-3 w-3 rounded-full border-2 border-bronze-500 bg-vlak-surface" />
+  const enkel = type === 'herstelling' ? 'herstelling' : 'onderhoud'
+  // Inhoud van een bezoek: tijdstip, auteur, potlood, lijnen, opmerking en foto's.
+  const inhoud = (b: JournaalBon, metTijd = true) => (
+              <>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-3">
-                    <span className="text-sm font-semibold text-inkt">{tijdstip(b.aangemaaktOp)}</span>
+                    {metTijd && <span className="text-sm font-semibold text-inkt">{tijdstip(b.aangemaaktOp)}</span>}
                     <span className="text-sm text-inkt-body">{b.auteur}</span>
                     {/* Geen status en planning meer in het journaal: enkel tijdstip en auteur (Tom 7 dec). */}
                   </div>
@@ -1434,13 +1438,40 @@ function Journaal({ projectId, type, subprojectId, onFout, onGewijzigd }: {
                     ))}
                   </div>
                 )}
-              </li>
-            ))}
-          </ol>
-        )}
+              </>
+  )
+  const [laatste, ...ouder] = bonnen ?? []
+  // De laatst aangemaakte bovenaan als eigen kaart met haar status; daaronder de oudere in het journaal (Tom 8 dec).
+  return (
+    <>
+      {laatste && (
+        <Paneel titel={
+          <span className="flex flex-wrap items-baseline gap-3">
+            {`Laatste ${enkel}`}
+            <span className="text-sm font-normal text-inkt-muted">{tijdstip(laatste.aangemaaktOp)}</span>
+            <Badge status={laatste.status} />
+          </span>}>
+          {inhoud(laatste, false)}
+        </Paneel>
+      )}
+      <Paneel titel={laatste ? `Eerdere ${naam}` : `Journaal van de ${naam}`}>
+        {!bonnen ? <p className="text-sm text-inkt-muted">Laden…</p>
+          : bonnen.length === 0 ? <p className="text-sm text-inkt-muted">Nog geen {naam}.</p>
+          : ouder.length === 0 ? <p className="text-sm text-inkt-muted">Geen eerdere {naam}.</p>
+          : (
+            <ol className="relative space-y-5 border-l-2 border-bronze-500/30 pl-6">
+              {ouder.map(b => (
+                <li key={b.id} className="relative">
+                  <span className="absolute -left-[31px] top-1.5 h-3 w-3 rounded-full border-2 border-bronze-500 bg-vlak-surface" />
+                  {inhoud(b)}
+                </li>
+              ))}
+            </ol>
+          )}
+      </Paneel>
       <Modaal open={!!groot} titel="Foto" breed onSluit={() => zetGroot(null)}>
         {groot && <img src={groot} alt="" className="w-full rounded-control" />}
       </Modaal>
-    </Paneel>
+    </>
   )
 }
