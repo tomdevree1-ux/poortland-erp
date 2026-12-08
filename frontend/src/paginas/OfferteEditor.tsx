@@ -323,21 +323,26 @@ export default function OfferteEditor() {
             </tr></thead>
             <tbody>
               {lijst.map(x => rij(x.r, x.i))}
-              {meerdereGroepen && (
+              {/* Lijn toevoegen links op dezelfde rij als het totaal van dit (sub)project (Tom 8 dec). */}
+              {(meerdereGroepen || bewerkbaar) && (
                 <tr>
-                  <td colSpan={6} className="cijfers border-t border-inkt/10 py-2 pr-2 text-right text-sm text-inkt-muted">Totaal {g.naam} excl. btw</td>
-                  <td className="cijfers border-t border-inkt/10 px-1 py-2 text-right text-sm font-semibold text-inkt">{euro(subtotaal)}</td>
+                  <td colSpan={6} className="border-t border-inkt/10 py-2 pr-2">
+                    <div className="flex items-center justify-between gap-3">
+                      {bewerkbaar ? (
+                        <button type="button" onClick={() => voegLijnToe(g.sleutel)}
+                          className="focusring inline-flex items-center gap-1 rounded-control px-2 py-1 text-sm font-semibold text-bronze-600 hover:bg-bronze-500/10">
+                          <Plus size={14} /> Lijn toevoegen</button>
+                      ) : <span />}
+                      {meerdereGroepen && <span className="cijfers text-sm text-inkt-muted">Totaal {g.naam} excl. btw</span>}
+                    </div>
+                  </td>
+                  <td className="cijfers border-t border-inkt/10 px-1 py-2 text-right text-sm font-semibold text-inkt">{meerdereGroepen ? euro(subtotaal) : ''}</td>
                   <td className="border-t border-inkt/10" />
                 </tr>
               )}
             </tbody>
           </table>
         </div>
-        {bewerkbaar && (
-          <button type="button" onClick={() => voegLijnToe(g.sleutel)}
-            className="focusring mt-2 inline-flex items-center gap-1 rounded-control px-2 py-1 text-sm font-semibold text-bronze-600 hover:bg-bronze-500/10">
-            <Plus size={14} /> Lijn toevoegen</button>
-        )}
       </div>
     )
   }
