@@ -239,12 +239,32 @@ public class LeadService(PoortlandDbContext db, ClaimsContext claims)
             .Where(o => o.LeadId == lead.Id && o.ProjectId == null && o.VerwijderdOp == null)
             .ToListAsync();
         foreach (var o in losseOffertes) o.ProjectId = project.Id;
+        await db.SaveChangesAsync();
+
         // Communicatie die enkel aan de lead hing (een verzonden offerte) komt bij de klant.
+        // Het communicatielog is voor gebruikers alleen lezen en aanmaken; het herkoppelen
+        // gebeurt als systeem (0093). Zonder dit faalde omzetten zodra er een offerte
+        // verzonden was: RLS liet de update stil op 0 rijen uitkomen (fout 8 dec).
         var berichten = await db.Communicaties
             .Where(c => c.LeadId == lead.Id && c.KlantId == null && c.VerwijderdOp == null)
             .ToListAsync();
-        foreach (var c in berichten) { c.KlantId = klant.Id; c.ProjectId ??= project.Id; }
-        await db.SaveChangesAsync();
+        if (berichten.Count > 0)
+        {
+            var medewerker = claims.MedewerkerId;
+            var eigenRollen = claims.Rollen.ToList();
+            claims.VulAlsSysteem();
+            DbClaims.Wissel(db, claims);
+            try
+            {
+                foreach (var c in berichten) { c.KlantId = klant.Id; c.ProjectId ??= project.Id; }
+                await db.SaveChangesAsync();
+            }
+            finally
+            {
+                if (medewerker is { } m) claims.VulMedewerkerAan(m, eigenRollen);
+                DbClaims.Wissel(db, claims);
+            }
+        }
         await transactie.CommitAsync();
         return (lead, project);
     }
