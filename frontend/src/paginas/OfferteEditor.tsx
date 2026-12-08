@@ -7,7 +7,7 @@ import { api } from '../lib/api'
 import { datum, euro } from '../lib/formaat'
 import type { BtwTarief, Lead, Offerte, Offerteregel } from '../lib/types'
 import VerzendWizard from './VerzendWizard'
-import ProjectvoorstelPaneel, { type VoorstelHandle } from './offerte/ProjectvoorstelPaneel'
+import ProjectvoorstelPaneel, { type Groep, type VoorstelHandle } from './offerte/ProjectvoorstelPaneel'
 import ContactHeader, { bewaarNaarBron, contactUit, KopChip } from '../ContactHeader'
 import { Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, useEscAnnuleer, TekstVak, Th, statusTekst } from '../ui'
 
@@ -106,6 +106,10 @@ export default function OfferteEditor() {
   const [btwVerlegd, zetBtwVerlegd] = useState(false)
   const [model, zetModel] = useState('')
   const voorstel = useRef<VoorstelHandle>(null)
+  // Groepen voor de lijnen: hoofdproject en subprojecten uit het blok Project (Tom 8 dec, TS-05 L20).
+  const [groepen, zetGroepen] = useState<Groep[]>([{ sleutel: null, naam: 'Hoofdproject' }])
+  const meerdereGroepen = groepen.length > 1
+  const groepVan = (r: Offerteregel) => groepen.some(g => g.sleutel === (r.groep ?? null)) ? (r.groep ?? null) : null
   const magBewerken = offerte?.status === 'nieuw'
   const bewerkbaar = magBewerken && bewerkModus
   // Een net gemaakte offerte (of een die nog leeg is) opent meteen in bewerkmodus.
@@ -149,7 +153,7 @@ export default function OfferteEditor() {
 
   const leegRegel = (): Offerteregel => ({ soort: 'vrij', omschrijving: '', aantal: 1, eenheid: 'stuk', eenheidsprijs: 0,
     kortingBedrag: 0, kortingSoort: 'procent', kortingWaarde: 0, btw: 'p21' })
-  function voegLijnToe() { zetRegels([...regels, leegRegel()]) }
+  function voegLijnToe(groep: string | null = null) { zetRegels([...regels, { ...leegRegel(), groep }]) }
   function wijzig(i: number, deel: Partial<Offerteregel>) {
     zetRegels(regels.map((r, x) => (x === i ? { ...r, ...deel } : r)))
   }
@@ -158,20 +162,21 @@ export default function OfferteEditor() {
   const kortingBedrag = kortingSoort === 'bedrag' ? getal(kortingWaarde) : 0
   const bewaar = useMutation({
     mutationFn: async () => {
+      // Hangt de offerte aan een project: eerst het project (nieuwe subprojecten krijgen hun id),
+      // dan de offerte, zodat lijnen naar die subprojecten kunnen wijzen.
+      await voorstel.current?.bewaarProject()
       const resultaat = await api.patch<Offerte>(`/offertes/${offerteId}`, {
       regels: regels.filter(r => r.omschrijving.trim()).map(r => ({
         soort: r.soort, artikelId: r.artikelId ?? null, omschrijving: r.omschrijving.trim(),
         detail: r.detail?.trim() || null,
         aantal: getal(r.aantal), eenheid: r.eenheid, eenheidsprijs: getal(r.eenheidsprijs),
         kortingBedrag: regelKorting(r), kortingSoort: r.kortingSoort ?? 'bedrag', kortingWaarde: getal(r.kortingWaarde),
-        btw: r.btw })),
+        btw: r.btw, groep: groepVan(r) })),
       kortingPercentage: kortingPct, kortingBedrag, geldigTot: null,
       offerteDatum, geldigheidDagen: getal(geldigheid), opmerking,
       btwVerlegd, model: model || null,
       projectvoorstel: voorstel.current?.body() ?? null
       })
-      // Hangt de offerte aan een project, dan gaan de projectgegevens naar het project zelf.
-      await voorstel.current?.bewaarProject()
       return resultaat
     },
     onSuccess: () => { zetFout(undefined); zetBewerkModus(false); qc.invalidateQueries({ queryKey: ['offerte', offerteId] }); qc.invalidateQueries({ queryKey: ['lead'] }) },
@@ -301,10 +306,11 @@ export default function OfferteEditor() {
           </div>
         </Paneel>
 
-        {/* Projectgegevens: voorstel op de offerte of het project zelf (Tom 8 dec, TS-05 L19). */}
-        {offerte && <ProjectvoorstelPaneel ref={voorstel} offerte={offerte} bewerkbaar={bewerkbaar} />}
-
-        <Paneel titel="Offertelijnen">
+        {/* Project en offertelijnen in één blok (Tom 8 dec): eerst het project (voorstel op de offerte
+            of het project zelf, TS-05 L19), dan de lijnen per (sub)project. */}
+        <Paneel titel="Project en offertelijnen">
+          {offerte && <ProjectvoorstelPaneel ref={voorstel} offerte={offerte} bewerkbaar={bewerkbaar} onGroepen={zetGroepen} zonderKader />}
+          <h3 className="mb-3 mt-8 border-t border-inkt/10 pt-6 text-sm font-semibold uppercase tracking-[.14em] text-bronze-600">Offertelijnen</h3>
           <div className="overflow-x-auto">
             {/* Vaste kolombreedtes (Tom 6 dec): de omschrijving krijgt de ruimte, cijfers blijven smal. */}
             <table className="w-full min-w-[1000px] table-fixed border-separate border-spacing-0">
@@ -317,7 +323,8 @@ export default function OfferteEditor() {
                 <Th rechts>Prijs incl. btw</Th><Th>Korting</Th><Th rechts>Totaal excl.</Th><Th />
               </tr></thead>
               <tbody>
-                {regels.map((r, i) => {
+                {(() => {
+                  const rij = (r: Offerteregel, i: number) => {
                   const pct = btwPct(r.btw)
                   const incl = rond(getal(r.eenheidsprijs) * (1 + pct / 100))
                   return [
@@ -371,13 +378,41 @@ export default function OfferteEditor() {
                       </tr>
                     ) : null
                   ]
-                })}
+                  }
+                  if (!meerdereGroepen) return regels.map((r, i) => rij(r, i))
+                  // Per (sub)project: kop, lijnen, lijn toevoegen en een totaal per groep.
+                  return groepen.map(g => {
+                    const lijst = regels.map((r, i) => ({ r, i })).filter(x => groepVan(x.r) === g.sleutel)
+                    if (!bewerkbaar && lijst.length === 0) return null
+                    const subtotaal = lijst.reduce((som, x) => som + (bewerkbaar ? regelTotaal(x.r) : (x.r.totaal ?? regelTotaal(x.r))), 0)
+                    return [
+                      <tr key={`g${g.sleutel ?? 'hoofd'}`}>
+                        <td colSpan={8} className="pb-1 pt-5 text-sm font-semibold text-bronze-600">{g.naam}</td>
+                      </tr>,
+                      ...lijst.map(x => rij(x.r, x.i)),
+                      bewerkbaar ? (
+                        <tr key={`t${g.sleutel ?? 'hoofd'}`}>
+                          <td colSpan={8} className="pb-2 pt-1">
+                            <button type="button" onClick={() => voegLijnToe(g.sleutel)}
+                              className="focusring flex w-full items-center justify-center gap-1.5 rounded-control border border-dashed border-inkt/20 py-1.5 text-xs font-semibold text-inkt-muted hover:border-bronze-500 hover:text-bronze-600">
+                              <Plus size={14} /> Lijn toevoegen aan {g.naam}</button>
+                          </td>
+                        </tr>
+                      ) : null,
+                      <tr key={`s${g.sleutel ?? 'hoofd'}`}>
+                        <td colSpan={6} className="cijfers border-t border-inkt/10 py-2 pr-2 text-right text-sm text-inkt-muted">Totaal {g.naam} excl. btw</td>
+                        <td className="cijfers border-t border-inkt/10 px-1 py-2 text-right text-sm font-semibold text-inkt">{euro(subtotaal)}</td>
+                        <td className="border-t border-inkt/10" />
+                      </tr>
+                    ]
+                  })
+                })()}
               </tbody>
             </table>
           </div>
           {regels.length === 0 && !bewerkbaar && <p className="text-sm text-inkt-muted">Nog geen offertelijnen.</p>}
-          {bewerkbaar && (
-            <button type="button" onClick={voegLijnToe}
+          {bewerkbaar && !meerdereGroepen && (
+            <button type="button" onClick={() => voegLijnToe()}
               className="focusring mt-3 flex w-full items-center justify-center gap-1.5 rounded-control border border-dashed border-inkt/25 py-2 text-sm font-semibold text-inkt-muted hover:border-bronze-500 hover:text-bronze-600">
               <Plus size={15} /> Lijn toevoegen</button>
           )}

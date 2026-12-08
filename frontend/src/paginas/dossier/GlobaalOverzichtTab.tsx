@@ -9,7 +9,7 @@ import ArtikelKiezer, { type ArtikelKeuze } from '../../ArtikelKiezer'
 import { NotitieJournaal } from './Notities'
 import { TyperingVelden, afgeleideKleur, algemeneInfoTekst, doorzichtTekst, materiaalTekst, matenTekst, typeringBody, type Typering } from './Typering'
 import { type Kolom, type LsbType, kiesKolom, lsbKolommen, opKolom } from './lsb'
-import { RAL_KLEUREN, type RalKleur } from './ral'
+import { RalKiezer } from './RalKiezer'
 import { DOORZICHTIGHEDEN, GEWICHTEN, KENMERK_RUBRIEKEN, LAKKLASSEN, MATERIALEN, POORTMODELLEN, POORTTYPES, VOORBEHANDELINGEN, type Kenmerk } from './kenmerken'
 import { Badge, Invoer, Knop, Melding, Modaal, Paneel, PlusKnop, PotloodKnop, Selecteer, Selectievak, Th, Td, VuilbakKnop, Zwevend, useEscAnnuleer } from '../../ui'
 
@@ -379,7 +379,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                 </button>
                 {bewerkModus && (
                   <span className="flex flex-none">
-                    <PotloodKnop label="Subproject bewerken" onClick={() => zetSubOpen({ id: s.id, naam: s.naam, locatie: s.locatie ?? '', soort: s.soort, type: s.type ?? '', vleugels: '0', werfadres: s.werfadres ?? '', model: s.model, kleur: s.kleur, algemeneInfo: s.algemeneInfo, algemeneInfoVrij: s.algemeneInfoVrij, materiaal: s.materiaal, breedteMm: s.breedteMm, hoogteMm: s.hoogteMm, diepteMm: s.diepteMm, doorzichtigheid: s.doorzichtigheid })} />
+                    <PotloodKnop label="Subproject bewerken" onClick={() => zetSubOpen({ id: s.id, naam: s.naam, locatie: s.locatie ?? '', soort: s.soort, type: s.type ?? '', vleugels: '0', werfadres: s.werfadres ?? '', model: s.model, kleur: s.kleur, algemeneInfo: s.algemeneInfo, algemeneInfoVrij: s.algemeneInfoVrij, product: s.product, productType: s.productType, ralCode: s.ralCode, lakklasse: s.lakklasse, materiaal: s.materiaal, breedteMm: s.breedteMm, hoogteMm: s.hoogteMm, diepteMm: s.diepteMm, doorzichtigheid: s.doorzichtigheid })} />
                     <VuilbakKnop onClick={() => { if (confirm(`${s.naam} verwijderen? De regels blijven op het project staan.`)) verwijderSub.mutate(s.id) }} />
                   </span>
                 )}
@@ -403,7 +403,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
           bewerkbaar={bewerkModus}
           onKies={(f, t) => { zetFilter(f); zetWerkTab(t) }}
           onNieuw={() => zetSubOpen({ naam: '', locatie: '', soort: 'poort', type: '', vleugels: '0', werfadres: '' })}
-          onBewerk={s => zetSubOpen({ id: s.id, naam: s.naam, locatie: s.locatie ?? '', soort: s.soort, type: s.type ?? '', vleugels: '0', werfadres: s.werfadres ?? '', model: s.model, kleur: s.kleur, algemeneInfo: s.algemeneInfo, algemeneInfoVrij: s.algemeneInfoVrij, materiaal: s.materiaal, breedteMm: s.breedteMm, hoogteMm: s.hoogteMm, diepteMm: s.diepteMm, doorzichtigheid: s.doorzichtigheid })}
+          onBewerk={s => zetSubOpen({ id: s.id, naam: s.naam, locatie: s.locatie ?? '', soort: s.soort, type: s.type ?? '', vleugels: '0', werfadres: s.werfadres ?? '', model: s.model, kleur: s.kleur, algemeneInfo: s.algemeneInfo, algemeneInfoVrij: s.algemeneInfoVrij, product: s.product, productType: s.productType, ralCode: s.ralCode, lakklasse: s.lakklasse, materiaal: s.materiaal, breedteMm: s.breedteMm, hoogteMm: s.hoogteMm, diepteMm: s.diepteMm, doorzichtigheid: s.doorzichtigheid })}
           onVerwijder={s => { if (confirm(`${s.naam} verwijderen? De regels blijven op het project staan.`)) verwijderSub.mutate(s.id) }}
           typering={data.typering ?? {}} onBewerkProject={() => zetProjTyp({ ...(data.typering ?? {}) })} />
       )}
@@ -1180,7 +1180,9 @@ function BoomKop({ naam, actief, onKies, typering, afgeleid, gegevens, hoofd, kn
   const anker = useRef<HTMLButtonElement>(null)
   useEscAnnuleer(open, () => zetOpen(false))
   // Kleur: elk onderdeel (voorbehandeling, RAL, lakklasse) op een eigen lijn (Tom 7 dec).
-  const kleurTekst = typering.kleur || afgeleid
+  const kleurTekst = typering.ralCode
+    ? [`RAL ${typering.ralCode}`, typering.lakklasse ? `Lakklasse ${typering.lakklasse}` : null].filter(Boolean).join(' · ')
+    : typering.kleur || afgeleid
   const kleur = kleurTekst ? (
     <span className="block space-y-0.5">
       {kleurTekst.split(' / ').map((combinatie, i) => (
@@ -1188,13 +1190,13 @@ function BoomKop({ naam, actief, onKies, typering, afgeleid, gegevens, hoofd, kn
           {combinatie.split(' · ').map(deel => <span key={deel} className="block">{deel}</span>)}
         </span>
       ))}
-      {!typering.kleur && <span className="block text-2xs text-inkt-faint">uit de productfiches</span>}
+      {!typering.kleur && !typering.ralCode && <span className="block text-2xs text-inkt-faint">uit de productfiches</span>}
     </span>
   ) : null
   const rijen: [string, ReactNode][] = [
     ...(hoofd ? [['Naam', gegevens.naam] as [string, ReactNode]] : []),
+    ['Product', algemeneInfoTekst(typering)],
     ['Model', typering.model],
-    ['Algemene info', algemeneInfoTekst(typering)],
     ['Materiaal', materiaalTekst(typering.materiaal)],
     ['Maten', matenTekst(typering)],
     ['Doorzichtigheid', doorzichtTekst(typering.doorzichtigheid)],
@@ -1261,65 +1263,6 @@ function WerkKaarten({ subprojectId, bonnen, actief, onKies }: {
   )
 }
 
-
-/* RAL-kiezer (Tom 6 dec): alle RAL Classic kleuren met staal en naam. Typ een code of
-   naam en klik aan. De vaakst gekozen codes (over alle dossiers) staan bovenaan. */
-function RalKiezer({ waarde, onKies }: { waarde: string; onKies: (code: string) => void }) {
-  const [term, zetTerm] = useState('')
-  const [open, zetOpen] = useState(false)
-  const veld = useRef<HTMLDivElement>(null)
-  const paneel = useRef<HTMLDivElement>(null)
-  const { data: populair } = useQuery({
-    queryKey: ['ral-populair'], queryFn: () => api.get<{ code: string; aantal: number }[]>('/samenstelling/ral-populair'),
-    staleTime: 5 * 60_000
-  })
-  useEffect(() => {
-    if (!open) return
-    const buiten = (e: MouseEvent) => {
-      const d = e.target as Node
-      if (veld.current?.contains(d) || paneel.current?.contains(d)) return
-      zetOpen(false)
-    }
-    document.addEventListener('mousedown', buiten)
-    return () => document.removeEventListener('mousedown', buiten)
-  }, [open])
-  const gekozen = RAL_KLEUREN.find(k => k.code === waarde)
-  const t = term.trim().toLowerCase().replace(/^ral\s*/, '')
-  const populairCodes = (populair ?? []).map(p => p.code)
-  const treffers = RAL_KLEUREN.filter(k => !t || k.code.startsWith(t) || k.naam.toLowerCase().includes(t))
-  const bovenaan = populairCodes.map(c => treffers.find(k => k.code === c)).filter((k): k is RalKleur => !!k)
-  const rest = treffers.filter(k => !populairCodes.includes(k.code))
-  const kies = (k: RalKleur) => { onKies(k.code); zetTerm(''); zetOpen(false) }
-  const rij = (k: RalKleur) => (
-    <button key={k.code} type="button" onClick={() => kies(k)}
-      className={clsx('flex w-full items-center gap-3 px-3 py-1.5 text-left text-sm hover:bg-bronze-500/10', k.code === waarde && 'font-semibold text-bronze-600')}>
-      <span className="h-5 w-8 flex-none rounded-[4px] border border-inkt/15" style={{ background: k.hex }} />
-      <span className="cijfers w-20 flex-none">RAL {k.code}</span>
-      <span className="truncate text-inkt-muted">{k.naam}</span>
-    </button>
-  )
-  return (
-    <div ref={veld} className="relative">
-      <div className="flex h-10 items-center gap-2 rounded-control border border-inkt/15 bg-vlak-surface px-3">
-        {gekozen && !open && <span className="h-5 w-8 flex-none rounded-[4px] border border-inkt/15" style={{ background: gekozen.hex }} />}
-        <input value={open ? term : (waarde ? `RAL ${waarde}${gekozen ? ` · ${gekozen.naam}` : ''}` : '')}
-          onFocus={() => { zetOpen(true); zetTerm('') }} onChange={e => { zetTerm(e.target.value); zetOpen(true) }}
-          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); const k = bovenaan[0] ?? rest[0]; if (k) kies(k) } if (e.key === 'Escape') zetOpen(false) }}
-          placeholder="Zoek op code of naam" className="h-full w-full bg-transparent text-[15px] text-inkt outline-none placeholder:text-inkt-faint" />
-        {waarde && <button type="button" aria-label="RAL-code wissen" onClick={() => onKies('')} className="text-inkt-muted hover:text-inkt">×</button>}
-      </div>
-      <Zwevend anker={veld} open={open} paneel={paneel} maxHoogte={320}>
-        {bovenaan.length > 0 && <>
-          <div className="px-3 pb-1 pt-2 text-[11px] font-bold uppercase tracking-[0.1em] text-bronze-600">Vaak gekozen</div>
-          {bovenaan.map(rij)}
-          <div className="mx-3 my-1 border-t border-inkt/10" />
-        </>}
-        {rest.map(rij)}
-        {treffers.length === 0 && <p className="px-3 py-2 text-sm text-inkt-muted">Geen RAL-kleur gevonden.</p>}
-      </Zwevend>
-    </div>
-  )
-}
 
 /* Journaal (Tom 6 dec): elke bon van dit type voor het gekozen subproject, de jongste
    bovenaan, met datum, status, uitvoerder, uitgevoerde lijnen, de opmerking van wie het

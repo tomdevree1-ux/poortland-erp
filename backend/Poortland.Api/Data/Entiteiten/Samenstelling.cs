@@ -18,6 +18,13 @@ public class Subproject : BasisEntiteit
     // Typering (0082, Tom 7 dec): model, kleur (leeg = uit de productfiches) en algemene info.
     public string? Model { get; set; }
     public string? Kleur { get; set; }
+    // Product en type (Tom 8 dec, 0096): poort, overkapping, afspanning, balustrade, trapleuning,
+    // raambeveiliging of vrije ingave (tekst in AlgemeneInfoVrij); bij een poort het type (EV, DV ...).
+    // Kleur als RAL-code met lakklasse. AlgemeneInfo is vervangen door Product en ProductType.
+    public string? Product { get; set; }
+    public string? ProductType { get; set; }
+    public string? RalCode { get; set; }
+    public string? Lakklasse { get; set; }
     public string? AlgemeneInfo { get; set; }
     public string? AlgemeneInfoVrij { get; set; }
     // Zoals de productfiche, zonder gewicht (0086, Tom 7 dec).

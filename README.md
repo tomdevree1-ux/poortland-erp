@@ -333,6 +333,10 @@ Bewaren via `PUT /api/v1/samenstelling/regels/{id}/behandeling`. Toegepast op de
 
 **0094 projectvoorstel op de offerte (2026-12-08).** `offerte.projectvoorstel` (jsonb): lijst van `{ hoofd, naam, model, kleur, algemeneInfo, algemeneInfoVrij, materiaal, breedteMm, hoogteMm, diepteMm, doorzichtigheid }`, bewaard via `PATCH /offertes/{id}` (`projectvoorstel`), enkel zolang de offerte geen project heeft. `Domein/Projectvoorstel.PasToe` vult het project bij `LeadService.Omzetten` (bij akkoord het voorstel van de getekende offerte). Frontend: `paginas/offerte/ProjectvoorstelPaneel.tsx` (TS-05 L19).
 
+**0095 offertelijnen per (sub)project (2026-12-08).** `offerteregel.groep` (uuid, leeg = hoofdproject) wijst naar de sleutel van een subproject in het voorstel; die sleutel wordt bij het omzetten het id van het subproject (`Projectvoorstel.PasToe`), bestaat de naam al dan worden de lijnen omgehangen. Op een offerte met project maakt het blok nieuwe subprojecten eerst aan (`POST subprojecten` met `id`) en bewaart dan de offerte. Pdf: kop en totaal per groep zodra er meer dan één is (TS-05 L20).
+
+**0096 product, type, RAL en lakklasse (2026-12-08).** `project` en `subproject` krijgen `product`, `product_type`, `ral_code`, `lakklasse`; `algemene_info` is omgezet en wordt niet meer gebruikt (de vrije tekst van product Vrije ingave blijft in `algemene_info_vrij`). Regels in `Domein/TyperingRegels` (één plek voor dossier en offerte), velden in `paginas/dossier/Typering.tsx`, RAL-kiezer in `paginas/dossier/RalKiezer.tsx` (TS-06 L63).
+
 **Identiteit wisselen tijdens een verzoek.** `claims.VulAlsSysteem()` alleen bereikt de databank niet, want SaveChanges leest de identiteit die de middleware bij het begin vastzette. Roep daarna altijd `DbClaims.Wissel(db, claims)` op (ook na `VulMedewerkerAan`). Hersteld in valideren en nieuwe bezoeken (TS-06 L39).
 
 ## Lokaal draaien

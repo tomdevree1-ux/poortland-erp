@@ -57,6 +57,8 @@ export interface Offerteregel {
   // Korting zoals ingegeven (migratie 0058); kortingBedrag is het toegepaste bedrag.
   kortingSoort?: 'bedrag' | 'procent'; kortingWaarde?: number
   btw: BtwTarief; totaal?: number
+  // (Sub)project van de lijn (0095): leeg is het hoofdproject.
+  groep?: string | null
 }
 export interface Offerte {
   // Op een project, of (zolang er geen dossier is) op een lead (TS-04 sectie 11).

@@ -38,17 +38,18 @@ public class OffertePdfService
     }
 
     public byte[] Genereer(Offerte offerte, Bedrijfsgegevens bedrijf, string voorwaarden, int voorschotPct,
-        IReadOnlyList<byte[]>? fotos = null, Klant? ontvanger = null)
+        IReadOnlyList<byte[]>? fotos = null, Klant? ontvanger = null,
+        (string? hoofd, Dictionary<Guid, string> subs)? groepNamen = null)
     {
         // De opmaak (lambda's) loopt synchroon binnen GeneratePdf op deze thread.
         var vorige = CultureInfo.CurrentCulture;
         CultureInfo.CurrentCulture = Belgisch;
-        try { return GenereerIntern(offerte, bedrijf, voorwaarden, voorschotPct, fotos, ontvanger); }
+        try { return GenereerIntern(offerte, bedrijf, voorwaarden, voorschotPct, fotos, ontvanger, groepNamen); }
         finally { CultureInfo.CurrentCulture = vorige; }
     }
 
     byte[] GenereerIntern(Offerte offerte, Bedrijfsgegevens bedrijf, string voorwaarden, int voorschotPct,
-        IReadOnlyList<byte[]>? fotos, Klant? ontvanger)
+        IReadOnlyList<byte[]>? fotos, Klant? ontvanger, (string? hoofd, Dictionary<Guid, string> subs)? groepNamen)
     {
         // Ontvanger: de eindklant of de opdrachtgever volgens het project (migratie 0064).
         var klant = ontvanger ?? offerte.Project?.Klant;
@@ -241,7 +242,26 @@ public class OffertePdfService
                         tabel.Cell().BorderBottom(0.4f).BorderColor(LijnZacht).PaddingVertical(6).AlignRight()
                             .Text($"€ {r.Totaal:N2}").FontSize(8.5f);
                     }
-                    foreach (var r in producten) Regel(r, $"{nummer++}");
+                    // Lijnen per (sub)project met een totaal per groep (Tom 8 dec, TS-05 L20).
+                    // Eén groep: de tabel blijft zoals voorheen, zonder tussenkoppen.
+                    var subNamen = groepNamen?.subs ?? new Dictionary<Guid, string>();
+                    var groepen = producten
+                        .GroupBy(r => r.Groep is Guid g && subNamen.ContainsKey(g) ? r.Groep : null)
+                        .OrderBy(g => g.Key is null ? 0 : 1).ThenBy(g => g.Min(r => r.Volgnummer)).ToList();
+                    if (groepen.Count <= 1)
+                        foreach (var r in producten) Regel(r, $"{nummer++}");
+                    else
+                        foreach (var groep in groepen)
+                        {
+                            var naam = groep.Key is { } k ? subNamen[k] : (groepNamen?.hoofd ?? "Hoofdproject");
+                            tabel.Cell().ColumnSpan(7).PaddingTop(10).PaddingBottom(3)
+                                .Text(naam).FontSize(8.5f).Bold().FontColor(BronsDiep);
+                            foreach (var r in groep) Regel(r, $"{nummer++}");
+                            tabel.Cell().ColumnSpan(6).PaddingVertical(5).AlignRight()
+                                .Text($"Totaal {naam} excl. btw").FontSize(7.8f).FontColor(Gedempt);
+                            tabel.Cell().PaddingVertical(5).AlignRight()
+                                .Text($"€ {Prijsmotor.Rond(groep.Sum(r => r.Totaal)):N2}").FontSize(8.5f).Bold();
+                        }
                     if (opties.Count > 0)
                     {
                         tabel.Cell().ColumnSpan(7).PaddingTop(10).PaddingBottom(2)

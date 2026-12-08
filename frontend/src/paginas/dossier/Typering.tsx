@@ -1,20 +1,33 @@
 import { Invoer, Selecteer } from '../../ui'
-import { DOORZICHTIGHEDEN, MATERIALEN, POORTMODELLEN, VOORBEHANDELINGEN } from './kenmerken'
+import { DOORZICHTIGHEDEN, LAKKLASSEN, MATERIALEN, POORTMODELLEN, VOORBEHANDELINGEN } from './kenmerken'
+import { RalKiezer } from './RalKiezer'
 
 /* Typering van een project of subproject (Tom 7 dec, migratie 0082): model, algemene info
    uit een lijst (met vrije ingave) en de kleur. De kleur komt uit de productfiches van de
    lijnen; wie iets invult, overschrijft die voor dit (sub)project. */
 
-export const ALGEMENE_INFO = [
-  { waarde: 'EV', tekst: 'EV' }, { waarde: 'DV', tekst: 'DV' }, { waarde: 'VH', tekst: 'VH' },
-  { waarde: 'SR', tekst: 'SR' }, { waarde: 'DSR', tekst: 'DSR' }, { waarde: 'SV', tekst: 'SV' },
-  { waarde: 'DSV', tekst: 'DSV' }, { waarde: 'AFSP', tekst: 'AFSP (afspanning)' },
-  { waarde: 'balustrade', tekst: 'Balustrade' }, { waarde: 'trapleuning', tekst: 'Trapleuning' },
-  { waarde: 'raambeveiliging', tekst: 'Raambeveiliging' }, { waarde: 'vrij', tekst: 'Vrije ingave' }
+// Product per (sub)project (Tom 8 dec, 0096) en bij een poort het type.
+export const PRODUCTEN = [
+  { waarde: 'poort', tekst: 'Poort' }, { waarde: 'overkapping', tekst: 'Overkapping' },
+  { waarde: 'afspanning', tekst: 'Afspanning' }, { waarde: 'balustrade', tekst: 'Balustrade' },
+  { waarde: 'trapleuning', tekst: 'Trapleuning' }, { waarde: 'raambeveiliging', tekst: 'Raambeveiliging' },
+  { waarde: 'vrij', tekst: 'Vrije ingave' }
 ]
+// Benamingen VH en de schuifpoorten: voorstel van Claude, te bevestigen door Poortland (Tom 8 dec).
+export const POORT_TYPES = [
+  { waarde: 'EV', tekst: 'EV · Enkele vleugel' }, { waarde: 'DV', tekst: 'DV · Dubbele vleugel' },
+  { waarde: 'VH', tekst: 'VH · Vouwhek' }, { waarde: 'SR', tekst: 'SR · Schuifpoort op rail' },
+  { waarde: 'DSR', tekst: 'DSR · Dubbele schuifpoort op rail' }, { waarde: 'SV', tekst: 'SV · Schuifpoort vrijdragend' },
+  { waarde: 'DSV', tekst: 'DSV · Dubbele schuifpoort vrijdragend' }
+]
+// Welke velden een product toont: balustrade, trapleuning en raambeveiliging zonder model;
+// trapleuning en raambeveiliging met materiaal als vrije tekst (Tom 8 dec).
+export const metModel = (product?: string | null) => !['balustrade', 'trapleuning', 'raambeveiliging'].includes(product ?? '')
+export const vrijMateriaal = (product?: string | null) => product === 'trapleuning' || product === 'raambeveiliging'
 
 export type Typering = {
   model?: string | null; kleur?: string | null; algemeneInfo?: string | null; algemeneInfoVrij?: string | null
+  product?: string | null; productType?: string | null; ralCode?: string | null; lakklasse?: string | null
   // Zoals de productfiche, zonder gewicht (0086, Tom 7 dec).
   materiaal?: string | null; breedteMm?: number | null; hoogteMm?: number | null; diepteMm?: number | null; doorzichtigheid?: string | null
 }
@@ -22,13 +35,17 @@ export type Typering = {
 // Velden voor het opslaan, telkens dezelfde voor project en subproject.
 export function typeringBody(t: Typering) {
   return {
-    model: t.model || null, kleur: t.kleur || null, algemeneInfo: t.algemeneInfo || null, algemeneInfoVrij: t.algemeneInfoVrij || null,
+    model: metModel(t.product) ? t.model || null : null, kleur: t.kleur || null,
+    product: t.product || null, productType: t.product === 'poort' ? t.productType || null : null,
+    algemeneInfoVrij: t.product === 'vrij' ? t.algemeneInfoVrij || null : null,
+    ralCode: t.ralCode || null, lakklasse: t.lakklasse || null,
     materiaal: t.materiaal || null, breedteMm: t.breedteMm || null, hoogteMm: t.hoogteMm || null, diepteMm: t.diepteMm || null,
     doorzichtigheid: t.doorzichtigheid || null
   }
 }
 
 export const materiaalTekst = (w?: string | null) => MATERIALEN.find(o => o.waarde === w)?.tekst ?? w ?? null
+export const lakklasseTekst = (w?: string | null) => LAKKLASSEN.find(o => o.waarde === w)?.tekst ?? w ?? null
 export const doorzichtTekst = (w?: string | null) => DOORZICHTIGHEDEN.find(o => o.waarde === w)?.tekst ?? w ?? null
 export function matenTekst(t: Typering) {
   const m = [t.breedteMm, t.hoogteMm, t.diepteMm]
@@ -51,32 +68,67 @@ export function afgeleideKleur(regels: Kleurbron[]): string | null {
   return combinaties.size ? [...combinaties].join(' / ') : null
 }
 
+// Product en type als tekst, bv. "Poort · DV" of de vrije ingave.
 export function algemeneInfoTekst(t: Typering) {
-  if (!t.algemeneInfo) return null
-  if (t.algemeneInfo === 'vrij') return t.algemeneInfoVrij || null
-  return ALGEMENE_INFO.find(o => o.waarde === t.algemeneInfo)?.tekst ?? t.algemeneInfo
+  if (!t.product) return null
+  if (t.product === 'vrij') return t.algemeneInfoVrij || 'Vrije ingave'
+  const p = PRODUCTEN.find(o => o.waarde === t.product)?.tekst ?? t.product
+  return t.product === 'poort' && t.productType ? `${p} · ${t.productType}` : p
+}
+
+// Kleur: de RAL-code (met lakklasse), anders de vrije kleur of die uit de productfiches.
+export function kleurTekst(t: Typering, afgeleid: string | null) {
+  if (t.ralCode) return [`RAL ${t.ralCode}`, t.lakklasse ? `Lakklasse ${t.lakklasse}` : null].filter(Boolean).join(' · ')
+  return t.kleur || afgeleid
 }
 
 // Korte samenvatting voor de boom: model · algemene info · kleur (manueel of afgeleid).
 export function typeringTekst(t: Typering, afgeleid: string | null) {
-  return [t.model, algemeneInfoTekst(t), t.kleur || afgeleid].filter(Boolean).join(' · ')
+  return [algemeneInfoTekst(t), t.model, kleurTekst(t, afgeleid)].filter(Boolean).join(' · ')
 }
 
 export function TyperingVelden({ waarde, zet, afgeleid }: {
   waarde: Typering; zet: (t: Typering) => void; afgeleid: string | null
 }) {
+  const p = waarde.product
+  const isPoort = p === 'poort'
   return (
     <div className="space-y-4 rounded-control bg-[#F3EEE4] p-4">
+      {/* Eerst het product, bij een poort het type; daarna model en materiaal (Tom 8 dec). */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Selecteer label="Product" optioneel value={p ?? ''}
+          onChange={e => zet({ ...waarde, product: e.target.value || null, productType: e.target.value === 'poort' ? waarde.productType : null })}>
+          <option value="">Kies</option>
+          {PRODUCTEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
+        </Selecteer>
+        {isPoort ? (
+          <Selecteer label="Type" optioneel value={waarde.productType ?? ''} onChange={e => zet({ ...waarde, productType: e.target.value || null })}>
+            <option value="">Kies</option>
+            {POORT_TYPES.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
+          </Selecteer>
+        ) : p === 'vrij' ? (
+          <Invoer label="Omschrijving" value={waarde.algemeneInfoVrij ?? ''} maxLength={200} placeholder="Wat wordt het?"
+            onChange={e => zet({ ...waarde, algemeneInfoVrij: e.target.value })} />
+        ) : <div className="hidden lg:block" />}
+        {metModel(p) ? (
+          <Selecteer label="Model" optioneel value={waarde.model ?? ''} onChange={e => zet({ ...waarde, model: e.target.value || null })}>
+            <option value="">Kies</option>
+            {waarde.model && !POORTMODELLEN.includes(waarde.model) && <option value={waarde.model}>{waarde.model}</option>}
+            {POORTMODELLEN.map(m => <option key={m} value={m}>{m}</option>)}
+          </Selecteer>
+        ) : <div className="hidden lg:block" />}
+        {vrijMateriaal(p) ? (
+          <Invoer label="Materiaal" optioneel value={waarde.materiaal ?? ''} maxLength={120}
+            onChange={e => zet({ ...waarde, materiaal: e.target.value })} />
+        ) : (
+          <Selecteer label="Materiaal" optioneel value={waarde.materiaal ?? ''} onChange={e => zet({ ...waarde, materiaal: e.target.value || null })}>
+            <option value="">Kies</option>
+            {waarde.materiaal && !MATERIALEN.some(o => o.waarde === waarde.materiaal) && <option value={waarde.materiaal}>{waarde.materiaal}</option>}
+            {MATERIALEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
+          </Selecteer>
+        )}
+      </div>
       <div className="grid grid-cols-2 gap-4">
-        <Selecteer label="Model" optioneel value={waarde.model ?? ''} onChange={e => zet({ ...waarde, model: e.target.value || null })}>
-          <option value="">Kies</option>
-          {waarde.model && !POORTMODELLEN.includes(waarde.model) && <option value={waarde.model}>{waarde.model}</option>}
-          {POORTMODELLEN.map(m => <option key={m} value={m}>{m}</option>)}
-        </Selecteer>
-        <Selecteer label="Materiaal" optioneel value={waarde.materiaal ?? ''} onChange={e => zet({ ...waarde, materiaal: e.target.value || null })}>
-          <option value="">Kies</option>
-          {MATERIALEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
-        </Selecteer>
         <div>
           <span className="mb-1.5 block text-sm font-semibold text-inkt">B x H x D (mm) <span className="font-normal text-inkt-muted">· optioneel</span></span>
           <div className="flex items-center gap-2">
@@ -92,26 +144,21 @@ export function TyperingVelden({ waarde, zet, afgeleid }: {
           <option value="">Kies</option>
           {DOORZICHTIGHEDEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
         </Selecteer>
-        <Selecteer label="Algemene info" optioneel value={waarde.algemeneInfo ?? ''}
-          onChange={e => zet({ ...waarde, algemeneInfo: e.target.value || null })}>
+        {/* Kleur als RAL-code met lakklasse, zoals in de productfiche (Tom 8 dec). */}
+        <div>
+          <span className="mb-1.5 block text-sm font-semibold text-inkt">Kleur (RAL) <span className="font-normal text-inkt-muted">· optioneel</span></span>
+          <RalKiezer waarde={waarde.ralCode ?? ''} onKies={c => zet({ ...waarde, ralCode: c || null })} />
+          {!waarde.ralCode && (afgeleid || waarde.kleur) && (
+            <p className="mt-1 text-xs text-inkt-muted">
+              {waarde.kleur ? <>Eerder ingegeven: <span className="font-semibold text-inkt-body">{waarde.kleur}</span></>
+                : <>Uit de productfiches: <span className="font-semibold text-inkt-body">{afgeleid}</span></>}
+            </p>
+          )}
+        </div>
+        <Selecteer label="Lakklasse" optioneel value={waarde.lakklasse ?? ''} onChange={e => zet({ ...waarde, lakklasse: e.target.value || null })}>
           <option value="">Kies</option>
-          {ALGEMENE_INFO.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
+          {LAKKLASSEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
         </Selecteer>
-      </div>
-      {waarde.algemeneInfo === 'vrij' && (
-        <Invoer label="Vrije ingave" value={waarde.algemeneInfoVrij ?? ''} maxLength={200} placeholder="Omschrijf het werk"
-          onChange={e => zet({ ...waarde, algemeneInfoVrij: e.target.value })} />
-      )}
-      <div>
-        <Invoer label="Kleur" optioneel value={waarde.kleur ?? ''} maxLength={200}
-          placeholder={afgeleid ?? undefined}
-          onChange={e => zet({ ...waarde, kleur: e.target.value })} />
-        {/* Enkel uitleg als er een kleur uit de productfiches is; geen voorbeeldtekst (Tom 7 dec). */}
-        {afgeleid && (
-          <p className="mt-1 text-xs text-inkt-muted">
-            Uit de productfiches: <span className="font-semibold text-inkt-body">{afgeleid}</span>. Vul iets in om dat te overschrijven.
-          </p>
-        )}
       </div>
     </div>
   )

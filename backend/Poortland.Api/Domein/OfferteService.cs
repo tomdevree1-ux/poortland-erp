@@ -7,7 +7,7 @@ namespace Poortland.Api.Domein;
 
 public record RegelInvoer(string Soort, Guid? ArtikelId, string Omschrijving, decimal Aantal,
     ArtikelEenheid Eenheid, decimal Eenheidsprijs, decimal KortingBedrag, BtwTarief Btw, string? Detail = null,
-    string? KortingSoort = null, decimal? KortingWaarde = null);
+    string? KortingSoort = null, decimal? KortingWaarde = null, Guid? Groep = null);
 public record OfferteInvoer(List<RegelInvoer> Regels, decimal KortingPercentage, decimal KortingBedrag,
     DateOnly? GeldigTot, OfferteSoort? Soort = null, bool? BtwVerlegd = null, string? Model = null,
     DateOnly? OfferteDatum = null, int? GeldigheidDagen = null, string? Opmerking = null,
@@ -104,7 +104,7 @@ public class OfferteService(
                 OfferteId = nieuw.Id, Volgnummer = r.Volgnummer, Soort = r.Soort, ArtikelId = r.ArtikelId,
                 Omschrijving = r.Omschrijving, Detail = r.Detail, Aantal = r.Aantal, Eenheid = r.Eenheid,
                 Eenheidsprijs = r.Eenheidsprijs, KortingBedrag = r.KortingBedrag, Btw = r.Btw, Totaal = r.Totaal,
-                KortingSoort = r.KortingSoort, KortingWaarde = r.KortingWaarde,
+                KortingSoort = r.KortingSoort, KortingWaarde = r.KortingWaarde, Groep = r.Groep,
                 AangemaaktDoor = claims.MedewerkerId
             });
         }
@@ -139,7 +139,7 @@ public class OfferteService(
                 OfferteId = nieuw.Id, Volgnummer = r.Volgnummer, Soort = r.Soort, ArtikelId = r.ArtikelId,
                 Omschrijving = r.Omschrijving, Detail = r.Detail, Aantal = r.Aantal, Eenheid = r.Eenheid,
                 Eenheidsprijs = r.Eenheidsprijs, KortingBedrag = r.KortingBedrag, Btw = r.Btw, Totaal = r.Totaal,
-                KortingSoort = r.KortingSoort, KortingWaarde = r.KortingWaarde,
+                KortingSoort = r.KortingSoort, KortingWaarde = r.KortingWaarde, Groep = r.Groep,
                 AangemaaktDoor = claims.MedewerkerId
             });
         }
@@ -176,7 +176,7 @@ public class OfferteService(
                 OfferteId = offerte.Id, Volgnummer = volgnummer++, Soort = r.Soort, ArtikelId = r.ArtikelId,
                 Omschrijving = r.Omschrijving, Detail = r.Detail, Aantal = r.Aantal, Eenheid = r.Eenheid,
                 Eenheidsprijs = r.Eenheidsprijs, KortingBedrag = kortingBedrag, Btw = r.Btw, Totaal = totaal,
-                KortingSoort = kortingSoort, KortingWaarde = kortingWaarde,
+                KortingSoort = kortingSoort, KortingWaarde = kortingWaarde, Groep = r.Groep,
                 AangemaaktDoor = claims.MedewerkerId
             });
         }
@@ -196,6 +196,10 @@ public class OfferteService(
         // Projectvoorstel enkel op een offerte zonder project; anders bewerkt men het project zelf.
         if (invoer.Projectvoorstel is not null && offerte.ProjectId is null)
             offerte.Projectvoorstel = Projectvoorstel.Naar(invoer.Projectvoorstel);
+        // Een lijn wijst naar een bestaand (sub)project van deze offerte; anders hoort ze bij het hoofdproject.
+        var (_, groepen) = await Projectvoorstel.GroepNamen(db, offerte);
+        foreach (var r in db.ChangeTracker.Entries<Offerteregel>().Where(e => e.State == EntityState.Added).Select(e => e.Entity))
+            if (r.OfferteId == offerte.Id && r.Groep is { } g && !groepen.ContainsKey(g)) r.Groep = null;
         HerberekenTotalen(offerte, regelTotalen);
         await db.SaveChangesAsync();
         return offerte;
@@ -242,7 +246,8 @@ public class OfferteService(
     {
         var offerte = await Laad(id);
         var (bedrijf, voorwaarden, voorschotPct) = await LaadSjabloonGegevens();
-        return (pdf.Genereer(offerte, bedrijf, voorwaarden, voorschotPct, await FotoBytes(offerte.Id), await Ontvanger(offerte)), offerte);
+        return (pdf.Genereer(offerte, bedrijf, voorwaarden, voorschotPct, await FotoBytes(offerte.Id), await Ontvanger(offerte),
+            await Projectvoorstel.GroepNamen(db, offerte)), offerte);
     }
 
     /* Foto's op offerteniveau (Tom 2026-12-06). Ze komen mee op de pdf. Bij een nieuwe
@@ -411,7 +416,8 @@ public class OfferteService(
         foreach (var o in ouder) o.Status = OfferteStatus.Vervangen;
 
         var (bedrijf, voorwaarden, voorschotPct) = await LaadSjabloonGegevens();
-        var pdfBytes = pdf.Genereer(offerte, bedrijf, voorwaarden, voorschotPct, await FotoBytes(offerte.Id), klant);
+        var pdfBytes = pdf.Genereer(offerte, bedrijf, voorwaarden, voorschotPct, await FotoBytes(offerte.Id), klant,
+            await Projectvoorstel.GroepNamen(db, offerte));
         // SSOT nuance: het verzonden document wordt bevroren bewaard zodat het
         // niet mee verandert wanneer klantgegevens later wijzigen.
         string? documentPad = $"offertes/{offerte.Nummer}-v{offerte.VersieOfferte}.pdf";

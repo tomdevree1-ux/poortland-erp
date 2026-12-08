@@ -127,7 +127,7 @@ public class LeadService(PoortlandDbContext db, ClaimsContext claims)
             var p = await db.Projecten.FirstAsync(p => p.Id == bestaand);
             if (offerteId is { } oid && await db.Offertes.AsNoTracking().Where(o => o.Id == oid).Select(o => o.Projectvoorstel).FirstOrDefaultAsync() is { } json)
             {
-                await Projectvoorstel.PasToe(db, p, json, claims.MedewerkerId);
+                await Projectvoorstel.PasToe(db, p, json, claims.MedewerkerId, [oid]);
                 await db.SaveChangesAsync();
             }
             return p;
@@ -253,7 +253,8 @@ public class LeadService(PoortlandDbContext db, ClaimsContext claims)
         var bron = losseOffertes.FirstOrDefault(o => o.Id == voorstelVan && o.Projectvoorstel != null)
             ?? losseOffertes.Where(o => o.Projectvoorstel != null)
                 .OrderByDescending(o => o.VersieOfferte).ThenByDescending(o => o.GewijzigdOp).FirstOrDefault();
-        if (bron is not null) await Projectvoorstel.PasToe(db, project, bron.Projectvoorstel, claims.MedewerkerId);
+        if (bron is not null) await Projectvoorstel.PasToe(db, project, bron.Projectvoorstel, claims.MedewerkerId,
+            losseOffertes.Select(o => o.Id).ToList());
         await db.SaveChangesAsync();
 
         // Communicatie die enkel aan de lead hing (een verzonden offerte) komt bij de klant.

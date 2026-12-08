@@ -15,7 +15,9 @@ import {
    toont en bewerkt dit blok het project zelf: één bron van waarheid. Bestaande
    subprojecten verwijder je in het dossier, niet hier. */
 
-type Item = Typering & { id?: string; hoofd: boolean; naam: string }
+type Item = Typering & { id?: string; sleutel?: string | null; hoofd: boolean; naam: string }
+// Groep voor de offertelijnen: null is het hoofdproject, anders de sleutel van het subproject (0095).
+export type Groep = { sleutel: string | null; naam: string }
 type Bron = Typering & { naam?: string | null; locatie?: string | null; werfadres?: string | null; soort?: string | null; type?: string | null }
 type Samenstelling = { typering?: Bron; subprojecten: (Bron & { id: string; naam: string })[] }
 
@@ -28,6 +30,7 @@ export type VoorstelHandle = {
 
 const typVan = (b?: Bron | null): Typering => ({
   model: b?.model ?? null, kleur: b?.kleur ?? null, algemeneInfo: b?.algemeneInfo ?? null, algemeneInfoVrij: b?.algemeneInfoVrij ?? null,
+  product: b?.product ?? null, productType: b?.productType ?? null, ralCode: b?.ralCode ?? null, lakklasse: b?.lakklasse ?? null,
   materiaal: b?.materiaal ?? null, breedteMm: b?.breedteMm ?? null, hoogteMm: b?.hoogteMm ?? null, diepteMm: b?.diepteMm ?? null,
   doorzichtigheid: b?.doorzichtigheid ?? null
 })
@@ -36,7 +39,7 @@ function uitOfferte(o: Offerte): Item[] {
   let lijst: Item[] = []
   try {
     const ruw = (o as Offerte & { projectvoorstel?: string | null }).projectvoorstel
-    lijst = ruw ? (JSON.parse(ruw) as Item[]).map(i => ({ ...i, naam: i.naam ?? '' })) : []
+    lijst = ruw ? (JSON.parse(ruw) as Item[]).map(i => ({ ...i, naam: i.naam ?? '', sleutel: i.hoofd ? null : i.sleutel ?? null })) : []
   } catch { lijst = [] }
   if (!lijst.some(i => i.hoofd)) lijst = [{ hoofd: true, naam: '' }, ...lijst]
   return lijst.sort((a, b) => Number(b.hoofd) - Number(a.hoofd))
@@ -45,7 +48,7 @@ function uitOfferte(o: Offerte): Item[] {
 function uitProject(s: Samenstelling): Item[] {
   return [
     { hoofd: true, naam: s.typering?.naam ?? '', ...typVan(s.typering) },
-    ...s.subprojecten.map(sp => ({ id: sp.id, hoofd: false, naam: sp.naam, ...typVan(sp) }))
+    ...s.subprojecten.map(sp => ({ id: sp.id, sleutel: sp.id, hoofd: false, naam: sp.naam, ...typVan(sp) }))
   ]
 }
 
@@ -54,7 +57,14 @@ function samenvatting(i: Item) {
     .filter(Boolean).join(' · ')
 }
 
-const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bewerkbaar: boolean }>(function ProjectvoorstelPaneel({ offerte, bewerkbaar }, ref) {
+// Zonder kader: de offerte zet project en offertelijnen samen in één blok (Tom 8 dec).
+function Kader({ titel, zonderKader, children }: { titel: string; zonderKader?: boolean; children: React.ReactNode }) {
+  return zonderKader
+    ? <section><h3 className="mb-3 text-sm font-semibold uppercase tracking-[.14em] text-bronze-600">{titel}</h3>{children}</section>
+    : <Paneel titel={titel}>{children}</Paneel>
+}
+
+const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bewerkbaar: boolean; onGroepen?: (g: Groep[]) => void; zonderKader?: boolean }>(function ProjectvoorstelPaneel({ offerte, bewerkbaar, onGroepen, zonderKader }, ref) {
   const qc = useQueryClient()
   const projectId = offerte.projectId ?? null
   const { data: samenstelling } = useQuery({
@@ -67,9 +77,17 @@ const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bew
   const [items, zetItems] = useState<Item[]>(bron ?? [])
   // Buiten de bewerkmodus volgt het blok altijd de bron.
   useEffect(() => { if (!bewerkbaar && bron) zetItems(bron) }, [bronSleutel, bewerkbaar]) // eslint-disable-line react-hooks/exhaustive-deps
+  // De offertelijnen groeperen per (sub)project: geef de groepen door aan de editor.
+  const groepSleutel = JSON.stringify(items.map(i => [i.sleutel ?? null, i.naam]))
+  useEffect(() => {
+    onGroepen?.(items.map((i, k) => ({
+      sleutel: i.hoofd ? null : i.sleutel ?? null,
+      naam: i.hoofd ? (i.naam.trim() || 'Hoofdproject') : (i.naam.trim() || `Subproject ${k}`)
+    })).filter((g, k) => k === 0 || g.sleutel !== null))
+  }, [groepSleutel]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useImperativeHandle(ref, () => ({
-    body: () => projectId ? undefined : items.map(i => ({ hoofd: i.hoofd, naam: i.hoofd ? null : i.naam.trim() || null, ...typeringBody(i) })),
+    body: () => projectId ? undefined : items.map(i => ({ hoofd: i.hoofd, naam: i.naam.trim() || null, sleutel: i.hoofd ? null : i.sleutel ?? null, ...typeringBody(i) })),
     bewaarProject: async () => {
       if (!projectId || !samenstelling) return
       const oud = uitProject(samenstelling)
@@ -78,7 +96,7 @@ const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bew
       const t = samenstelling.typering
       if (hoofd && !zelfde(hoofd, oud.find(i => i.hoofd)))
         await api.patch(`/samenstelling/projecten/${projectId}/typering`, {
-          naam: t?.naam ?? null, locatie: t?.locatie ?? null, werfadres: t?.werfadres ?? null, soort: t?.soort ?? null, type: t?.type ?? null,
+          naam: hoofd.naam.trim() || t?.naam || null, locatie: t?.locatie ?? null, werfadres: t?.werfadres ?? null, soort: t?.soort ?? null, type: t?.type ?? null,
           ...typeringBody(hoofd)
         })
       for (const sub of items.filter(i => !i.hoofd)) {
@@ -92,7 +110,7 @@ const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bew
           })
         } else {
           await api.post(`/samenstelling/projecten/${projectId}/subprojecten`, {
-            naam: sub.naam.trim(), locatie: null, werfadres: null, soort: 'poort', type: null, vleugels: null, ...typeringBody(sub)
+            id: sub.sleutel ?? null, naam: sub.naam.trim(), locatie: null, werfadres: null, soort: 'poort', type: null, vleugels: null, ...typeringBody(sub)
           })
         }
       }
@@ -104,16 +122,16 @@ const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bew
   const titel = projectId ? 'Project' : 'Project (voorstel)'
 
   if (!bewerkbaar) {
-    const ingevuld = items.filter(i => !i.hoofd || samenvatting(i))
+    const ingevuld = items.filter(i => !i.hoofd || samenvatting(i) || i.naam)
     return (
-      <Paneel titel={titel}>
+      <Kader titel={titel} zonderKader={zonderKader}>
         {ingevuld.length === 0
           ? <p className="text-sm text-inkt-muted">Nog geen projectgegevens.</p>
           : (
             <dl className="divide-y divide-inkt/[.06] text-sm">
               {ingevuld.map((i, k) => (
                 <div key={i.id ?? k} className="flex justify-between gap-4 py-2">
-                  <dt className="font-semibold text-inkt">{i.hoofd ? 'Hoofdproject' : i.naam}</dt>
+                  <dt className="font-semibold text-inkt">{i.hoofd ? (i.naam ? `Hoofdproject · ${i.naam}` : 'Hoofdproject') : i.naam}</dt>
                   <dd className="text-right text-inkt-body">{samenvatting(i) || '—'}</dd>
                 </div>
               ))}
@@ -122,22 +140,20 @@ const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bew
         {!projectId && (
           <p className="mt-3 text-xs text-inkt-muted">Wordt er een dossier van deze offerte gemaakt, dan vult dit het project in.</p>
         )}
-      </Paneel>
+      </Kader>
     )
   }
 
   return (
-    <Paneel titel={titel}>
+    <Kader titel={titel} zonderKader={zonderKader}>
       <div className="space-y-4">
         {items.map((i, k) => (
           <div key={i.id ?? `n${k}`} className="space-y-2">
             <div className="flex items-end gap-3">
-              {i.hoofd
-                ? <h3 className="text-sm font-semibold text-inkt">Hoofdproject</h3>
-                : (
-                  <Invoer label="Subproject" placeholder="bv. Poort oprit" value={i.naam} maxLength={120} className="flex-1"
-                    onChange={e => zet(k, { naam: e.target.value })} />
-                )}
+              {/* Ook het hoofdproject krijgt een naam, zoals in het dossier (Tom 8 dec). */}
+              <Invoer label={i.hoofd ? 'Hoofdproject' : 'Subproject'} optioneel={i.hoofd}
+                placeholder={i.hoofd ? 'bv. Poort vooraan' : 'bv. Poort oprit'} value={i.naam} maxLength={120} className="flex-1"
+                onChange={e => zet(k, { naam: e.target.value })} />
               {!i.hoofd && !i.id && (
                 <button type="button" aria-label="Subproject weghalen" title="Subproject weghalen"
                   onClick={() => zetItems(lijst => lijst.filter((_, j) => j !== k))}
@@ -149,13 +165,13 @@ const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bew
             <TyperingVelden waarde={i} zet={t => zet(k, t)} afgeleid={null} />
           </div>
         ))}
-        <button type="button" onClick={() => zetItems(lijst => [...lijst, { hoofd: false, naam: '' }])}
+        <button type="button" onClick={() => zetItems(lijst => [...lijst, { hoofd: false, naam: '', sleutel: crypto.randomUUID() }])}
           className="focusring flex w-full items-center justify-center gap-2 rounded-control border border-dashed border-inkt/20 py-2.5 text-sm font-semibold text-inkt-body hover:border-bronze-500 hover:text-bronze-600">
           <Plus size={15} /> Subproject
         </button>
         {projectId && <p className="text-xs text-inkt-muted">Dit past het project zelf aan. Een subproject verwijderen doe je in het dossier.</p>}
       </div>
-    </Paneel>
+    </Kader>
   )
 })
 

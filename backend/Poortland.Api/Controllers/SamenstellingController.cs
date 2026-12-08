@@ -17,18 +17,20 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
 {
     public record SubprojectInvoer(string Naam, string? Locatie, string? Soort, string? Type, int? Vleugels, string? Werfadres,
         string? Model = null, string? Kleur = null, string? AlgemeneInfo = null, string? AlgemeneInfoVrij = null,
-        string? Materiaal = null, int? BreedteMm = null, int? HoogteMm = null, int? DiepteMm = null, string? Doorzichtigheid = null);
+        string? Materiaal = null, int? BreedteMm = null, int? HoogteMm = null, int? DiepteMm = null, string? Doorzichtigheid = null,
+        // Optioneel een vooraf gekozen id: de offerte laat haar lijnen al naar het nieuwe subproject wijzen (0095).
+        Guid? Id = null,
+        string? Product = null, string? ProductType = null, string? RalCode = null, string? Lakklasse = null);
     public record TyperingInvoer(string? Model, string? Kleur, string? AlgemeneInfo, string? AlgemeneInfoVrij,
         string? Naam = null, string? Locatie = null, string? Werfadres = null, string? Soort = null, string? Type = null,
-        string? Materiaal = null, int? BreedteMm = null, int? HoogteMm = null, int? DiepteMm = null, string? Doorzichtigheid = null);
+        string? Materiaal = null, int? BreedteMm = null, int? HoogteMm = null, int? DiepteMm = null, string? Doorzichtigheid = null,
+        string? Product = null, string? ProductType = null, string? RalCode = null, string? Lakklasse = null);
     // Productvelden van de typering (0086): controleert en geeft een fouttekst of null.
-    string? ProductFout(string? materiaal, int? b, int? h, int? d, string? doorzicht)
-    {
-        if (materiaal is not null && !Materialen.Contains(materiaal)) return "Onbekend materiaal.";
-        if (doorzicht is not null && !Doorzichtigheden.Contains(doorzicht)) return "Onbekende doorzichtigheid.";
-        if (new[] { b, h, d }.Any(x => x is < 1 or > 100000)) return "Een maat ligt tussen 1 en 100000 mm.";
-        return null;
-    }
+    static string? ProductFout(string? materiaal, int? b, int? h, int? d, string? doorzicht, string? product = null) =>
+        Domein.TyperingRegels.ProductFout(materiaal, b, h, d, doorzicht, product);
+    // Product, type, RAL en lakklasse (0096, Tom 8 dec): één plek voor dossier en offerte.
+    static string? KeuzeFout(string? product, string? type, string? vrij, string? ral, string? lak) =>
+        Domein.TyperingRegels.ProductKeuzeFout(product, type, vrij, ral, lak);
     static readonly string[] AlgemeneInfoCodes = ["EV", "DV", "VH", "SR", "DSR", "SV", "DSV", "AFSP", "balustrade", "trapleuning", "raambeveiliging", "vrij"];
     // Controleert de typering; geeft een fouttekst of null (0082).
     static string? TyperingFout(string? model, string? kleur, string? info, string? vrij)
@@ -103,11 +105,13 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         {
             lsbPlaatsingen = hoogste,
             typering = new { project.Model, project.Kleur, project.AlgemeneInfo, project.AlgemeneInfoVrij,
+                project.Product, project.ProductType, project.RalCode, project.Lakklasse,
                 project.Naam, project.Locatie, project.Werfadres, project.Soort, project.Type,
                 project.Materiaal, project.BreedteMm, project.HoogteMm, project.DiepteMm, project.Doorzichtigheid },
             subprojecten = subprojecten.Select(s => new
             {
                 s.Id, s.Naam, s.Locatie, s.Werfadres, s.Soort, s.Type, s.Volgnummer, s.Model, s.Kleur, s.AlgemeneInfo, s.AlgemeneInfoVrij,
+                s.Product, s.ProductType, s.RalCode, s.Lakklasse,
                 s.Materiaal, s.BreedteMm, s.HoogteMm, s.DiepteMm, s.Doorzichtigheid,
                 onderdelen = onderdelen.Where(o => o.SubprojectId == s.Id)
                     .Select(o => new { o.Id, o.OuderId, o.Naam, o.BreedteMm, o.HoogteMm, o.Volgnummer })
@@ -227,10 +231,15 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         if (await Vast(projectId)) return VastFout();
         var project = await db.Projecten.FirstOrDefaultAsync(p => p.Id == projectId && p.VerwijderdOp == null);
         if (project is null) return NotFound();
-        if (TyperingFout(Leeg(invoer.Model), Leeg(invoer.Kleur), Leeg(invoer.AlgemeneInfo), Leeg(invoer.AlgemeneInfoVrij)) is { } tf) return Fout(tf);
-        project.Model = Leeg(invoer.Model); project.Kleur = Leeg(invoer.Kleur); project.AlgemeneInfo = Leeg(invoer.AlgemeneInfo);
-        project.AlgemeneInfoVrij = project.AlgemeneInfo == "vrij" ? Leeg(invoer.AlgemeneInfoVrij) : null;
-        if (ProductFout(Leeg(invoer.Materiaal), invoer.BreedteMm, invoer.HoogteMm, invoer.DiepteMm, Leeg(invoer.Doorzichtigheid)) is { } pf) return Fout(pf);
+        if (TyperingFout(Leeg(invoer.Model), Leeg(invoer.Kleur), null, null) is { } tf) return Fout(tf);
+        var pProduct = Leeg(invoer.Product);
+        var pType = pProduct == "poort" ? Leeg(invoer.ProductType) : null;
+        var pVrij = pProduct == "vrij" ? Leeg(invoer.AlgemeneInfoVrij) : null;
+        if (KeuzeFout(pProduct, pType, pVrij, Leeg(invoer.RalCode), Leeg(invoer.Lakklasse)) is { } kf) return Fout(kf);
+        project.Model = Leeg(invoer.Model); project.Kleur = Leeg(invoer.Kleur); project.AlgemeneInfo = null;
+        project.Product = pProduct; project.ProductType = pType; project.AlgemeneInfoVrij = pVrij;
+        project.RalCode = Leeg(invoer.RalCode); project.Lakklasse = Leeg(invoer.Lakklasse);
+        if (ProductFout(Leeg(invoer.Materiaal), invoer.BreedteMm, invoer.HoogteMm, invoer.DiepteMm, Leeg(invoer.Doorzichtigheid), pProduct) is { } pf) return Fout(pf);
         project.Materiaal = Leeg(invoer.Materiaal); project.BreedteMm = invoer.BreedteMm; project.HoogteMm = invoer.HoogteMm;
         project.DiepteMm = invoer.DiepteMm; project.Doorzichtigheid = Leeg(invoer.Doorzichtigheid);
         // Hoofdproject: dezelfde gegevens als een subproject (0083, Tom 7 dec).
@@ -256,15 +265,21 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         var soort = invoer.Soort ?? "poort";
         if (!SamenstellingService.Soorten.Contains(soort)) return Fout("Onbekend soort subproject.");
         if (invoer.Vleugels is { } v && v is < 0 or > 2) return Fout("Een poort heeft een of twee vleugels.");
-        if (ProductFout(Leeg(invoer.Materiaal), invoer.BreedteMm, invoer.HoogteMm, invoer.DiepteMm, Leeg(invoer.Doorzichtigheid)) is { } pf) return Fout(pf);
-        if (TyperingFout(Leeg(invoer.Model), Leeg(invoer.Kleur), Leeg(invoer.AlgemeneInfo), Leeg(invoer.AlgemeneInfoVrij)) is { } tf) return Fout(tf);
+        var nProduct = Leeg(invoer.Product);
+        var nType = nProduct == "poort" ? Leeg(invoer.ProductType) : null;
+        var nVrij = nProduct == "vrij" ? Leeg(invoer.AlgemeneInfoVrij) : null;
+        if (ProductFout(Leeg(invoer.Materiaal), invoer.BreedteMm, invoer.HoogteMm, invoer.DiepteMm, Leeg(invoer.Doorzichtigheid), nProduct) is { } pf) return Fout(pf);
+        if (TyperingFout(Leeg(invoer.Model), Leeg(invoer.Kleur), null, null) is { } tf) return Fout(tf);
+        if (KeuzeFout(nProduct, nType, nVrij, Leeg(invoer.RalCode), Leeg(invoer.Lakklasse)) is { } kf) return Fout(kf);
         var volgnummer = await db.Subprojecten.CountAsync(s => s.ProjectId == projectId && s.VerwijderdOp == null);
+        if (invoer.Id is { } gekozen && await db.Subprojecten.AnyAsync(s => s.Id == gekozen)) return Fout("Dit subproject bestaat al.");
         var sub = new Subproject
         {
+            Id = invoer.Id ?? Guid.NewGuid(),
             ProjectId = projectId, Naam = naam, Locatie = Leeg(invoer.Locatie), Werfadres = Leeg(invoer.Werfadres), Soort = soort,
             Type = Leeg(invoer.Type), Volgnummer = volgnummer, AangemaaktDoor = claims.MedewerkerId,
-            Model = Leeg(invoer.Model), Kleur = Leeg(invoer.Kleur), AlgemeneInfo = Leeg(invoer.AlgemeneInfo),
-            AlgemeneInfoVrij = Leeg(invoer.AlgemeneInfo) == "vrij" ? Leeg(invoer.AlgemeneInfoVrij) : null,
+            Model = Leeg(invoer.Model), Kleur = Leeg(invoer.Kleur), AlgemeneInfo = null, AlgemeneInfoVrij = nVrij,
+            Product = nProduct, ProductType = nType, RalCode = Leeg(invoer.RalCode), Lakklasse = Leeg(invoer.Lakklasse),
             Materiaal = Leeg(invoer.Materiaal), BreedteMm = invoer.BreedteMm, HoogteMm = invoer.HoogteMm, DiepteMm = invoer.DiepteMm,
             Doorzichtigheid = Leeg(invoer.Doorzichtigheid)
         };
@@ -295,11 +310,16 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         if (naam is null) return Fout("Geef het subproject een naam.");
         var soort = invoer.Soort ?? sub.Soort;
         if (!SamenstellingService.Soorten.Contains(soort)) return Fout("Onbekend soort subproject.");
-        if (TyperingFout(Leeg(invoer.Model), Leeg(invoer.Kleur), Leeg(invoer.AlgemeneInfo), Leeg(invoer.AlgemeneInfoVrij)) is { } tf) return Fout(tf);
+        if (TyperingFout(Leeg(invoer.Model), Leeg(invoer.Kleur), null, null) is { } tf) return Fout(tf);
+        var wProduct = Leeg(invoer.Product);
+        var wType = wProduct == "poort" ? Leeg(invoer.ProductType) : null;
+        var wVrij = wProduct == "vrij" ? Leeg(invoer.AlgemeneInfoVrij) : null;
+        if (KeuzeFout(wProduct, wType, wVrij, Leeg(invoer.RalCode), Leeg(invoer.Lakklasse)) is { } kf) return Fout(kf);
         sub.Naam = naam; sub.Locatie = Leeg(invoer.Locatie); sub.Werfadres = Leeg(invoer.Werfadres); sub.Soort = soort; sub.Type = Leeg(invoer.Type);
-        sub.Model = Leeg(invoer.Model); sub.Kleur = Leeg(invoer.Kleur); sub.AlgemeneInfo = Leeg(invoer.AlgemeneInfo);
-        sub.AlgemeneInfoVrij = sub.AlgemeneInfo == "vrij" ? Leeg(invoer.AlgemeneInfoVrij) : null;
-        if (ProductFout(Leeg(invoer.Materiaal), invoer.BreedteMm, invoer.HoogteMm, invoer.DiepteMm, Leeg(invoer.Doorzichtigheid)) is { } pf) return Fout(pf);
+        sub.Model = Leeg(invoer.Model); sub.Kleur = Leeg(invoer.Kleur); sub.AlgemeneInfo = null;
+        sub.Product = wProduct; sub.ProductType = wType; sub.AlgemeneInfoVrij = wVrij;
+        sub.RalCode = Leeg(invoer.RalCode); sub.Lakklasse = Leeg(invoer.Lakklasse);
+        if (ProductFout(Leeg(invoer.Materiaal), invoer.BreedteMm, invoer.HoogteMm, invoer.DiepteMm, Leeg(invoer.Doorzichtigheid), wProduct) is { } pf) return Fout(pf);
         sub.Materiaal = Leeg(invoer.Materiaal); sub.BreedteMm = invoer.BreedteMm; sub.HoogteMm = invoer.HoogteMm;
         sub.DiepteMm = invoer.DiepteMm; sub.Doorzichtigheid = Leeg(invoer.Doorzichtigheid);
         await db.SaveChangesAsync();
