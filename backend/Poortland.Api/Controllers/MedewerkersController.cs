@@ -14,7 +14,7 @@ public class MedewerkersController(PoortlandDbContext db, ClaimsContext claims) 
 {
     public record UitnodigingInvoer(string Email, string Naam, string? Voornaam, List<Rol> Rollen);
     public record RollenInvoer(List<Rol> Rollen);
-    public record MedewerkerWijziging(bool? IsActief, string? Naam, string? Voornaam);
+    public record MedewerkerWijziging(bool? IsActief, string? Naam, string? Voornaam, string? Functie = null);
 
     [HttpGet("mij")]
     public async Task<IActionResult> Mij()
@@ -39,7 +39,7 @@ public class MedewerkersController(PoortlandDbContext db, ClaimsContext claims) 
             .Include(m => m.Rollen)
             .Where(m => m.VerwijderdOp == null)
             .OrderBy(m => m.Naam)
-            .Select(m => new { m.Id, m.Naam, m.Voornaam, m.Email, m.Telefoon, m.IsActief,
+            .Select(m => new { m.Id, m.Naam, m.Voornaam, m.Email, m.Telefoon, m.IsActief, m.Functie,
                 Rollen = m.Rollen.Select(r => r.Rol) })
             .ToListAsync());
 
@@ -83,7 +83,13 @@ public class MedewerkersController(PoortlandDbContext db, ClaimsContext claims) 
         if (invoer.IsActief is { } actief) medewerker.IsActief = actief;
         if (invoer.Naam is not null) medewerker.Naam = invoer.Naam;
         if (invoer.Voornaam is not null) medewerker.Voornaam = invoer.Voornaam;
+        // Functie (0108): leeg = geen; plaatser of technieker bepaalt wie je in de planning aan een bon toevoegt.
+        if (invoer.Functie is not null)
+        {
+            if (invoer.Functie is not ("" or "plaatser" or "technieker")) return BadRequest(new { fout = "Kies plaatser, technieker of geen functie." });
+            medewerker.Functie = invoer.Functie == "" ? null : invoer.Functie;
+        }
         await db.SaveChangesAsync();
-        return Ok(new { medewerker.Id, medewerker.Naam, medewerker.Voornaam, medewerker.IsActief });
+        return Ok(new { medewerker.Id, medewerker.Naam, medewerker.Voornaam, medewerker.IsActief, medewerker.Functie });
     }
 }

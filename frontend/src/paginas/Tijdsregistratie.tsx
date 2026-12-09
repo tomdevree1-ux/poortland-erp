@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
 import { api } from '../lib/api'
+import { useKlok } from '../MiniKlok'
 import { Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, Selecteer, TekstVak, VuilbakKnop } from '../ui'
 
 /* Tijdsregistratie (TS-18, Tom 9 dec). Eén menu-item met tabbladen: Mijn tijd (de klokknop), Mijn overzicht,
@@ -83,22 +84,17 @@ export default function Tijdsregistratie() {
 // ---------- Mijn tijd ----------
 
 function MijnTijd() {
-  const qc = useQueryClient()
-  const { data, refetch } = useQuery({ queryKey: ['tijd-mijn'], queryFn: () => api.get<Mijn>('/tijd/mijn'), refetchInterval: 30_000 })
+  const { data } = useQuery({ queryKey: ['tijd-mijn'], queryFn: () => api.get<Mijn>('/tijd/mijn'), refetchInterval: 30_000 })
   const [melding, zetMelding] = useState<string>()
   const [fout, zetFout] = useState<string>()
   const [corrigeer, zetCorrigeer] = useState<string | null>(null)
   const [nu, zetNu] = useState(new Date())
   useEffect(() => { const t = setInterval(() => zetNu(new Date()), 15_000); return () => clearInterval(t) }, [])
-  const klok = useMutation({
-    mutationFn: (pauze: boolean) => api.post<{ soort: string; tijd: string; gewerkt?: number | null; dubbel?: boolean; pauze?: boolean }>('/tijd/klok', { pauze }),
-    onSuccess: r => {
-      if (!r.dubbel) zetMelding(r.pauze ? `Pauze gestart om ${r.tijd}` : r.soort === 'in' ? `Ingeklokt om ${r.tijd}` : `Uitgeklokt om ${r.tijd}${r.gewerkt != null ? ` · vandaag ${duur(r.gewerkt)} gewerkt` : ''}`)
-      if (navigator.vibrate) navigator.vibrate(30)
-      zetFout(undefined); refetch(); qc.invalidateQueries({ queryKey: ['tijd-overzicht'] })
-    },
-    onError: () => zetFout('Je klokmoment is niet bevestigd. Probeer opnieuw zodra je verbinding hebt.')
+  const klok = useKlok(r => {
+    if (!r.dubbel) zetMelding(r.pauze ? `Pauze gestart om ${r.tijd}` : r.soort === 'in' ? `Ingeklokt om ${r.tijd}` : `Uitgeklokt om ${r.tijd}${r.gewerkt != null ? ` · vandaag ${duur(r.gewerkt)} gewerkt` : ''}`)
+    zetFout(undefined)
   })
+  useEffect(() => { if (klok.isError) zetFout('Je klokmoment is niet bevestigd. Probeer opnieuw zodra je verbinding hebt.') }, [klok.isError])
   if (!data) return <p className="text-sm text-inkt-muted">Laden…</p>
   const d = data.dag
   const status = data.ingeklokt ? `Aan het werk sinds ${data.sinds}` : data.inPauze ? `Pauze sinds ${data.pauzeSinds}` : data.laatsteUit ? `Uitgeklokt om ${data.laatsteUit}` : 'Niet ingeklokt'
@@ -120,14 +116,14 @@ function MijnTijd() {
           <div className="text-sm capitalize text-inkt-muted">{datumLang(data.vandaag)}</div>
           <div className="font-display text-5xl text-inkt">{nu.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' })}</div>
           <div className={clsx('text-sm font-semibold', data.ingeklokt ? 'text-olive-600' : data.inPauze ? 'text-bronze-600' : 'text-inkt-muted')}>{status}</div>
-          <button type="button" disabled={klok.isPending} onClick={() => klok.mutate(false)}
+          <button type="button" disabled={klok.isPending} onClick={() => klok.mutate(data.ingeklokt ? 'uit' : 'in')}
             className={clsx('focusring mt-2 h-14 w-full max-w-sm rounded-card text-lg font-semibold text-stone2-50 shadow-sm transition disabled:opacity-60',
               data.ingeklokt ? 'bg-corten-500 hover:bg-corten-600' : 'bg-bronze-500 hover:bg-bronze-600')}>
             {data.ingeklokt ? 'Uitklokken' : data.inPauze ? 'Pauze stoppen' : 'Inklokken'}
           </button>
           {/* Pauze (Jef 9 dec): enkel als je een onbetaalde pauze neemt; doorbetaalde pauze hoef je niet te klokken. */}
           {data.ingeklokt && (
-            <button type="button" disabled={klok.isPending} onClick={() => klok.mutate(true)}
+            <button type="button" disabled={klok.isPending} onClick={() => klok.mutate('pauze')}
               className="focusring h-11 w-full max-w-sm rounded-card border border-bronze-500/50 text-base font-semibold text-bronze-600 hover:bg-bronze-500/10 disabled:opacity-60">
               Pauze
             </button>

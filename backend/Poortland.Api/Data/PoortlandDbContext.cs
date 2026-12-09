@@ -47,6 +47,7 @@ public class PoortlandDbContext(DbContextOptions<PoortlandDbContext> opties) : D
     public DbSet<Tekening> Tekeningen => Set<Tekening>();
     public DbSet<Ploeg> Ploegen => Set<Ploeg>();
     public DbSet<PloegLid> PloegLeden => Set<PloegLid>();
+    public DbSet<WerkbonMedewerker> WerkbonMedewerkers => Set<WerkbonMedewerker>();
     public DbSet<Toeleverancier> Toeleveranciers => Set<Toeleverancier>();
     // Tijdsregistratie (0106).
     public DbSet<TijdRooster> TijdRoosters => Set<TijdRooster>();
@@ -260,6 +261,7 @@ public class PoortlandDbContext(DbContextOptions<PoortlandDbContext> opties) : D
         model.Entity<TijdFeestdag>().ToTable("tijd_feestdag");
         model.Entity<Ploeg>().HasMany(p => p.Leden).WithOne().HasForeignKey(l => l.PloegId);
         model.Entity<PloegLid>().ToTable("ploeg_lid").HasKey(l => new { l.PloegId, l.MedewerkerId });
+        model.Entity<WerkbonMedewerker>().ToTable("werkbon_medewerker").HasKey(l => new { l.WerkbonId, l.MedewerkerId });
         model.Entity<Planningsitem>().ToTable("planningsitem");
         model.Entity<Planningsitem>().HasOne(p => p.Project).WithMany().HasForeignKey(p => p.ProjectId);
         model.Entity<Werkbon>().ToTable("werkbon");

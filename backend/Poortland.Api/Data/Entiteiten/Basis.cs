@@ -26,6 +26,8 @@ public class Medewerker : BasisEntiteit
     public bool IsActief { get; set; } = true;
     // Vanaf wanneer het saldo van de tijdsregistratie telt (0106).
     public DateOnly? TijdStart { get; set; }
+    // Plaatser of technieker; bepaalt wie je in de planning aan een bon toevoegt (0108).
+    public string? Functie { get; set; }
     public List<MedewerkerRol> Rollen { get; set; } = new();
 }
 

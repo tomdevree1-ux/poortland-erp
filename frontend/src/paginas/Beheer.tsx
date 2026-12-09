@@ -1,3 +1,4 @@
+import { clsx } from 'clsx'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
@@ -24,16 +25,16 @@ export default function Beheer() {
   })
 
   const [bewerk, zetBewerk] = useState<MedewerkerRij | null>(null)
-  const [bewerkVorm, zetBewerkVorm] = useState<{ voornaam: string; naam: string; rollen: Rol[]; isActief: boolean } | null>(null)
+  const [bewerkVorm, zetBewerkVorm] = useState<{ voornaam: string; naam: string; rollen: Rol[]; isActief: boolean; functie: string } | null>(null)
   function openBewerk(m: MedewerkerRij) {
     zetBewerk(m)
-    zetBewerkVorm({ voornaam: m.voornaam ?? '', naam: m.naam ?? '', rollen: [...m.rollen], isActief: m.isActief })
+    zetBewerkVorm({ voornaam: m.voornaam ?? '', naam: m.naam ?? '', rollen: [...m.rollen], isActief: m.isActief, functie: m.functie ?? '' })
   }
   const bewaar = useMutation({
     mutationFn: async () => {
       await api.put(`/medewerkers/${bewerk!.id}/rollen`, { rollen: bewerkVorm!.rollen })
       await api.patch(`/medewerkers/${bewerk!.id}`, {
-        isActief: bewerkVorm!.isActief, naam: bewerkVorm!.naam, voornaam: bewerkVorm!.voornaam || null
+        isActief: bewerkVorm!.isActief, naam: bewerkVorm!.naam, voornaam: bewerkVorm!.voornaam || null, functie: bewerkVorm!.functie
       })
     },
     onSuccess: () => { ververs(); zetBewerk(null) },
@@ -58,6 +59,7 @@ export default function Beheer() {
               <Td>{m.email}</Td>
               <Td>
                 <div className="flex flex-wrap gap-1.5">
+                  {m.functie && <span className="rounded-chip bg-olive-500/15 px-2 py-0.5 text-xs font-semibold text-olive-600">{m.functie}</span>}
                   {m.rollen.length === 0 ? '—' : m.rollen.map(rol => (
                     <span key={rol} className="rounded-chip bg-bronze-500/15 px-2 py-0.5 text-xs font-semibold text-bronze-600">{rol}</span>
                   ))}
@@ -95,6 +97,17 @@ export default function Beheer() {
                   )
                 })}
               </div>
+            </div>
+            <div>
+              <div className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-inkt-muted">Functie in de planning</div>
+              <div className="flex flex-wrap gap-2">
+                {([['', 'Geen'], ['plaatser', 'Plaatser'], ['technieker', 'Technieker']] as const).map(([w, t]) => (
+                  <button type="button" key={w} onClick={() => zetBewerkVorm({ ...bewerkVorm, functie: w })}
+                    className={clsx('focusring rounded-chip border px-3 py-1 text-xs font-semibold',
+                      bewerkVorm.functie === w ? 'border-bronze-500 bg-bronze-500/15 text-bronze-600' : 'border-inkt/15 text-inkt-muted')}>{t}</button>
+                ))}
+              </div>
+              <p className="mt-1 text-xs text-inkt-muted">Plaatsers en techniekers kan je in de planning aan een opdracht toevoegen.</p>
             </div>
             <Selectievak checked={bewerkVorm.isActief} onChange={v => zetBewerkVorm({ ...bewerkVorm, isActief: v })}>
               Actieve toegang (uitvinken blokkeert het aanmelden)

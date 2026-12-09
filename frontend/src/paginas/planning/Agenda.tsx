@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { clsx } from 'clsx'
+import { UserPlus } from 'lucide-react'
 import { api } from '../../lib/api'
 import { adresRegels, weergaveNaam } from '../../lib/formaat'
 import type { PloegRij } from '../../lib/types'
-import { Invoer, Knop, Melding, Modaal, Selecteer } from '../../ui'
+import { Invoer, Knop, Melding, Modaal, Selecteer, Selectievak } from '../../ui'
 
 /* Agenda van de ploegen (Tom 7 dec, TS-06 L59, migratie 0090).
    Dag en week: kolommen per dag, rijen per uur van 07:00 tot 19:00 zoals Apple Agenda. Een bon
@@ -20,7 +21,7 @@ import { Invoer, Knop, Melding, Modaal, Selecteer } from '../../ui'
 export type AgendaKaart = {
   id: string; type: 'plaatsing' | 'automatisatie' | 'herstelling' | 'onderhoud'; titel: string; status: string
   geplandStart?: string | null; geplandEind?: string | null; ploegId?: string | null; ploeg?: string | null
-  lijnen: number; aanvulling?: string | null; geschatteUren?: number | null; plaatsers?: number | null; transport?: string | null
+  lijnen: number; mensen: { id: string; naam: string; functie?: string | null }[]; aanvulling?: string | null; geschatteUren?: number | null; plaatsers?: number | null; transport?: string | null
   project: { id: string; volgnummer: number; werfadres: string; dossierNummer?: number | null
     klant?: { naam: string; voornaam?: string; bedrijfsnaam?: string } | null }
 }
@@ -75,12 +76,25 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
     queryKey: ['tijd-planning', iso(van), iso(tot)], retry: false,
     queryFn: () => api.get<{ afwezig: Afwezig[]; feestdagen: { datum: string; naam: string; soort: string }[] }>(`/tijd/planning?van=${iso(van)}&tot=${iso(tot)}`)
   })
+  // Mensen manueel aan een bon toevoegen (Tom 9 dec, TS-06 L79): techniekers en plaatsers uit Beheer.
+  const { data: mensen } = useQuery({ queryKey: ['agenda-mensen'], queryFn: () => api.get<{ id: string; naam: string; functie: string }[]>('/agenda/mensen'), staleTime: 5 * 60_000 })
+  const [mensKaart, zetMensKaart] = useState<AgendaKaart | null>(null)
+  const [gekozen, zetGekozen] = useState<string[]>([])
+  const openMensen = (k: AgendaKaart) => { zetMensKaart(k); zetGekozen((k.mensen ?? []).map(m => m.id)) }
+  const zetMensen = useMutation({
+    mutationFn: (v: { id: string; ids: string[] }) => api.put(`/agenda/werkbonnen/${v.id}/mensen`, { medewerkerIds: v.ids }),
+    onSuccess: (_r, v) => {
+      ververs(); zetMensKaart(null)
+      zetOpen(o => o && o.id === v.id ? { ...o, mensen: (mensen ?? []).filter(m => v.ids.includes(m.id)) } : o)
+    },
+    onError: f => zetFout((f as Error).message)
+  })
   const afwezigOp = (dag: Date) => (tijd?.afwezig ?? []).filter(a => a.datum === iso(dag))
   const feestOp = (dag: Date) => (tijd?.feestdagen ?? []).find(f => f.datum === iso(dag))
   // Waarschuwing: wie van de ploeg van deze kaart is die dag afwezig?
-  const afwezigInPloeg = (k: { ploegId?: string | null; geplandStart?: string | null }) => {
-    if (!k.ploegId || !k.geplandStart) return []
-    const leden = ploegen.find(p => p.id === k.ploegId)?.leden ?? []
+  const afwezigInPloeg = (k: { ploegId?: string | null; geplandStart?: string | null; mensen?: { id: string }[] }) => {
+    if ((!k.ploegId && !k.mensen?.length) || !k.geplandStart) return []
+    const leden = [...(ploegen.find(p => p.id === k.ploegId)?.leden ?? []), ...(k.mensen ?? []).map(m => m.id)]
     const dag = iso(new Date(k.geplandStart))
     return (tijd?.afwezig ?? []).filter(a => a.datum === dag && leden.includes(a.medewerkerId))
   }
@@ -201,7 +215,13 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
         <span className={clsx('h-2 w-2 flex-none rounded-full', typeStip[k.type])} />{k.titel}
         {k.project.dossierNummer && <span className="font-normal text-inkt-muted">· {k.project.dossierNummer}</span>}
         {afwezigInPloeg(k).length > 0 && <span className="ml-auto flex-none text-corten-600" title={`Afwezig: ${afwezigInPloeg(k).map(afwTekst).join(', ')}`}>⚠</span>}
+        <button type="button" title="Techniekers of plaatsers toevoegen" draggable={false}
+          onClick={e => { e.stopPropagation(); openMensen(k) }} onMouseDown={e => e.stopPropagation()}
+          className={clsx('focusring flex-none rounded p-0.5 text-inkt-muted hover:bg-bronze-500/15 hover:text-bronze-600', afwezigInPloeg(k).length === 0 && 'ml-auto')}>
+          <UserPlus size={14} />
+        </button>
       </div>
+      {(k.mensen?.length ?? 0) > 0 && <div className="truncate font-semibold text-bronze-600">{k.mensen.map(m => m.naam).join(', ')}</div>}
       <div className="truncate text-inkt-body">{weergaveNaam(k.project.klant ?? undefined)}</div>
       {/* Kaart: type, naam, straat en huisnummer, postcode en gemeente (Tom 8 dec). */}
       {!compact && adresRegels(k.project.werfadres).map((r, i) => <div key={i} className="truncate text-inkt-muted">{r}</div>)}
@@ -353,6 +373,38 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
           )}
       </section>
 
+      <Modaal open={!!mensKaart} titel={mensKaart ? `Mensen · ${mensKaart.titel}${mensKaart.project.dossierNummer ? ` · ${mensKaart.project.dossierNummer}` : ''}` : ''} onSluit={() => zetMensKaart(null)}>
+        {mensKaart && (
+          <div className="space-y-4 text-sm">
+            {(['technieker', 'plaatser'] as const).map(f => {
+              const lijst = (mensen ?? []).filter(m => m.functie === f)
+              return (
+                <div key={f}>
+                  <div className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-inkt-muted">{f === 'technieker' ? 'Techniekers' : 'Plaatsers'}</div>
+                  {lijst.length === 0 ? <p className="text-inkt-muted">Nog niemand met deze functie (Beheer › medewerker › Functie).</p> : (
+                    <div className="space-y-1">
+                      {lijst.map(m => {
+                        const afw = (tijd?.afwezig ?? []).find(a => a.medewerkerId === m.id && mensKaart.geplandStart && a.datum === iso(new Date(mensKaart.geplandStart)))
+                        return (
+                          <Selectievak key={m.id} checked={gekozen.includes(m.id)}
+                            onChange={v => zetGekozen(v ? [...gekozen, m.id] : gekozen.filter(x => x !== m.id))}>
+                            {m.naam}{afw && <span className="ml-2 text-xs font-semibold text-corten-600">afwezig ({AFW[afw.type] ?? afw.type}{afw.aangevraagd ? ', aangevraagd' : ''})</span>}
+                          </Selectievak>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+            <div className="flex justify-end gap-2">
+              <Knop type="button" variant="ghost" onClick={() => zetMensKaart(null)}>Annuleren</Knop>
+              <Knop type="button" variant="primair" disabled={zetMensen.isPending} onClick={() => zetMensen.mutate({ id: mensKaart.id, ids: gekozen })}>Opslaan</Knop>
+            </div>
+          </div>
+        )}
+      </Modaal>
+
       <Modaal open={!!open} titel={open ? `${open.titel}${open.project.dossierNummer ? ` · ${open.project.dossierNummer}` : ''}` : ''} onSluit={() => zetOpen(null)}>
         {open && (
           <div className="space-y-4 text-sm">
@@ -376,6 +428,13 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
               <option value="">Geen ploeg</option>
               {ploegen.filter(p => p.isActief).map(p => <option key={p.id} value={p.id}>{p.naam}</option>)}
             </Selecteer>
+            <div>
+              <div className="mb-1 flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-inkt-muted">Techniekers en plaatsers</span>
+                <Knop type="button" variant="ghost" className="h-7 px-2 text-xs" onClick={() => { const k = open; zetOpen(null); openMensen(k) }}><UserPlus size={13} className="mr-1 inline" />Toevoegen</Knop>
+              </div>
+              <div className="text-inkt-body">{open.mensen?.length ? open.mensen.map(m => m.naam).join(', ') : <span className="text-inkt-muted">Niemand manueel toegevoegd</span>}</div>
+            </div>
             {afwezigInPloeg(open).length > 0 && (
               <Melding soort="fout">Afwezig in deze ploeg: {afwezigInPloeg(open).map(afwTekst).join(', ')}</Melding>
             )}

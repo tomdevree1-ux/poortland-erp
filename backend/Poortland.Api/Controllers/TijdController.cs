@@ -16,7 +16,7 @@ namespace Poortland.Api.Controllers;
 public class TijdController(PoortlandDbContext db, ClaimsContext claims) : ControllerBase
 {
     public record CorrectieInvoer(Guid? MedewerkerId, DateOnly Datum, string Wat, Guid? MomentId, string? Tijd, string Reden, string? TotTijd = null);
-    public record KlokInvoer(bool Pauze = false);
+    public record KlokInvoer(bool Pauze = false, string? Actie = null);
     public record AfwezigheidInvoer(Guid? MedewerkerId, string Type, DateOnly Van, DateOnly Tot, string? Deel, string? Notitie);
     public record BeslisInvoer(bool Goedkeuren, string? Reden);
     public record RoosterDagInvoer(string? Begin, string? Einde, int? Pauze);
@@ -37,7 +37,9 @@ public class TijdController(PoortlandDbContext db, ClaimsContext claims) : Contr
     // ---------- Mijn tijd ----------
 
     [HttpGet("mijn")]
-    public async Task<IActionResult> Mijn()
+    public async Task<IActionResult> Mijn() => Ok(await MijnStand());
+
+    async Task<object> MijnStand()
     {
         var nu = DateTimeOffset.UtcNow; var vandaag = Tijdrekening.DagVan(nu);
         var maandag = vandaag.AddDays(-(((int)vandaag.DayOfWeek + 6) % 7));
@@ -50,13 +52,13 @@ public class TijdController(PoortlandDbContext db, ClaimsContext claims) : Contr
         var momenten = (g.Momenten.GetValueOrDefault(Ik) ?? []).Where(m => Tijdrekening.DagVan(m.Tijdstip) == vandaag).Select(Moment).ToList();
         // Status volgt het laatste actieve moment, ook als dat op een vorige dag ligt (vergeten uit te klokken).
         var laatste = await db.TijdMomenten.AsNoTracking().Where(m => m.MedewerkerId == Ik && m.Actief && m.VerwijderdOp == null)
-            .OrderByDescending(m => m.Tijdstip).FirstOrDefaultAsync();
+            .OrderByDescending(m => m.Tijdstip).ThenByDescending(m => m.AangemaaktOp).FirstOrDefaultAsync();
         var ingeklokt = laatste is { Soort: "in" } && Tijdrekening.DagVan(laatste.Tijdstip) == vandaag;
         var inPauze = laatste is { Soort: "uit", Bron: "pauze" } && Tijdrekening.DagVan(laatste.Tijdstip) == vandaag;
-        return Ok(new { vandaag, dag, momenten, ingeklokt, inPauze, pauzeSinds = inPauze ? Tijdrekening.Uur(laatste!.Tijdstip) : null,
+        return new { vandaag, dag, momenten, ingeklokt, inPauze, pauzeSinds = inPauze ? Tijdrekening.Uur(laatste!.Tijdstip) : null,
             sinds = ingeklokt ? Tijdrekening.Uur(laatste!.Tijdstip) : null,
             laatsteUit = laatste is { Soort: "uit" } && !inPauze && Tijdrekening.DagVan(laatste.Tijdstip) == vandaag ? Tijdrekening.Uur(laatste.Tijdstip) : null,
-            saldoWeek = week, saldoTotaal = saldo, onvolledig });
+            saldoWeek = week, saldoTotaal = saldo, onvolledig };
     }
 
     // Eén knop: in of uit volgens de toestand. Het tijdstip komt van de server, op de minuut (R1).
@@ -66,15 +68,17 @@ public class TijdController(PoortlandDbContext db, ClaimsContext claims) : Contr
         var nu = DateTimeOffset.UtcNow; var vandaag = Tijdrekening.DagVan(nu);
         var laatste = await db.TijdMomenten.Where(m => m.MedewerkerId == Ik && m.Actief && m.VerwijderdOp == null)
             .OrderByDescending(m => m.Tijdstip).ThenByDescending(m => m.AangemaaktOp).FirstOrDefaultAsync();
-        // R3: een tweede klik binnen 10 seconden telt niet.
-        if (laatste is not null && laatste.Bron == "klok" && nu - laatste.AangemaaktOp < TimeSpan.FromSeconds(10))
-            return Ok(new { soort = laatste.Soort, tijd = Tijdrekening.Uur(laatste.Tijdstip), dubbel = true });
-        if (laatste is not null && laatste.Bron == "pauze" && nu - laatste.AangemaaktOp < TimeSpan.FromSeconds(10))
-            return Ok(new { soort = laatste.Soort, tijd = Tijdrekening.Uur(laatste.Tijdstip), dubbel = true });
-        var soort = laatste is { Soort: "in" } && Tijdrekening.DagVan(laatste.Tijdstip) == vandaag ? "uit" : "in";
+        var ingeklokt = laatste is { Soort: "in" } && Tijdrekening.DagVan(laatste.Tijdstip) == vandaag;
+        // R3 (L06): de knop zegt wat hij wil (in, uit of pauze). Past dat niet bij de stand, bv. een dubbele klik
+        // of een tweede scherm dat achterloopt, dan verandert er niets en krijg je de echte stand terug.
+        // Geen wachttijd van 10 seconden meer: die gooide ook bewuste klikken weg.
+        var actie = v?.Actie ?? (ingeklokt ? (v?.Pauze == true ? "pauze" : "uit") : "in");
+        if (actie is not ("in" or "uit" or "pauze")) return Fout("Onbekende actie.");
+        if ((actie == "in") == ingeklokt) return Ok(new { soort = laatste?.Soort, tijd = laatste is null ? null : Tijdrekening.Uur(laatste.Tijdstip), dubbel = true, stand = await MijnStand() });
+        var soort = actie == "in" ? "in" : "uit";
         var minuut = new DateTimeOffset(nu.Year, nu.Month, nu.Day, nu.Hour, nu.Minute, 0, TimeSpan.Zero);
         // Pauze: een uitklokmoment met bron pauze; de volgende klik (Pauze stoppen) klokt gewoon terug in.
-        var pauze = v?.Pauze == true && soort == "uit";
+        var pauze = actie == "pauze";
         var m = new TijdMoment { MedewerkerId = Ik, Soort = soort, Tijdstip = minuut, Bron = pauze ? "pauze" : "klok", AangemaaktDoor = Ik };
         db.TijdMomenten.Add(m);
         await db.SaveChangesAsync();
@@ -84,7 +88,7 @@ public class TijdController(PoortlandDbContext db, ClaimsContext claims) : Contr
             var g = await Tijdrekening.Laad(db, [Ik], vandaag, vandaag);
             gewerkt = Tijdrekening.Dag(g, Ik, vandaag, nu).GewerktMin;
         }
-        return Ok(new { soort, tijd = Tijdrekening.Uur(minuut), gewerkt, pauze });
+        return Ok(new { soort, tijd = Tijdrekening.Uur(minuut), gewerkt, pauze, stand = await MijnStand() });
     }
 
     [HttpGet("overzicht")]
@@ -105,7 +109,7 @@ public class TijdController(PoortlandDbContext db, ClaimsContext claims) : Contr
         if (Wie(medewerkerId) is not { } mw) return Forbid();
         var begin = Tijdrekening.BeginVan(datum); var einde = Tijdrekening.BeginVan(datum.AddDays(1));
         var momenten = await db.TijdMomenten.AsNoTracking().Where(m => m.MedewerkerId == mw && m.VerwijderdOp == null && m.Tijdstip >= begin && m.Tijdstip < einde)
-            .OrderBy(m => m.Tijdstip).ToListAsync();
+            .OrderBy(m => m.Tijdstip).ThenBy(m => m.AangemaaktOp).ToListAsync();
         var correcties = await db.TijdCorrecties.AsNoTracking().Where(c => c.MedewerkerId == mw && c.Datum == datum && c.VerwijderdOp == null)
             .OrderBy(c => c.AangemaaktOp).ToListAsync();
         var namen = await Namen(correcties.Select(c => c.AangemaaktDoor).Concat(momenten.Select(m => m.AangemaaktDoor)));
@@ -127,8 +131,7 @@ public class TijdController(PoortlandDbContext db, ClaimsContext claims) : Contr
     async Task<Dictionary<Guid, string>> Namen(IEnumerable<Guid?> ids)
     {
         var lijst = ids.Where(i => i != null).Select(i => i!.Value).Distinct().ToList();
-        return await db.Medewerkers.AsNoTracking().Where(m => lijst.Contains(m.Id))
-            .ToDictionaryAsync(m => m.Id, m => $"{m.Voornaam} {m.Naam}".Trim());
+        return (await Alle()).Where(m => lijst.Contains(m.Id)).ToDictionary(m => m.Id, m => $"{m.Voornaam} {m.Naam}".Trim());
     }
 
     // Correctie zonder goedkeuring, met verplichte reden (R13, B6). Het origineel blijft bestaan (niet actief).
@@ -167,16 +170,17 @@ public class TijdController(PoortlandDbContext db, ClaimsContext claims) : Contr
         }
         var soort = v.Wat switch { "in_toevoegen" => "in", "uit_toevoegen" or "pauze_toevoegen" => "uit", _ => oud!.Soort };
         // Controle: na de correctie wisselen in en uit elkaar af, beginnend met in; enkel vandaag mag een in open blijven.
-        var na = actief.Where(m => m != oud).Select(m => (m.Soort, m.Tijdstip)).ToList();
-        if (tijdstip is { } ts) na.Add((soort, ts));
-        if (pauzeTot is { } pt) na.Add(("in", pt));
-        na = na.OrderBy(x => x.Tijdstip).ToList();
+        // Binnen dezelfde minuut telt de volgorde waarin de momenten gemaakt zijn (klokken in en uit in één minuut kan).
+        var na = actief.Where(m => m != oud).Select(m => (m.Soort, m.Tijdstip, Volgorde: m.AangemaaktOp)).ToList();
+        var later = DateTimeOffset.UtcNow;
+        if (tijdstip is { } ts) na.Add((soort, ts, later));
+        if (pauzeTot is { } pt) na.Add(("in", pt, later.AddTicks(1)));
+        na = na.OrderBy(x => x.Tijdstip).ThenBy(x => x.Volgorde).ToList();
         for (var i = 0; i < na.Count; i++)
         {
             var verwacht = i % 2 == 0 ? "in" : "uit";
             if (na[i].Soort != verwacht)
                 return Fout(verwacht == "in" ? "Uitklokken kan niet vóór inklokken liggen." : "Dit werkblok overlapt met een ander werkblok.", "corr-tijd");
-            if (i > 0 && na[i].Tijdstip == na[i - 1].Tijdstip) return Fout("Twee momenten kunnen niet op hetzelfde tijdstip liggen.", "corr-tijd");
         }
         if (na.Count % 2 == 1 && v.Datum < vandaag) { /* blijft onvolledig, mag: de medewerker kan nog een uit toevoegen */ }
 
@@ -313,8 +317,12 @@ public class TijdController(PoortlandDbContext db, ClaimsContext claims) : Contr
 
     // ---------- Team (planning en beheerder) ----------
 
-    async Task<List<Medewerker>> Medewerkers() =>
-        await db.Medewerkers.AsNoTracking().Where(m => m.IsActief && m.VerwijderdOp == null).OrderBy(m => m.Voornaam).ThenBy(m => m.Naam).ToListAsync();
+    // Via medewerker_lijst(): de tabel medewerker zelf toont de planning enkel zichzelf (RLS, TS-18 L05).
+    public record MwRij(Guid Id, string? Voornaam, string Naam, bool IsActief, string? Functie);
+    async Task<List<MwRij>> Alle() => await db.Database
+        .SqlQuery<MwRij>($@"select id as ""Id"", voornaam as ""Voornaam"", naam as ""Naam"", is_actief as ""IsActief"", functie as ""Functie"" from medewerker_lijst()")
+        .ToListAsync();
+    async Task<List<MwRij>> Medewerkers() => (await Alle()).Where(m => m.IsActief).OrderBy(m => m.Voornaam).ThenBy(m => m.Naam).ToList();
 
     [HttpGet("team/nu")]
     [VereistRol("planning", "beheerder")]
@@ -390,7 +398,7 @@ public class TijdController(PoortlandDbContext db, ClaimsContext claims) : Contr
         var koppelingen = await db.TijdMedewerkerRoosters.AsNoTracking().Where(k => k.VerwijderdOp == null).ToListAsync();
         var tellers = await db.TijdVerloftellers.AsNoTracking().Where(t => t.Jaar == j && t.VerwijderdOp == null).ToDictionaryAsync(t => t.MedewerkerId, t => t.Dagen);
         var vandaag = Tijdrekening.Vandaag;
-        var mws = await Medewerkers();
+        var mws = await db.Medewerkers.AsNoTracking().Where(m => m.IsActief && m.VerwijderdOp == null).OrderBy(m => m.Voornaam).ThenBy(m => m.Naam).ToListAsync();
         var eigen = await db.TijdFeestdagen.AsNoTracking().Where(f => f.VerwijderdOp == null && f.Datum.Year == j).OrderBy(f => f.Datum).ToListAsync();
         return Ok(new
         {

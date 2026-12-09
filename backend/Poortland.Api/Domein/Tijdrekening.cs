@@ -110,7 +110,7 @@ public static class Tijdrekening
         var begin = BeginVan(van); var einde = BeginVan(tot.AddDays(1));
         foreach (var m in await db.TijdMomenten.AsNoTracking()
             .Where(m => ids.Contains(m.MedewerkerId) && m.Actief && m.VerwijderdOp == null && m.Tijdstip >= begin && m.Tijdstip < einde)
-            .OrderBy(m => m.Tijdstip).ToListAsync())
+            .OrderBy(m => m.Tijdstip).ThenBy(m => m.AangemaaktOp).ToListAsync())
             (g.Momenten.TryGetValue(m.MedewerkerId, out var l) ? l : g.Momenten[m.MedewerkerId] = []).Add(m);
         foreach (var a in await db.TijdAfwezigheden.AsNoTracking()
             .Where(a => ids.Contains(a.MedewerkerId) && a.VerwijderdOp == null && a.Van <= tot && a.Tot >= van
@@ -141,7 +141,7 @@ public static class Tijdrekening
     public static (List<Werkblok> Blokken, bool Onvolledig) Blokken(List<TijdMoment> momenten)
     {
         var blokken = new List<Werkblok>(); var onvolledig = false; DateTimeOffset? open = null;
-        foreach (var m in momenten.OrderBy(m => m.Tijdstip))
+        foreach (var m in momenten.OrderBy(m => m.Tijdstip).ThenBy(m => m.AangemaaktOp))
         {
             if (m.Soort == "in") { if (open is not null) onvolledig = true; open = m.Tijdstip; }
             else if (open is { } o) { blokken.Add(new Werkblok(o, m.Tijdstip)); open = null; }

@@ -7,16 +7,36 @@ import { api } from './lib/api'
 
 type Stand = { ingeklokt: boolean; inPauze: boolean; pauzeSinds?: string | null; sinds?: string | null; laatsteUit?: string | null }
 
-export default function MiniKlok() {
+type Actie = 'in' | 'uit' | 'pauze'
+const uurNu = () => new Date().toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' })
+
+// Gedeeld door de zijbalk en Mijn tijd (L06): de knop zegt wat hij wil, het scherm toont meteen de nieuwe stand
+// en neemt daarna de stand van de server over. Een dubbele klik verandert niets op de server.
+export function useKlok(opSucces?: (r: { soort?: string; tijd?: string; gewerkt?: number | null; pauze?: boolean; dubbel?: boolean }) => void) {
   const qc = useQueryClient()
-  const { data } = useQuery({ queryKey: ['tijd-mijn'], queryFn: () => api.get<Stand>('/tijd/mijn'), refetchInterval: 60_000, retry: false })
-  const klok = useMutation({
-    mutationFn: (pauze: boolean) => api.post('/tijd/klok', { pauze }),
-    onSuccess: () => {
+  return useMutation({
+    mutationFn: (actie: Actie) => api.post<{ soort?: string; tijd?: string; gewerkt?: number | null; pauze?: boolean; dubbel?: boolean; stand?: unknown }>('/tijd/klok', { actie }),
+    onMutate: async actie => {
+      await qc.cancelQueries({ queryKey: ['tijd-mijn'] })
+      const voor = qc.getQueryData(['tijd-mijn'])
+      qc.setQueryData(['tijd-mijn'], (o: Stand | undefined) => o && ({ ...o,
+        ingeklokt: actie === 'in', inPauze: actie === 'pauze',
+        sinds: actie === 'in' ? uurNu() : null, pauzeSinds: actie === 'pauze' ? uurNu() : null, laatsteUit: actie === 'uit' ? uurNu() : null }))
+      return { voor }
+    },
+    onError: (_f, _a, ctx) => { if (ctx?.voor) qc.setQueryData(['tijd-mijn'], ctx.voor) },
+    onSuccess: r => {
+      if (r.stand) qc.setQueryData(['tijd-mijn'], r.stand)
       if (navigator.vibrate) navigator.vibrate(30)
-      for (const k of ['tijd-mijn', 'tijd-overzicht', 'tijd-team', 'tijd-dag']) qc.invalidateQueries({ queryKey: [k] })
+      for (const k of ['tijd-overzicht', 'tijd-team', 'tijd-dag']) qc.invalidateQueries({ queryKey: [k] })
+      opSucces?.(r)
     }
   })
+}
+
+export default function MiniKlok() {
+  const { data } = useQuery({ queryKey: ['tijd-mijn'], queryFn: () => api.get<Stand>('/tijd/mijn'), refetchInterval: 60_000, retry: false })
+  const klok = useKlok()
   if (!data) return null
   const status = data.ingeklokt ? `Aan het werk sinds ${data.sinds}` : data.inPauze ? `Pauze sinds ${data.pauzeSinds}` : data.laatsteUit ? `Uitgeklokt om ${data.laatsteUit}` : 'Niet ingeklokt'
   const knop = 'focusring h-8 flex-1 rounded-control px-2 text-xs font-semibold transition disabled:opacity-60'
@@ -29,13 +49,13 @@ export default function MiniKlok() {
       <div className="flex gap-1.5">
         {data.ingeklokt ? (
           <>
-            <button type="button" disabled={klok.isPending} onClick={() => klok.mutate(true)}
+            <button type="button" disabled={klok.isPending} onClick={() => klok.mutate('pauze')}
               className={clsx(knop, 'border border-bronze-500/50 text-bronze-600 hover:bg-bronze-500/10')}>Pauze</button>
-            <button type="button" disabled={klok.isPending} onClick={() => klok.mutate(false)}
+            <button type="button" disabled={klok.isPending} onClick={() => klok.mutate('uit')}
               className={clsx(knop, 'bg-corten-500 text-stone2-50 hover:bg-corten-600')}>Uitklokken</button>
           </>
         ) : (
-          <button type="button" disabled={klok.isPending} onClick={() => klok.mutate(false)}
+          <button type="button" disabled={klok.isPending} onClick={() => klok.mutate('in')}
             className={clsx(knop, 'bg-bronze-500 text-stone2-50 hover:bg-bronze-600')}>{data.inPauze ? 'Pauze stoppen' : 'Inklokken'}</button>
         )}
       </div>

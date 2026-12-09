@@ -18,6 +18,39 @@ public class AgendaController(PoortlandDbContext db, ClaimsContext claims) : Con
 {
     record Schat(decimal Uren, int? Plaatsers, string Transport);
     public record AgendaInvoer(DateTimeOffset? Start, DateTimeOffset? Eind, Guid? PloegId);
+    public record MensenInvoer(List<Guid> MedewerkerIds);
+    public record MensRij(Guid Id, string? Voornaam, string Naam, bool IsActief, string? Functie);
+
+    // Alle medewerkers via medewerker_lijst(): de tabel medewerker zelf is voor de planning afgeschermd.
+    async Task<List<MensRij>> Lijst() => await db.Database
+        .SqlQuery<MensRij>($@"select id as ""Id"", voornaam as ""Voornaam"", naam as ""Naam"", is_actief as ""IsActief"", functie as ""Functie"" from medewerker_lijst()")
+        .ToListAsync();
+    static string Volledig(MensRij m) => $"{m.Voornaam} {m.Naam}".Trim();
+
+    // Techniekers en plaatsers om manueel aan een bon toe te voegen (Tom 9 dec, TS-06 L79).
+    [HttpGet("mensen")]
+    public async Task<IActionResult> Mensen() =>
+        Ok((await Lijst()).Where(m => m.IsActief && m.Functie != null).OrderBy(m => m.Functie).ThenBy(Volledig)
+            .Select(m => new { m.Id, naam = Volledig(m), m.Functie }));
+
+    [HttpPut("werkbonnen/{id:guid}/mensen")]
+    [VereistRol("planning")]
+    public async Task<IActionResult> ZetMensen(Guid id, MensenInvoer invoer)
+    {
+        var bon = await db.Werkbonnen.FirstOrDefaultAsync(w => w.Id == id && w.VerwijderdOp == null);
+        if (bon is null) return NotFound();
+        if (bon.Status is WerkbonStatus.KlantGetekend or WerkbonStatus.VerwerktInFacturatie)
+            return Conflict(new { fout = "Deze bon is door de klant getekend en wijzigt niet meer." });
+        var gekend = (await Lijst()).Where(m => m.IsActief).Select(m => m.Id).ToHashSet();
+        var nieuw = invoer.MedewerkerIds.Distinct().ToList();
+        if (nieuw.Any(x => !gekend.Contains(x))) return BadRequest(new { fout = "Onbekende of niet actieve medewerker." });
+        var bestaand = await db.WerkbonMedewerkers.Where(x => x.WerkbonId == id).ToListAsync();
+        db.WerkbonMedewerkers.RemoveRange(bestaand.Where(x => !nieuw.Contains(x.MedewerkerId)));
+        foreach (var m in nieuw.Where(m => bestaand.All(x => x.MedewerkerId != m)))
+            db.WerkbonMedewerkers.Add(new WerkbonMedewerker { WerkbonId = id, MedewerkerId = m });
+        await db.SaveChangesAsync();
+        return Ok(new { id, medewerkerIds = nieuw });
+    }
 
     static readonly TimeZoneInfo Brussel = TimeZoneInfo.FindSystemTimeZoneById("Europe/Brussels");
     const int UrenPerDag = 8; // een werkdag in de schatting (Tom 7 dec)
@@ -125,6 +158,10 @@ public class AgendaController(PoortlandDbContext db, ClaimsContext claims) : Con
                 string.Join(", ", g.Select(k => k.Transport).Where(t => !string.IsNullOrWhiteSpace(t)).Distinct()));
         }
         var ploegen = await db.Ploegen.AsNoTracking().Where(p => p.VerwijderdOp == null).ToDictionaryAsync(p => p.Id, p => p.Naam);
+        var bonIds = bonnen.Select(b => b.Id).ToList();
+        var toegevoegd = (await db.WerkbonMedewerkers.AsNoTracking().Where(x => bonIds.Contains(x.WerkbonId)).ToListAsync())
+            .GroupBy(x => x.WerkbonId).ToDictionary(g => g.Key, g => g.Select(x => x.MedewerkerId).ToList());
+        var namen = toegevoegd.Count == 0 ? new() : (await Lijst()).ToDictionary(m => m.Id, m => (naam: Volledig(m), m.Functie));
         // Aanvulling van het subproject van de bon, anders van het hoofdproject (0100, Tom 8 dec).
         var subIds = bonnen.Where(b => b.SubprojectId != null).Select(b => b.SubprojectId!.Value).Distinct().ToList();
         var subAanvulling = await db.Subprojecten.AsNoTracking().Where(x => subIds.Contains(x.Id) && x.Aanvulling != null)
@@ -148,6 +185,8 @@ public class AgendaController(PoortlandDbContext db, ClaimsContext claims) : Con
                 w.Id, w.Type, titel, w.Status, w.GeplandStart, w.GeplandEind, w.PloegId,
                 ploeg = w.PloegId is { } p ? ploegen.GetValueOrDefault(p) : null,
                 lijnen = aantallen.GetValueOrDefault(w.Id),
+                mensen = (toegevoegd.GetValueOrDefault(w.Id) ?? []).Where(namen.ContainsKey)
+                    .Select(m => new { id = m, naam = namen[m].naam, functie = namen[m].Functie }).OrderBy(x => x.naam).ToList(),
                 aanvulling = w.SubprojectId is { } sid && subAanvulling.TryGetValue(sid, out var sa) ? sa : w.Project.Aanvulling,
                 geschatteUren = s is { Uren: > 0 } ? s.Uren : (decimal?)null,
                 plaatsers = s?.Plaatsers, transport = string.IsNullOrEmpty(s?.Transport) ? null : s!.Transport,

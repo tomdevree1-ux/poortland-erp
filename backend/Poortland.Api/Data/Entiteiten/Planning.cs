@@ -23,6 +23,13 @@ public class Toeleverancier : BasisEntiteit
     public bool IsActief { get; set; } = true;
 }
 
+// Mensen die manueel aan een bon zijn toegevoegd (0108).
+public class WerkbonMedewerker
+{
+    public Guid WerkbonId { get; set; }
+    public Guid MedewerkerId { get; set; }
+}
+
 public class PloegLid
 {
     public Guid PloegId { get; set; }

@@ -102,6 +102,7 @@ export interface Kerncijfers {
 export interface MedewerkerKeuze { id: string; naam: string }
 export interface MedewerkerRij {
   id: string; naam: string; voornaam?: string; email: string; telefoon?: string; isActief: boolean; rollen: Rol[]
+  functie?: 'plaatser' | 'technieker' | null
 }
 
 // TS-09 veld en werkbon
