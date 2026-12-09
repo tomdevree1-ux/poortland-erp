@@ -7,7 +7,6 @@ import { api } from '../lib/api'
 import { useZoekterm } from '../lib/zoek'
 import { datum, leeg, weergaveNaam } from '../lib/formaat'
 import type { Klant, Lead, LeadStatus } from '../lib/types'
-import { OpdrachtgeverKiezer } from '../Opdrachtgever'
 import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Schakelaar, Selecteer, Selectievak, TekstVak, Th, Td, rijKlik, statusTekst } from '../ui'
 
 // Snelknop in de leadtabel: rustig gedempt, kleurt op bij hover, met tooltip.
@@ -83,11 +82,9 @@ export default function Leads() {
     bedrijfsnaam: '', btwNummer: '', ontvangtOfferte: false }
   const [personen, zetPersonen] = useState<typeof leegPersoon[]>([])
   // Opdrachtgever (0067): bestaat vaak nog niet en wordt dan meteen aangemaakt.
-  const [opdrachtgever, zetOpdrachtgever] = useState<Klant | null>(null)
-  const [ogOpen, zetOgOpen] = useState(false)
   const wijzigPersoon = (i: number, deel: Partial<typeof leegPersoon>) =>
     zetPersonen(personen.map((p, idx) => idx === i ? { ...p, ...deel } : p))
-  function openNieuw() { zetVorm(leegVorm); zetPersonen([]); zetOpdrachtgever(null); maak.reset(); zetNieuwOpen(true) }
+  function openNieuw() { zetVorm(leegVorm); zetPersonen([]); maak.reset(); zetNieuwOpen(true) }
   const maak = useMutation({
     mutationFn: () => api.post<Lead>('/leads', {
       ...vorm,
@@ -96,7 +93,6 @@ export default function Leads() {
       btwNummer: vorm.klantType === 'bedrijf' ? (vorm.btwNummer || undefined) : undefined,
       straat: vorm.straat || undefined, postcode: vorm.postcode || undefined,
       gemeente: vorm.gemeente || undefined,
-      opdrachtgeverKlantId: opdrachtgever?.id,
       contactpersonen: personen.filter(p => p.naam.trim()).map(p => ({
         naam: p.naam, voornaam: p.voornaam || undefined, email: p.email || undefined,
         telefoon: p.telefoon || undefined, type: p.type,
@@ -344,20 +340,7 @@ export default function Leads() {
             <Invoer label="Stad of gemeente" required value={vorm.gemeente} onChange={e => zetVorm({ ...vorm, gemeente: e.target.value })} />
           </div>
           <TekstVak label="Omschrijving van het project" optioneel value={vorm.eersteVraag} onChange={e => zetVorm({ ...vorm, eersteVraag: e.target.value })} />
-          {/* Opdrachtgever die de aanvraag doet voor de eindklant (aannemer, architect, syndicus). */}
-          <div className="flex items-center justify-between gap-3 border-t border-inkt/10 pt-4">
-            <span className="text-xs font-semibold uppercase tracking-wider text-inkt-muted">
-              Opdrachtgever <span className="font-normal normal-case tracking-normal">· optioneel</span>
-            </span>
-            {opdrachtgever ? (
-              <span className="flex items-center gap-3 text-sm">
-                <span className="font-semibold text-inkt">{weergaveNaam(opdrachtgever)}</span>
-                <button type="button" onClick={() => zetOpdrachtgever(null)} className="text-xs font-semibold text-inkt-muted hover:text-corten-600">Weghalen</button>
-              </span>
-            ) : (
-              <Knop type="button" variant="secundair" className="h-8 px-3 text-sm" onClick={() => zetOgOpen(true)}>+ Opdrachtgever</Knop>
-            )}
-          </div>
+          {/* Geen opdrachtgever meer: een aannemer of architect voeg je toe als contactpersoon (Tom 8 dec). */}
           {/* Extra contactpersonen naast de hoofdcontactpersoon hierboven */}
           <div className="space-y-3 border-t border-inkt/10 pt-4">
             <div className="flex items-center justify-between">
@@ -413,7 +396,6 @@ export default function Leads() {
           </div>
         </form>
       </Modaal>
-      <OpdrachtgeverKiezer open={ogOpen} onSluit={() => zetOgOpen(false)} onKies={k => zetOpdrachtgever(k)} />
       <Modaal open={!!teVerwijderen} titel="Lead verwijderen?" onSluit={() => zetTeVerwijderen(null)}>
         <p className="text-sm text-inkt-body">
           Dit verwijdert de lead van {teVerwijderen && (weergaveNaam(teVerwijderen) || leeg(teVerwijderen.email))} uit de werking.

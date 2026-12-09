@@ -190,6 +190,18 @@ public class KlantenController(PoortlandDbContext db, ClaimsContext claims, Supa
         return Ok(persoon);
     }
 
+    // Maak klant (Tom 8 dec, 0101): eigen klantfiche voor deze contactpersoon; blijft contactpersoon.
+    [HttpPost("{id:guid}/contactpersonen/{persoonId:guid}/maak-klant")]
+    [VereistRol("verkoop")]
+    public async Task<IActionResult> MaakKlantVanContactpersoon(Guid id, Guid persoonId)
+    {
+        var persoon = await db.Contactpersonen
+            .FirstOrDefaultAsync(c => c.Id == persoonId && c.KlantId == id && c.VerwijderdOp == null);
+        if (persoon is null) return NotFound();
+        var klant = await Domein.Contactklant.Maak(db, persoon, claims.MedewerkerId);
+        return Ok(new { klantId = klant.Id });
+    }
+
     [HttpDelete("{id:guid}/contactpersonen/{persoonId:guid}")]
     [VereistRol("verkoop")]
     public async Task<IActionResult> VerwijderContactpersoon(Guid id, Guid persoonId)

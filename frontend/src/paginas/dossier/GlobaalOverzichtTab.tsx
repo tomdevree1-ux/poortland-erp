@@ -6,6 +6,7 @@ import { Box, CalendarClock, Hammer, MoreHorizontal, PaintBucket, Plus, ShieldCh
 import { api } from '../../lib/api'
 import { datum } from '../../lib/formaat'
 import ArtikelKiezer, { type ArtikelKeuze } from '../../ArtikelKiezer'
+import NieuwArtikel, { useMagArtikelMaken } from '../../NieuwArtikel'
 import { ToeleverancierKeuze, ToeleveranciersBeheer } from '../planning/Toeleveranciers'
 import { NotitieJournaal } from './Notities'
 import { TyperingVelden, afgeleideKleur, algemeneInfoTekst, doorzichtTekst, glansTekst, materiaalTekst, matenTekst, typeringBody, type Typering } from './Typering'
@@ -539,7 +540,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                               onKies={code => zetStatus.mutate({ id: r.id, status: code })} />
                           </Td>
                           {!opdracht && <>
-                          <Td className="whitespace-nowrap font-mono text-xs text-inkt-muted">{r.artikelCode ?? ''}</Td>
+                          <Td className="whitespace-nowrap font-mono text-xs text-inkt-muted">{r.artikelCode ?? (r.artikelId ? '' : <span className="rounded-chip bg-inkt/[.07] px-1.5 py-0.5 font-sans font-semibold">Vrij</span>)}</Td>
                           <Td className="cijfers text-center">{b
                             ? <input value={String(b.aantal)} onChange={e => zetBewerk({ ...b, aantal: Number(e.target.value.replace(',', '.')) || 0 })}
                                 className="focusring h-8 w-16 rounded-control border border-inkt/15 bg-vlak-surface px-2 text-center text-sm" />
@@ -583,7 +584,8 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                               <span className="flex justify-end">
                                 {/* Geen potlood: een lijn wijzig je door ze te verwijderen en opnieuw toe te voegen (Tom 6 dec).
                                     Na valideren blijft de productfiche te bekijken, niet te wijzigen. */}
-                                {!opdracht && <BehandelingKnop regel={r} alleenLezen={!regelsBewerkbaar} onBewaar={v => bewaarBehandeling.mutate({ id: r.id, ...v })} />}
+                                {!opdracht && <BehandelingKnop regel={r} alleenLezen={!regelsBewerkbaar} onBewaar={v => bewaarBehandeling.mutate({ id: r.id, ...v })}
+                                  onKoppel={a => wijzigRegel.mutate({ ...r, artikelId: a.id, artikelCode: a.code })} />}
                                 {(regelsBewerkbaar || !!groep.bon) && <VuilbakKnop onClick={() => verwijderRegel.mutate(r.id)} />}
                               </span>
                             )}
@@ -870,7 +872,10 @@ function NieuweRegel({ waarde, zet, opdracht, werksoort, bezig, onBewaar, onAnnu
   waarde: NieuwVorm; zet: (v: NieuwVorm) => void; opdracht: boolean; werksoort: string
   bezig: boolean; onBewaar: () => void; onAnnuleer: () => void
 }) {
-  const kanBewaren = opdracht ? !!waarde.omschrijving.trim() : !!waarde.artikel
+  // Een artikel of een vrije omschrijving (Tom 9 dec): een vrije lijn komt niet in de artikellijst.
+  const kanBewaren = !!waarde.artikel || !!waarde.omschrijving.trim()
+  const [nieuwArtikel, zetNieuwArtikel] = useState<string | null>(null)
+  const magNieuw = useMagArtikelMaken()
   // Opdracht: enkel vrije tekst, elke lijn een eigen regel (Tom 6 dec).
   if (opdracht) {
     const aantal = waarde.omschrijving.split('\n').filter(l => l.trim()).length
@@ -898,10 +903,14 @@ function NieuweRegel({ waarde, zet, opdracht, werksoort, bezig, onBewaar, onAnnu
     )
   }
   return (
+    <>
     <form className="grid grid-cols-1 gap-3 py-1 md:grid-cols-6" onSubmit={e => { e.preventDefault(); if (kanBewaren) onBewaar() }}>
       <div className="md:col-span-2">
-        <ArtikelKiezer label={opdracht ? 'Artikel (mag leeg)' : 'Artikel'} waarde={waarde.artikel}
-          onKies={a => zet({ ...waarde, artikel: a, omschrijving: a && !waarde.omschrijving ? a.naam : waarde.omschrijving })} />
+        <ArtikelKiezer label="Artikel" waarde={waarde.artikel}
+          onKies={a => zet({ ...waarde, artikel: a, omschrijving: a && !waarde.omschrijving ? a.naam : waarde.omschrijving })}
+          onVrij={t => zet({ ...waarde, artikel: null, omschrijving: t })}
+          onNieuw={magNieuw ? t => zetNieuwArtikel(t) : undefined} />
+        {!waarde.artikel && waarde.omschrijving.trim() && <p className="mt-1 text-xs text-inkt-muted">Vrije lijn: komt niet in de artikellijst.</p>}
       </div>
       <Invoer label="Omschrijving" className="md:col-span-2" value={waarde.omschrijving}
         onChange={e => zet({ ...waarde, omschrijving: e.target.value })} />
@@ -919,6 +928,9 @@ function NieuweRegel({ waarde, zet, opdracht, werksoort, bezig, onBewaar, onAnnu
         <Knop type="submit" variant="primair" disabled={bezig || !kanBewaren}>Toevoegen</Knop>
       </div>
     </form>
+    <NieuwArtikel open={nieuwArtikel !== null} naam={nieuwArtikel ?? ''} rubriek={waarde.rubriek} onSluit={() => zetNieuwArtikel(null)}
+      onKlaar={a => { zet({ ...waarde, artikel: a, omschrijving: waarde.omschrijving || a.naam }); zetNieuwArtikel(null) }} />
+    </>
   )
 }
 
@@ -1087,7 +1099,11 @@ export function behandelingTekst(r: Projectregel) {
 
 /* Behandeling van één lijn (Tom 6 dec): icoontje in de rij, opent een popup met
    voorbehandeling en lakken (RAL-code, lakklasse). Brons als er iets gekozen is. */
-function BehandelingKnop({ regel, onBewaar, alleenLezen }: { regel: Projectregel; onBewaar: (v: Productfiche) => void; alleenLezen?: boolean }) {
+function BehandelingKnop({ regel, onBewaar, alleenLezen, onKoppel }: { regel: Projectregel; onBewaar: (v: Productfiche) => void; alleenLezen?: boolean
+  // Vrije lijn later als blijvend artikel opslaan (Tom 9 dec).
+  onKoppel?: (a: ArtikelKeuze) => void }) {
+  const [alsArtikel, zetAlsArtikel] = useState(false)
+  const magNieuw = useMagArtikelMaken()
   const [open, zetOpen] = useState(false)
   const leeg = (v?: string | number | null) => v == null ? '' : String(v)
   const uit = (r: Projectregel) => ({
@@ -1193,12 +1209,17 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen }: { regel: Projectregel
             <NotitieJournaal regelId={regel.id} compact />
           </div>
           <div className="sticky bottom-0 flex justify-end gap-2 border-t border-inkt/10 bg-[#F7F2E8] px-6 py-3">
+            {!regel.artikelId && onKoppel && magNieuw && !alleenLezen && (
+              <Knop type="button" variant="secundair" className="mr-auto" onClick={() => zetAlsArtikel(true)}>Opslaan als artikel</Knop>
+            )}
             <Knop type="button" variant="ghost" onClick={() => zetOpen(false)}>{alleenLezen ? 'Sluiten' : 'Annuleren'}</Knop>
             {!alleenLezen && <Knop type="submit" variant="primair">Opslaan</Knop>}
           </div>
         </form>
       </Modaal>
       <ToeleveranciersBeheer open={!!beheer} soort={beheer ?? undefined} onSluit={() => zetBeheer(null)} />
+      <NieuwArtikel open={alsArtikel} naam={regel.omschrijving} rubriek={regel.rubriek} onSluit={() => zetAlsArtikel(false)}
+        onKlaar={a => { onKoppel?.(a); zetAlsArtikel(false); zetOpen(false) }} />
     </>
   )
 }

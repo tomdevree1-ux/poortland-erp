@@ -22,10 +22,13 @@ export const eenheidKort: Record<ArtikelKeuze['eenheid'], string> = {
   stuk: 'stuk', lopende_meter: 'm', vierkante_meter: 'm2'
 }
 
-export default function ArtikelKiezer({ waarde, onKies, label = 'Artikel' }: {
+export default function ArtikelKiezer({ waarde, onKies, label = 'Artikel', onVrij, onNieuw }: {
   waarde: ArtikelKeuze | null
   onKies: (a: ArtikelKeuze | null) => void
   label?: string
+  // Niets gevonden (Tom 9 dec): de zoekterm als vrije tekst gebruiken, of een nieuw artikel maken.
+  onVrij?: (tekst: string) => void
+  onNieuw?: (tekst: string) => void
 }) {
   const [term, zetTerm] = useState('')
   const [open, zetOpen] = useState(false)
@@ -67,6 +70,12 @@ export default function ArtikelKiezer({ waarde, onKies, label = 'Artikel' }: {
     return Object.assign(uit, { totaal })
   }, [catalogus, zoekterm])
   const totaal = (treffers as ArtikelKeuze[] & { totaal?: number }).totaal ?? treffers.length
+  // Extra keuzes onder de treffers: vrije tekst enkel zonder treffers, nieuw artikel altijd.
+  const ruw = term.trim()
+  const extra: { sleutel: string; tekst: string; doe: () => void }[] = [
+    ...(onVrij && !treffers.length ? [{ sleutel: 'vrij', tekst: `Gebruik als vrije tekst: ${ruw}`, doe: () => { onVrij(ruw); zetOpen(false); zetTerm('') } }] : []),
+    ...(onNieuw ? [{ sleutel: 'nieuw', tekst: `Nieuw artikel toevoegen: ${ruw}`, doe: () => { onNieuw(ruw); zetOpen(false); zetTerm('') } }] : [])
+  ]
   useEffect(() => { zetActief(0) }, [zoekterm])
 
   // De lijst onder het veld plaatsen, of erboven als er onderaan te weinig plaats is.
@@ -79,7 +88,8 @@ export default function ArtikelKiezer({ waarde, onKies, label = 'Artikel' }: {
       const onder = window.innerHeight - r.bottom - 12
       const boven = r.top - 12
       const hoogte = Math.min(448, Math.max(onder, boven))
-      zetPlek({ links: r.left, breedte: r.width, hoogte,
+      // Lijst breder dan het zoekveld, zodat lange artikelnamen leesbaar zijn (Tom 8 dec).
+      zetPlek({ links: r.left, breedte: Math.max(r.width, Math.min(760, window.innerWidth - r.left - 16)), hoogte,
         boven: onder >= Math.min(448, boven) ? r.bottom + 4 : r.top - 4 - Math.min(hoogte, 448) })
     }
     meet()
@@ -116,10 +126,11 @@ export default function ArtikelKiezer({ waarde, onKies, label = 'Artikel' }: {
           onChange={e => { zetTerm(e.target.value); zetOpen(true) }}
           onFocus={() => zetOpen(true)}
           onKeyDown={e => {
-            if (!toon || !treffers.length) return
-            if (e.key === 'ArrowDown') { e.preventDefault(); zetActief(i => Math.min(i + 1, treffers.length - 1)) }
+            const aantal = treffers.length + extra.length
+            if (!toon || !aantal) return
+            if (e.key === 'ArrowDown') { e.preventDefault(); zetActief(i => Math.min(i + 1, aantal - 1)) }
             if (e.key === 'ArrowUp') { e.preventDefault(); zetActief(i => Math.max(i - 1, 0)) }
-            if (e.key === 'Enter') { e.preventDefault(); kies(treffers[actief]) }
+            if (e.key === 'Enter') { e.preventDefault(); if (actief < treffers.length) kies(treffers[actief]); else extra[actief - treffers.length]?.doe() }
             if (e.key === 'Escape') zetOpen(false)
           }}
           placeholder="Zoek op naam, code of merk"
@@ -130,8 +141,11 @@ export default function ArtikelKiezer({ waarde, onKies, label = 'Artikel' }: {
         <div ref={lijst} style={{ position: 'fixed', left: plek.links, top: plek.boven, width: plek.breedte, maxHeight: plek.hoogte }}
           className="z-50 overflow-y-auto rounded-control border border-inkt/15 bg-stone2-50 shadow-lg">
           {isLoading && <p className="px-3 py-2 text-sm text-inkt-muted">Catalogus laden…</p>}
-          {!isLoading && !treffers.length && (
+          {!isLoading && !treffers.length && !extra.length && (
             <p className="px-3 py-2 text-sm text-inkt-muted">Niets gevonden. Typ gewoon een omschrijving.</p>
+          )}
+          {!isLoading && !treffers.length && extra.length > 0 && (
+            <p className="px-3 py-2 text-sm text-inkt-muted">Geen artikel gevonden voor "{ruw}".</p>
           )}
           {treffers.map((a, i) => (
             <button key={a.id} type="button" onMouseEnter={() => zetActief(i)}
@@ -143,6 +157,13 @@ export default function ArtikelKiezer({ waarde, onKies, label = 'Artikel' }: {
               <span className="ml-auto whitespace-nowrap text-xs text-inkt-faint">
                 {a.merk ?? a.categorie2 ?? ''}
               </span>
+            </button>
+          ))}
+          {extra.map((x, j) => (
+            <button key={x.sleutel} type="button" onMouseEnter={() => zetActief(treffers.length + j)}
+              className={`focusring flex w-full items-center gap-2 border-t border-inkt/[.06] px-3 py-2 text-left text-sm font-semibold text-bronze-600 ${treffers.length + j === actief ? 'bg-vlak-surface' : ''}`}
+              onMouseDown={e => e.preventDefault()} onClick={x.doe}>
+              {x.sleutel === 'nieuw' ? '+ ' : ''}{x.tekst}
             </button>
           ))}
           {totaal > treffers.length && (

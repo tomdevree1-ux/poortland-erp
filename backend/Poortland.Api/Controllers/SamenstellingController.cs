@@ -20,11 +20,11 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         string? Materiaal = null, int? BreedteMm = null, int? HoogteMm = null, int? DiepteMm = null, string? Doorzichtigheid = null,
         // Optioneel een vooraf gekozen id: de offerte laat haar lijnen al naar het nieuwe subproject wijzen (0095).
         Guid? Id = null,
-        string? Product = null, string? ProductType = null, string? RalCode = null, string? Lakklasse = null);
+        string? Product = null, string? ProductType = null, string? RalCode = null, string? Lakklasse = null, string? Aanvulling = null, string? Glansgraad = null);
     public record TyperingInvoer(string? Model, string? Kleur, string? AlgemeneInfo, string? AlgemeneInfoVrij,
         string? Naam = null, string? Locatie = null, string? Werfadres = null, string? Soort = null, string? Type = null,
         string? Materiaal = null, int? BreedteMm = null, int? HoogteMm = null, int? DiepteMm = null, string? Doorzichtigheid = null,
-        string? Product = null, string? ProductType = null, string? RalCode = null, string? Lakklasse = null);
+        string? Product = null, string? ProductType = null, string? RalCode = null, string? Lakklasse = null, string? Aanvulling = null, string? Glansgraad = null);
     // Productvelden van de typering (0086): controleert en geeft een fouttekst of null.
     static string? ProductFout(string? materiaal, int? b, int? h, int? d, string? doorzicht, string? product = null) =>
         Domein.TyperingRegels.ProductFout(materiaal, b, h, d, doorzicht, product);
@@ -109,12 +109,12 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
             typering = new { project.Model, project.Kleur, project.AlgemeneInfo, project.AlgemeneInfoVrij,
                 project.Product, project.ProductType, project.RalCode, project.Lakklasse,
                 project.Naam, project.Locatie, project.Werfadres, project.Soort, project.Type,
-                project.Materiaal, project.BreedteMm, project.HoogteMm, project.DiepteMm, project.Doorzichtigheid },
+                project.Materiaal, project.BreedteMm, project.HoogteMm, project.DiepteMm, project.Doorzichtigheid, project.Aanvulling, project.Glansgraad },
             subprojecten = subprojecten.Select(s => new
             {
                 s.Id, s.Naam, s.Locatie, s.Werfadres, s.Soort, s.Type, s.Volgnummer, s.Model, s.Kleur, s.AlgemeneInfo, s.AlgemeneInfoVrij,
                 s.Product, s.ProductType, s.RalCode, s.Lakklasse,
-                s.Materiaal, s.BreedteMm, s.HoogteMm, s.DiepteMm, s.Doorzichtigheid,
+                s.Materiaal, s.BreedteMm, s.HoogteMm, s.DiepteMm, s.Doorzichtigheid, s.Aanvulling, s.Glansgraad,
                 onderdelen = onderdelen.Where(o => o.SubprojectId == s.Id)
                     .Select(o => new { o.Id, o.OuderId, o.Naam, o.BreedteMm, o.HoogteMm, o.Volgnummer })
             }),
@@ -257,6 +257,10 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         if (ProductFout(Leeg(invoer.Materiaal), invoer.BreedteMm, invoer.HoogteMm, invoer.DiepteMm, Leeg(invoer.Doorzichtigheid), pProduct) is { } pf) return Fout(pf);
         project.Materiaal = Leeg(invoer.Materiaal); project.BreedteMm = invoer.BreedteMm; project.HoogteMm = invoer.HoogteMm;
         project.DiepteMm = invoer.DiepteMm; project.Doorzichtigheid = Leeg(invoer.Doorzichtigheid);
+        if (Leeg(invoer.Aanvulling) is { Length: > 200 }) return Fout("Aanvulling is hoogstens 200 tekens.");
+        project.Aanvulling = Leeg(invoer.Aanvulling);
+        if (Domein.TyperingRegels.GlansFout(invoer.Glansgraad) is { } gf) return Fout(gf);
+        project.Glansgraad = Leeg(invoer.Glansgraad);
         // Hoofdproject: dezelfde gegevens als een subproject (0083, Tom 7 dec).
         if (Leeg(invoer.Soort) is { } soort && !SamenstellingService.Soorten.Contains(soort)) return Fout("Onbekend soort.");
         if (Leeg(invoer.Locatie) is { Length: > 200 }) return Fout("De locatie is hoogstens 200 tekens.");
@@ -296,7 +300,8 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
             Model = Leeg(invoer.Model), Kleur = Leeg(invoer.Kleur), AlgemeneInfo = null, AlgemeneInfoVrij = nVrij,
             Product = nProduct, ProductType = nType, RalCode = Leeg(invoer.RalCode), Lakklasse = Leeg(invoer.Lakklasse),
             Materiaal = Leeg(invoer.Materiaal), BreedteMm = invoer.BreedteMm, HoogteMm = invoer.HoogteMm, DiepteMm = invoer.DiepteMm,
-            Doorzichtigheid = Leeg(invoer.Doorzichtigheid)
+            Doorzichtigheid = Leeg(invoer.Doorzichtigheid), Aanvulling = Leeg(invoer.Aanvulling) is { Length: <= 200 } a ? a : null,
+            Glansgraad = Domein.TyperingRegels.GlansFout(invoer.Glansgraad) is null ? Leeg(invoer.Glansgraad) : null
         };
         db.Subprojecten.Add(sub);
         // Een enkele poort vraagt de maten van een vleugel, een dubbele van twee (Tom 2026-11-18).
@@ -337,6 +342,10 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         if (ProductFout(Leeg(invoer.Materiaal), invoer.BreedteMm, invoer.HoogteMm, invoer.DiepteMm, Leeg(invoer.Doorzichtigheid), wProduct) is { } pf) return Fout(pf);
         sub.Materiaal = Leeg(invoer.Materiaal); sub.BreedteMm = invoer.BreedteMm; sub.HoogteMm = invoer.HoogteMm;
         sub.DiepteMm = invoer.DiepteMm; sub.Doorzichtigheid = Leeg(invoer.Doorzichtigheid);
+        if (Leeg(invoer.Aanvulling) is { Length: > 200 }) return Fout("Aanvulling is hoogstens 200 tekens.");
+        sub.Aanvulling = Leeg(invoer.Aanvulling);
+        if (Domein.TyperingRegels.GlansFout(invoer.Glansgraad) is { } gf) return Fout(gf);
+        sub.Glansgraad = Leeg(invoer.Glansgraad);
         await db.SaveChangesAsync();
         return Ok(new { sub.Id });
     }
@@ -575,10 +584,11 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         }
         else
         {
-            if (!opdracht) return "Kies een artikel uit de artikeldatabase.";
+            // Vrije lijn (Tom 9 dec): zonder artikel, enkel een omschrijving; komt niet in de artikellijst.
             code = null;
         }
-        if (omschrijving is null) return "Een opdracht heeft een omschrijving nodig.";
+        if (omschrijving is null) return opdracht ? "Een opdracht heeft een omschrijving nodig." : "Kies een artikel of typ een omschrijving.";
+        if (omschrijving.Length > 300) return "De omschrijving is hoogstens 300 tekens.";
         var aantal = invoer.Aantal ?? 1;
         if (aantal <= 0) return "Het aantal moet groter zijn dan nul.";
 

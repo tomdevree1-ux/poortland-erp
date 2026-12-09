@@ -80,7 +80,11 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
                 .Include(k => k.Contactpersonen.Where(c => c.VerwijderdOp == null))
                 .FirstOrDefaultAsync(k => k.Id == og && k.VerwijderdOp == null)
             : null;
-        return Ok(new { project, offertes, order, communicatie, contactmomenten, leadId, opdrachtgever });
+        // Contactpersonen van de klant in de projectkop (Tom 8 dec, vervangt de opdrachtgever).
+        var contactpersonen = await db.Contactpersonen.AsNoTracking()
+            .Where(c => c.KlantId == project.KlantId && c.VerwijderdOp == null)
+            .OrderBy(c => c.AangemaaktOp).ToListAsync();
+        return Ok(new { project, offertes, order, communicatie, contactmomenten, leadId, opdrachtgever, contactpersonen });
     }
 
     // Verwijderen is aan de beheerder (rollenmatrix: project D) en blijft soft delete.
@@ -148,6 +152,32 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
         }
         project.OpdrachtgeverKlantId = invoer.KlantId;
         if (invoer.KlantId is null) project.FactuurAan = "eindklant";
+        await db.SaveChangesAsync();
+        return Ok(new { project.Id, project.OpdrachtgeverKlantId, project.FactuurAan });
+    }
+
+    public record FactuurOntvangerInvoer(Guid? ContactpersoonId);
+
+    // Factuur aan de klant of aan een contactpersoon van de klant (Tom 8 dec, 0101). Een
+    // contactpersoon krijgt daarvoor een eigen klantfiche (Maak klant); die staat dan als
+    // opdrachtgever op het project, zodat offerte en facturatie de bestaande weg volgen.
+    [HttpPut("{id:guid}/factuur-ontvanger")]
+    public async Task<IActionResult> ZetFactuurOntvanger(Guid id, FactuurOntvangerInvoer invoer)
+    {
+        var project = await db.Projecten.FirstOrDefaultAsync(p => p.Id == id && p.VerwijderdOp == null);
+        if (project is null) return NotFound();
+        if (project.Vergrendeld) return Conflict(new { fout = "Dit project is gevalideerd en vergrendeld. Ontgrendel het eerst om iets te wijzigen." });
+        if (invoer.ContactpersoonId is not { } cid)
+        {
+            project.OpdrachtgeverKlantId = null; project.FactuurAan = "eindklant";
+        }
+        else
+        {
+            var persoon = await db.Contactpersonen.FirstOrDefaultAsync(c => c.Id == cid && c.KlantId == project.KlantId && c.VerwijderdOp == null);
+            if (persoon is null) return BadRequest(new { fout = "Deze contactpersoon hoort niet bij de klant van dit dossier." });
+            var klant = await Domein.Contactklant.Maak(db, persoon, claims.MedewerkerId);
+            project.OpdrachtgeverKlantId = klant.Id; project.FactuurAan = "opdrachtgever";
+        }
         await db.SaveChangesAsync();
         return Ok(new { project.Id, project.OpdrachtgeverKlantId, project.FactuurAan });
     }

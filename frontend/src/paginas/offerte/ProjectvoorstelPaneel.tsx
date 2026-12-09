@@ -35,7 +35,7 @@ const typVan = (b?: Bron | null): Typering => ({
   model: b?.model ?? null, kleur: b?.kleur ?? null, algemeneInfo: b?.algemeneInfo ?? null, algemeneInfoVrij: b?.algemeneInfoVrij ?? null,
   product: b?.product ?? null, productType: b?.productType ?? null, ralCode: b?.ralCode ?? null, lakklasse: b?.lakklasse ?? null,
   materiaal: b?.materiaal ?? null, breedteMm: b?.breedteMm ?? null, hoogteMm: b?.hoogteMm ?? null, diepteMm: b?.diepteMm ?? null,
-  doorzichtigheid: b?.doorzichtigheid ?? null
+  doorzichtigheid: b?.doorzichtigheid ?? null, aanvulling: b?.aanvulling ?? null, glansgraad: b?.glansgraad ?? null
 })
 
 function uitOfferte(o: Offerte): Item[] {
@@ -56,7 +56,7 @@ function uitProject(s: Samenstelling): Item[] {
 }
 
 function samenvatting(i: Item) {
-  return [typeringTekst(i, null), materiaalTekst(i.materiaal), matenTekst(i), doorzichtTekst(i.doorzichtigheid)]
+  return [typeringTekst(i, null), materiaalTekst(i.materiaal), matenTekst(i), i.aanvulling, doorzichtTekst(i.doorzichtigheid)]
     .filter(Boolean).join(' · ')
 }
 

@@ -5,7 +5,7 @@ import { clsx } from 'clsx'
 import { api } from '../lib/api'
 import { datum, euro, leeg, weergaveNaam } from '../lib/formaat'
 import ContactHeader, { contactUit, klantBody, KopChip } from '../ContactHeader'
-import { OpdrachtgeverInKop } from '../Opdrachtgever'
+import type { ContactpersoonRij } from './ContactpersonenPaneel'
 import { ProjectMenu } from './dossier/ProjectActies'
 import type { Klant, MedewerkerKeuze, Offerte, Signature, Onderdeel, OnderdeelStatus, PlanningsItemRij, ProductieData, WerkbonRij } from '../lib/types'
 import { faseTekst } from './Planning'
@@ -44,6 +44,8 @@ interface Dossier {
   leadId?: string
   // Opdrachtgever van dit project (migratie 0069).
   opdrachtgever?: Klant | null
+  // Contactpersonen van de klant (Tom 8 dec): vervangen de opdrachtgever in de kop.
+  contactpersonen?: ContactpersoonRij[]
 }
 
 export default function DossierDetail() {
@@ -284,10 +286,9 @@ export default function DossierDetail() {
                 <div className="mt-0.5 text-sm text-[#F1E6CF]">{project.werfadres || 'Nog geen werfadres'}</div>
               </div>
               <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
-                {/* Opdrachtgever per project, volgens het schema van Poortland (migratie 0069). */}
-                <OpdrachtgeverInKop opdrachtgever={data?.opdrachtgever ?? null} uitsluitenId={project.klant.id} vast={!!project.vergrendeld}
-                  onZet={klantId => api.put(`/projecten/${projectId}/opdrachtgever`, { klantId })} />
-                {data?.opdrachtgever && <FactuurAanKeuze projectId={projectId} vast={!!project.vergrendeld} waarde={project.factuurAan ?? 'eindklant'} donker />}
+                {/* Contactpersonen van de klant en wie de factuur krijgt; vervangt de opdrachtgever (Tom 8 dec). */}
+                <ContactpersonenInKop projectId={projectId} klantId={project.klant.id} personen={data?.contactpersonen ?? []}
+                  opdrachtgeverId={data?.opdrachtgever?.id ?? null} factuurAan={project.factuurAan ?? 'eindklant'} vast={!!project.vergrendeld} />
               </div>
             </div>
           )}
@@ -571,6 +572,56 @@ export default function DossierDetail() {
         )}
       </Modaal>
     </>
+  )
+}
+
+/* Contactpersonen in de projectkop (Tom 8 dec, 0101): de contactpersonen van de klant als chips
+   (klik opent de klantfiche, waar je ze beheert) en de keuze wie de factuur krijgt: de klant of een
+   contactpersoon. Een contactpersoon krijgt daarvoor een eigen klantfiche (Maak klant). */
+function ContactpersonenInKop({ projectId, klantId, personen, opdrachtgeverId, factuurAan, vast }: {
+  projectId: string; klantId: string; personen: ContactpersoonRij[]; opdrachtgeverId: string | null
+  factuurAan: 'eindklant' | 'opdrachtgever'; vast?: boolean
+}) {
+  const qc = useQueryClient()
+  const navigeer = useNavigate()
+  const [fout, zetFout] = useState<string>()
+  const zet = useMutation({
+    mutationFn: (contactpersoonId: string | null) => api.put(`/projecten/${projectId}/factuur-ontvanger`, { contactpersoonId }),
+    onSuccess: () => { zetFout(undefined); qc.invalidateQueries({ queryKey: ['dossier', projectId] }) },
+    onError: f => zetFout((f as Error).message)
+  })
+  const naarKlant = () => navigeer({ to: '/klanten/$klantId', params: { klantId } })
+  const huidig = factuurAan === 'opdrachtgever'
+    ? personen.find(p => p.eigenKlantId && p.eigenKlantId === opdrachtgeverId)?.id ?? '' : ''
+  const label = 'text-[11px] font-semibold uppercase tracking-[0.12em] text-[#F1E6CF]'
+  return (
+    <div className="flex flex-wrap items-start gap-x-8 gap-y-3">
+      <div className="min-w-0">
+        <div className={label}>Contactpersonen</div>
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          {personen.map(p => (
+            <button key={p.id} type="button" onClick={naarKlant} title="Beheer op de klantfiche"
+              className="rounded-chip bg-white/15 px-2.5 py-0.5 text-xs font-semibold text-[#FBF8F1] hover:bg-white/25">
+              {[p.voornaam, p.naam].filter(Boolean).join(' ')}{p.functie ? <span className="font-normal text-[#F1E6CF]"> · {p.functie}</span> : null}
+            </button>
+          ))}
+          <button type="button" onClick={naarKlant}
+            className="rounded-control border border-dashed border-white/50 px-3 py-0.5 text-xs font-semibold text-white hover:border-white">
+            + Contactpersoon</button>
+        </div>
+      </div>
+      {personen.length > 0 && (
+        <div>
+          <div className={label}>Factuur aan</div>
+          <select value={huidig} disabled={vast || zet.isPending} onChange={e => zet.mutate(e.target.value || null)}
+            className="focusring mt-1 rounded-control border border-white/35 bg-transparent px-2 py-1 text-xs font-semibold text-white [&>option]:text-inkt">
+            <option value="">Klant</option>
+            {personen.map(p => <option key={p.id} value={p.id}>{[p.voornaam, p.naam].filter(Boolean).join(' ')}{p.functie ? ` (${p.functie})` : ''}</option>)}
+          </select>
+          {fout && <div className="mt-1 text-xs text-white">{fout}</div>}
+        </div>
+      )}
+    </div>
   )
 }
 

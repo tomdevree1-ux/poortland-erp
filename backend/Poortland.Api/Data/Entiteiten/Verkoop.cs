@@ -37,6 +37,10 @@ public class Project : BasisEntiteit
     public int? BreedteMm { get; set; }
     public int? HoogteMm { get; set; }
     public int? DiepteMm { get; set; }
+    // Vrij tekstveld naast de maten (0100, Tom 8 dec).
+    public string? Aanvulling { get; set; }
+    // MAT, GLANS, STR of FSTR (0102).
+    public string? Glansgraad { get; set; }
     public string? Doorzichtigheid { get; set; }
     // Hoofdproject zoals een subproject (0083): locatie, soort en type.
     public string? Locatie { get; set; }
@@ -89,6 +93,8 @@ public class Artikel : BasisEntiteit
     // Het nummer uit het bestand van Poortland. Niet uniek, enkel ter herkenning.
     public int? PoortlandId { get; set; }
     public bool PrijsOntbreekt { get; set; }
+    // Aangemaakt vanuit de artikelzoeker door verkoop of planning; de beheerder kijkt het na (0104).
+    public bool TeControleren { get; set; }
 }
 
 public class Offerte : BasisEntiteit

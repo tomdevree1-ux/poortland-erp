@@ -14,7 +14,6 @@ import FotoPaneel from './lead/FotoPaneel'
 import WizardPaneel from './lead/WizardPaneel'
 import OffertesPaneel from './lead/OffertesPaneel'
 import ContactHeader, { contactUit, klantBody, KopChip, type ContactGegevens } from '../ContactHeader'
-import { OntvangerKeuze, OpdrachtgeverKop } from '../Opdrachtgever'
 
 const typeTekst = Object.fromEntries(typeAanvraagOpties)
 const timingTekst = Object.fromEntries(timingOpties)
@@ -321,11 +320,10 @@ export default function LeadDetail() {
               ? lead.typeAanvraag.split(',').map(x => typeTekst[x.trim()] ?? x.trim()).join(', ')
               : null)}</span> · {(bronKlant ? bronKlant.type === 'bedrijf' : lead.klantType === 'bedrijf') ? 'Bedrijf' : 'Particulier'}</span>
           </>} />
-        {/* Opdrachtgever die de aanvraag doet voor de eindklant (0067); gaat mee bij het omzetten. */}
-        {(!lead.gearchiveerdOp || lead.opdrachtgever) && (
-          <OpdrachtgeverKop opdrachtgever={lead.opdrachtgever ?? null} uitsluitenId={lead.klantId}
-            onZet={klantId => api.put(`/leads/${leadId}/opdrachtgever`, { klantId })} />
-        )}
+        {/* Geen opdrachtgever meer: aannemer, architect of syndicus is een contactpersoon,
+            met Maak klant voor een eigen fiche (Tom 8 dec). */}
+        <ContactpersonenPaneel basisPad={`/leads/${leadId}`}
+          personen={lead.contactpersonen ?? []} onVervers={ververs} onFout={zetFout} />
         {lead.status === 'verloren' && lead.verliesReden && (
           <Melding soort="info">Verloren: {lead.verliesReden}</Melding>
         )}
@@ -354,17 +352,9 @@ export default function LeadDetail() {
             <WizardPaneel groepen={groepen} bewerkbaar={bewerkbaar} onBewerk={openWizardBewerk} />
           )}
           <div className="space-y-6">
-            {lead.opdrachtgever && !lead.omgezetProjectId && (
-              <div className="flex justify-end">
-                <OntvangerKeuze label="Offerte aan" waarde={lead.offerteAan ?? 'eindklant'}
-                  onZet={v => api.put(`/leads/${leadId}/offerte-aan`, { offerteAan: v }).then(ververs, f => zetFout((f as Error).message))} />
-              </div>
-            )}
             <OffertesPaneel leadId={leadId} offertes={lead.offertes ?? []}
               magMaken={!lead.gearchiveerdOp && lead.status !== 'verloren'} onFout={zetFout} />
             <FotoPaneel leadId={leadId} lead={lead} bewerkbaar={bewerkbaar} onVervers={ververs} onFout={zetFout} />
-            <ContactpersonenPaneel basisPad={`/leads/${leadId}`}
-              personen={lead.contactpersonen ?? []} onVervers={ververs} onFout={zetFout} />
           </div>
         </div>
         <Modaal open={wizardOpen} titel="Offerteaanvraag bewerken" onSluit={() => zetWizardOpen(false)}>

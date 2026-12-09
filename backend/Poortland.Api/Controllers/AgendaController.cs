@@ -125,6 +125,10 @@ public class AgendaController(PoortlandDbContext db, ClaimsContext claims) : Con
                 string.Join(", ", g.Select(k => k.Transport).Where(t => !string.IsNullOrWhiteSpace(t)).Distinct()));
         }
         var ploegen = await db.Ploegen.AsNoTracking().Where(p => p.VerwijderdOp == null).ToDictionaryAsync(p => p.Id, p => p.Naam);
+        // Aanvulling van het subproject van de bon, anders van het hoofdproject (0100, Tom 8 dec).
+        var subIds = bonnen.Where(b => b.SubprojectId != null).Select(b => b.SubprojectId!.Value).Distinct().ToList();
+        var subAanvulling = await db.Subprojecten.AsNoTracking().Where(x => subIds.Contains(x.Id) && x.Aanvulling != null)
+            .ToDictionaryAsync(x => x.Id, x => x.Aanvulling!);
         var aantallen = await db.Werkbonregels.AsNoTracking()
             .Where(r => bonnen.Select(b => b.Id).Contains(r.WerkbonId) && r.VerwijderdOp == null)
             .GroupBy(r => r.WerkbonId).Select(g => new { g.Key, n = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.n);
@@ -144,6 +148,7 @@ public class AgendaController(PoortlandDbContext db, ClaimsContext claims) : Con
                 w.Id, w.Type, titel, w.Status, w.GeplandStart, w.GeplandEind, w.PloegId,
                 ploeg = w.PloegId is { } p ? ploegen.GetValueOrDefault(p) : null,
                 lijnen = aantallen.GetValueOrDefault(w.Id),
+                aanvulling = w.SubprojectId is { } sid && subAanvulling.TryGetValue(sid, out var sa) ? sa : w.Project.Aanvulling,
                 geschatteUren = s is { Uren: > 0 } ? s.Uren : (decimal?)null,
                 plaatsers = s?.Plaatsers, transport = string.IsNullOrEmpty(s?.Transport) ? null : s!.Transport,
                 project = new

@@ -20,7 +20,7 @@ import { Invoer, Knop, Melding, Modaal, Selecteer } from '../../ui'
 export type AgendaKaart = {
   id: string; type: 'plaatsing' | 'automatisatie' | 'herstelling' | 'onderhoud'; titel: string; status: string
   geplandStart?: string | null; geplandEind?: string | null; ploegId?: string | null; ploeg?: string | null
-  lijnen: number; geschatteUren?: number | null; plaatsers?: number | null; transport?: string | null
+  lijnen: number; aanvulling?: string | null; geschatteUren?: number | null; plaatsers?: number | null; transport?: string | null
   project: { id: string; volgnummer: number; werfadres: string; dossierNummer?: number | null
     klant?: { naam: string; voornaam?: string; bedrijfsnaam?: string } | null }
 }
@@ -173,6 +173,8 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
       {/* Kaart: type, naam, straat en huisnummer, postcode en gemeente (Tom 8 dec). */}
       {!compact && adresRegels(k.project.werfadres).map((r, i) => <div key={i} className="truncate text-inkt-muted">{r}</div>)}
       {/* De ploeg lees je af aan de kleur, niet als tekst (Tom 8 dec). */}
+      {/* Aanvulling van het (sub)project (Tom 8 dec, 0100). */}
+      {!compact && k.aanvulling && <div className="truncate text-inkt-body">{k.aanvulling}</div>}
       {!compact && (schatTekst(k.geschatteUren) || k.plaatsers || k.transport) && (
         <div className="truncate text-inkt-muted">
           {[schatTekst(k.geschatteUren) && `geschat ${schatTekst(k.geschatteUren)}`,
@@ -341,12 +343,14 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
             </Selecteer>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <Invoer label="Dag" type="date" value={vorm.dag} onChange={e => zetVorm(v => ({ ...v, dag: e.target.value }))} />
-              <Selecteer label="Beginuur" value={String(vorm.start)}
-                onChange={e => { const start = Number(e.target.value); zetVorm(v => ({ ...v, start, duur: Math.min(v.duur, EINDE - start) })) }}>
+              {/* Start- en einduur per kaart (Jef, Tom 8 dec): het einduur bepaalt de grootte van de kaart.
+                  Een ander begin houdt het einduur zolang dat na het begin valt. */}
+              <Selecteer label="Startuur" value={String(vorm.start)}
+                onChange={e => { const start = Number(e.target.value); zetVorm(v => { const eind = v.start + v.duur; return { ...v, start, duur: eind > start ? eind - start : Math.min(v.duur, EINDE - start) } }) }}>
                 {kwartieren.map(m => <option key={m} value={m}>{uur(m)}</option>)}
               </Selecteer>
-              <Selecteer label="Duur" value={String(vorm.duur)} onChange={e => zetVorm(v => ({ ...v, duur: Number(e.target.value) }))}>
-                {Array.from({ length: (EINDE - vorm.start) / STAP }, (_, i) => (i + 1) * STAP).map(m => <option key={m} value={m}>{duurTekst(m)}</option>)}
+              <Selecteer label="Einduur" value={String(vorm.start + vorm.duur)} onChange={e => zetVorm(v => ({ ...v, duur: Number(e.target.value) - v.start }))}>
+                {Array.from({ length: (EINDE - vorm.start) / STAP }, (_, i) => vorm.start + (i + 1) * STAP).map(m => <option key={m} value={m}>{uur(m)}</option>)}
               </Selecteer>
             </div>
             <div className="flex flex-wrap justify-end gap-2 pt-2">

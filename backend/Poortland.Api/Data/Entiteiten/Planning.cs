@@ -11,6 +11,18 @@ public class Ploeg : BasisEntiteit
     public List<PloegLid> Leden { get; set; } = [];
 }
 
+// Toeleverancier voor voorbehandeling (verzinkerij) of lakwerk (lakkerij), 0103 (Tom 8 dec).
+public class Toeleverancier : BasisEntiteit
+{
+    public string Soort { get; set; } = "lakkerij";
+    public string Naam { get; set; } = "";
+    public string? Adres { get; set; }
+    public string? Telefoon { get; set; }
+    public string? Email { get; set; }
+    public string? BtwNummer { get; set; }
+    public bool IsActief { get; set; } = true;
+}
+
 public class PloegLid
 {
     public Guid PloegId { get; set; }

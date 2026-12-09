@@ -133,6 +133,51 @@ public class PlanningController(PoortlandDbContext db, ClaimsContext claims) : C
         return Ok(new { item.Id, verwijderd = true });
     }
 
+    // Toeleveranciers (0103, Tom 8 dec): verzinkerijen en lakkerijen, te kiezen per lijn.
+    public record ToeleverancierInvoer(string Soort, string Naam, string? Adres, string? Telefoon, string? Email, string? BtwNummer, bool? IsActief);
+
+    [HttpGet("toeleveranciers")]
+    public async Task<IActionResult> Toeleveranciers() =>
+        Ok(await db.Toeleveranciers.AsNoTracking().Where(t => t.VerwijderdOp == null)
+            .OrderBy(t => t.Soort).ThenBy(t => t.Naam)
+            .Select(t => new { t.Id, t.Soort, t.Naam, t.Adres, t.Telefoon, t.Email, t.BtwNummer, t.IsActief })
+            .ToListAsync());
+
+    static string? Schoon(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+    static string? ToeleverancierFout(ToeleverancierInvoer v) =>
+        v.Soort is not ("verzinkerij" or "lakkerij") ? "Kies verzinkerij of lakkerij."
+        : Schoon(v.Naam) is not { Length: <= 120 } ? "Geef een naam van hoogstens 120 tekens."
+        : Schoon(v.Adres) is { Length: > 200 } ? "Het adres is hoogstens 200 tekens."
+        : Schoon(v.Telefoon) is { Length: > 40 } ? "Het telefoonnummer is te lang."
+        : Schoon(v.Email) is { Length: > 200 } ? "Het e-mailadres is te lang."
+        : Schoon(v.BtwNummer) is { Length: > 30 } ? "Het btw-nummer is te lang." : null;
+
+    [HttpPost("toeleveranciers")]
+    [VereistRol("planning")]
+    public async Task<IActionResult> MaakToeleverancier(ToeleverancierInvoer invoer)
+    {
+        if (ToeleverancierFout(invoer) is { } f) return BadRequest(new { fout = f });
+        var t = new Toeleverancier { Soort = invoer.Soort, Naam = Schoon(invoer.Naam)!, Adres = Schoon(invoer.Adres), Telefoon = Schoon(invoer.Telefoon),
+            Email = Schoon(invoer.Email), BtwNummer = Schoon(invoer.BtwNummer), IsActief = invoer.IsActief ?? true, AangemaaktDoor = claims.MedewerkerId };
+        db.Toeleveranciers.Add(t);
+        await db.SaveChangesAsync();
+        return Ok(new { t.Id });
+    }
+
+    [HttpPut("toeleveranciers/{id:guid}")]
+    [VereistRol("planning")]
+    public async Task<IActionResult> WijzigToeleverancier(Guid id, ToeleverancierInvoer invoer)
+    {
+        if (ToeleverancierFout(invoer) is { } f) return BadRequest(new { fout = f });
+        var t = await db.Toeleveranciers.FirstOrDefaultAsync(x => x.Id == id && x.VerwijderdOp == null);
+        if (t is null) return NotFound();
+        t.Soort = invoer.Soort; t.Naam = Schoon(invoer.Naam)!; t.Adres = Schoon(invoer.Adres); t.Telefoon = Schoon(invoer.Telefoon);
+        t.Email = Schoon(invoer.Email); t.BtwNummer = Schoon(invoer.BtwNummer);
+        if (invoer.IsActief is { } a) t.IsActief = a;
+        await db.SaveChangesAsync();
+        return Ok(new { t.Id });
+    }
+
     [HttpGet("ploegen")]
     public async Task<IActionResult> Ploegen() =>
         Ok(await db.Ploegen.AsNoTracking()

@@ -15,10 +15,14 @@ public record VoorstelItem(bool Hoofd, string? Naam, string? Model = null, strin
     int? BreedteMm = null, int? HoogteMm = null, int? DiepteMm = null, string? Doorzichtigheid = null,
     // Sleutel van een subproject: wordt het id van het subproject, en offertelijnen verwijzen ernaar (0095).
     Guid? Sleutel = null,
-    string? Product = null, string? ProductType = null, string? RalCode = null, string? Lakklasse = null);
+    string? Product = null, string? ProductType = null, string? RalCode = null, string? Lakklasse = null,
+    string? Aanvulling = null, string? Glansgraad = null);
 
 public static class TyperingRegels
 {
+    // Glansgraad van het lakwerk (0102, Tom 8 dec).
+    public static readonly string[] Glansgraden = ["MAT", "GLANS", "STR", "FSTR"];
+    public static string? GlansFout(string? g) => Leeg(g) is { } w && !Glansgraden.Contains(w) ? "Onbekende glansgraad." : null;
     public static readonly string[] Producten = ["poort", "overkapping", "afspanning", "balustrade", "trapleuning", "raambeveiliging", "vrij"];
     public static readonly string[] PoortTypes = ["EV", "DV", "VH", "SR", "DSR", "SV", "DSV"];
     // Types bij een overkapping (Tom 8 dec).
@@ -84,7 +88,10 @@ public static class Projectvoorstel
                 null, product == "vrij" ? TyperingRegels.Leeg(i.AlgemeneInfoVrij) : null, TyperingRegels.Leeg(i.Materiaal),
                 i.BreedteMm, i.HoogteMm, i.DiepteMm, TyperingRegels.Leeg(i.Doorzichtigheid),
                 i.Hoofd ? null : i.Sleutel ?? Guid.NewGuid(),
-                product, TyperingRegels.TypeVoor(product, i.ProductType), TyperingRegels.Leeg(i.RalCode), TyperingRegels.Leeg(i.Lakklasse));
+                product, TyperingRegels.TypeVoor(product, i.ProductType), TyperingRegels.Leeg(i.RalCode), TyperingRegels.Leeg(i.Lakklasse),
+                TyperingRegels.Leeg(i.Aanvulling), TyperingRegels.Leeg(i.Glansgraad));
+            if (TyperingRegels.GlansFout(item.Glansgraad) is { } gf) throw new DomeinFout(gf);
+            if (item.Aanvulling is { Length: > 200 }) throw new DomeinFout("Aanvulling is hoogstens 200 tekens.");
             if (TyperingRegels.TyperingFout(item.Model, item.Kleur, null, null) is { } tf) throw new DomeinFout(tf);
             if (TyperingRegels.ProductKeuzeFout(item.Product, item.ProductType, item.AlgemeneInfoVrij, item.RalCode, item.Lakklasse) is { } kf) throw new DomeinFout(kf);
             if (TyperingRegels.ProductFout(item.Materiaal, item.BreedteMm, item.HoogteMm, item.DiepteMm, item.Doorzichtigheid, item.Product) is { } pf) throw new DomeinFout(pf);
@@ -96,7 +103,7 @@ public static class Projectvoorstel
         if (hoofd > 1) throw new DomeinFout("Een offerte heeft één hoofdproject.");
         if (schoon.Count > 30) throw new DomeinFout("Hoogstens 30 subprojecten per offerte.");
         // Niets ingevuld: niets bewaren.
-        var leeg = schoon.All(i => !i.Hoofd ? false : new object?[] { i.Naam, i.Product, i.ProductType, i.RalCode, i.Lakklasse, i.Model, i.Kleur, i.AlgemeneInfo, i.Materiaal, i.BreedteMm, i.HoogteMm, i.DiepteMm, i.Doorzichtigheid }.All(v => v is null));
+        var leeg = schoon.All(i => !i.Hoofd ? false : new object?[] { i.Naam, i.Product, i.ProductType, i.RalCode, i.Lakklasse, i.Model, i.Kleur, i.AlgemeneInfo, i.Materiaal, i.BreedteMm, i.HoogteMm, i.DiepteMm, i.Doorzichtigheid, i.Aanvulling, i.Glansgraad }.All(v => v is null));
         return leeg ? null : JsonSerializer.Serialize(schoon, Json);
     }
 
@@ -148,7 +155,7 @@ public static class Projectvoorstel
             if (project.Product is null) { project.Product = h.Product; project.ProductType = h.ProductType; project.AlgemeneInfoVrij ??= h.AlgemeneInfoVrij; }
             project.RalCode ??= h.RalCode; project.Lakklasse ??= h.Lakklasse;
             project.Materiaal ??= h.Materiaal; project.BreedteMm ??= h.BreedteMm; project.HoogteMm ??= h.HoogteMm;
-            project.DiepteMm ??= h.DiepteMm; project.Doorzichtigheid ??= h.Doorzichtigheid;
+            project.DiepteMm ??= h.DiepteMm; project.Doorzichtigheid ??= h.Doorzichtigheid; project.Aanvulling ??= h.Aanvulling; project.Glansgraad ??= h.Glansgraad;
         }
         var bestaande = await db.Subprojecten.Where(s => s.ProjectId == project.Id && s.VerwijderdOp == null)
             .Select(s => s.Naam).ToListAsync();
@@ -173,7 +180,7 @@ public static class Projectvoorstel
                 Model = s.Model, Kleur = s.Kleur, AlgemeneInfo = null, AlgemeneInfoVrij = s.AlgemeneInfoVrij,
                 Product = s.Product, ProductType = s.ProductType, RalCode = s.RalCode, Lakklasse = s.Lakklasse,
                 Materiaal = s.Materiaal, BreedteMm = s.BreedteMm, HoogteMm = s.HoogteMm, DiepteMm = s.DiepteMm,
-                Doorzichtigheid = s.Doorzichtigheid
+                Doorzichtigheid = s.Doorzichtigheid, Aanvulling = s.Aanvulling, Glansgraad = s.Glansgraad
             });
             bestaande.Add(s.Naam!);
         }

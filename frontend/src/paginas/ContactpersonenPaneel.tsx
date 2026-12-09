@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { clsx } from 'clsx'
 import { api } from '../lib/api'
 import { persoon as volledigeNaam } from '../lib/formaat'
@@ -15,6 +16,8 @@ export interface ContactpersoonRij {
   id: string; naam: string; voornaam?: string; functie?: string; email?: string; telefoon?: string
   type?: string; bedrijfsnaam?: string; btwNummer?: string; ontvangtOfferte?: boolean
   taal?: string; opmerking?: string
+  // Eigen klantfiche (Maak klant, 0101).
+  eigenKlantId?: string | null
 }
 
 export const functiePresets = ['Tuinman', 'Architect', 'Elektricien', 'Concierge', 'Aannemer', 'Werfleider']
@@ -61,6 +64,13 @@ export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout }:
     onSuccess: () => { onVervers(); zetOpen(false) },
     onError: f => onFout((f as Error).message)
   })
+  const navigeer = useNavigate()
+  // Maak klant (Tom 8 dec): eigen klantfiche, de persoon blijft contactpersoon.
+  const maakKlant = useMutation({
+    mutationFn: (id: string) => api.post<{ klantId: string }>(`${basisPad}/contactpersonen/${id}/maak-klant`, {}),
+    onSuccess: r => { onVervers(); navigeer({ to: '/klanten/$klantId', params: { klantId: r.klantId } }) },
+    onError: f => onFout((f as Error).message)
+  })
   const verwijder = useMutation({
     mutationFn: (id: string) => api.del(`${basisPad}/contactpersonen/${id}`),
     onSuccess: onVervers, onError: f => onFout((f as Error).message)
@@ -88,8 +98,17 @@ export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout }:
                 <div className="text-inkt-muted">{[p.telefoon, p.email, p.taal?.toUpperCase()].filter(Boolean).join(' · ') || '—'}</div>
                 {p.opmerking && <div className="text-xs text-inkt-faint">{p.opmerking}</div>}
               </div>
-              <button className="focusring text-corten-600" aria-label="Verwijderen"
-                onClick={e => { e.stopPropagation(); verwijder.mutate(p.id) }}>×</button>
+              <span className="flex flex-none items-center gap-3">
+                {p.eigenKlantId ? (
+                  <button type="button" className="focusring text-xs font-semibold text-bronze-600 hover:underline"
+                    onClick={e => { e.stopPropagation(); navigeer({ to: '/klanten/$klantId', params: { klantId: p.eigenKlantId! } }) }}>Klantfiche ↗</button>
+                ) : (
+                  <Knop variant="secundair" className="h-7 px-2.5 text-xs" disabled={maakKlant.isPending}
+                    onClick={e => { e.stopPropagation(); maakKlant.mutate(p.id) }}>Maak klant</Knop>
+                )}
+                <button className="focusring text-corten-600" aria-label="Verwijderen"
+                  onClick={e => { e.stopPropagation(); verwijder.mutate(p.id) }}>×</button>
+              </span>
             </li>
           ))}
         </ul>

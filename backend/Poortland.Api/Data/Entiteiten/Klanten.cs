@@ -42,6 +42,8 @@ public class Contactpersoon : BasisEntiteit
     // nl, fr of en, en een vrije opmerking (migratie 0064).
     public string? Taal { get; set; }
     public string? Opmerking { get; set; }
+    // Eigen klantfiche van deze persoon (Maak klant, 0101, Tom 8 dec).
+    public Guid? EigenKlantId { get; set; }
 }
 
 public class Contactmoment : BasisEntiteit

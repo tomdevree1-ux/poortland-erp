@@ -35,6 +35,10 @@ export type Typering = {
   product?: string | null; productType?: string | null; ralCode?: string | null; lakklasse?: string | null
   // Zoals de productfiche, zonder gewicht (0086, Tom 7 dec).
   materiaal?: string | null; breedteMm?: number | null; hoogteMm?: number | null; diepteMm?: number | null; doorzichtigheid?: string | null
+  // Vrij tekstveld naast de maten (0100, Tom 8 dec).
+  aanvulling?: string | null
+  // Glansgraad van het lakwerk (0102, Tom 8 dec).
+  glansgraad?: string | null
 }
 
 // Velden voor het opslaan, telkens dezelfde voor project en subproject.
@@ -44,11 +48,17 @@ export function typeringBody(t: Typering) {
     product: t.product || null, productType: typesVoor(t.product) ? t.productType || null : null,
     algemeneInfoVrij: t.product === 'vrij' ? t.algemeneInfoVrij || null : null,
     ralCode: t.ralCode || null, lakklasse: isOverkapping(t.product) ? null : t.lakklasse || null,
-    materiaal: isOverkapping(t.product) ? null : t.materiaal || null, breedteMm: t.breedteMm || null, hoogteMm: t.hoogteMm || null, diepteMm: t.diepteMm || null,
-    doorzichtigheid: isOverkapping(t.product) ? null : t.doorzichtigheid || null
+    materiaal: isOverkapping(t.product) ? null : t.materiaal || null, breedteMm: t.breedteMm || null, hoogteMm: t.hoogteMm || null, diepteMm: isOverkapping(t.product) ? t.diepteMm || null : null,
+    doorzichtigheid: isOverkapping(t.product) ? null : t.doorzichtigheid || null,
+    // Diepte enkel bij een overkapping (Tom 8 dec); elders het vrije veld Aanvulling.
+    aanvulling: t.aanvulling?.trim() || null,
+    glansgraad: isOverkapping(t.product) ? null : t.glansgraad || null
   }
 }
 
+// Glansgraad (Tom 8 dec, 0102).
+export const GLANSGRADEN = [{ waarde: 'MAT', tekst: 'Mat' }, { waarde: 'GLANS', tekst: 'Glans' }, { waarde: 'STR', tekst: 'Structuur' }, { waarde: 'FSTR', tekst: 'Fijne structuur' }]
+export const glansTekst = (w?: string | null) => GLANSGRADEN.find(o => o.waarde === w)?.tekst ?? w ?? null
 export const materiaalTekst = (w?: string | null) => MATERIALEN.find(o => o.waarde === w)?.tekst ?? w ?? null
 export const lakklasseTekst = (w?: string | null) => LAKKLASSEN.find(o => o.waarde === w)?.tekst ?? w ?? null
 export const doorzichtTekst = (w?: string | null) => DOORZICHTIGHEDEN.find(o => o.waarde === w)?.tekst ?? w ?? null
@@ -84,7 +94,7 @@ export function algemeneInfoTekst(t: Typering) {
 
 // Kleur: de RAL-code (met lakklasse), anders de vrije kleur of die uit de productfiches.
 export function kleurTekst(t: Typering, afgeleid: string | null) {
-  if (t.ralCode) return [`RAL ${t.ralCode}`, t.lakklasse ? `Lakklasse ${t.lakklasse}` : null].filter(Boolean).join(' · ')
+  if (t.ralCode) return [`RAL ${t.ralCode}`, t.lakklasse ? `Lakklasse ${t.lakklasse}` : null, glansTekst(t.glansgraad)].filter(Boolean).join(' · ')
   return t.kleur || afgeleid
 }
 
@@ -141,19 +151,29 @@ export function TyperingVelden({ waarde, zet, afgeleid }: {
         )}
       </div>
       <div className="grid grid-cols-2 gap-4">
-        <div>
-          <span className="mb-1.5 block text-sm font-semibold text-inkt">B x H x D (mm)</span>
-          <div className="flex items-center gap-2">
-            {(['breedteMm', 'hoogteMm', 'diepteMm'] as const).map((k, i) => (
-              <input key={k} inputMode="numeric" aria-label={['Breedte', 'Hoogte', 'Diepte'][i]} placeholder={'BHD'[i]}
-                value={waarde[k]?.toString() ?? ''}
-                onChange={e => { const v = e.target.value.replace(/\D/g, '').slice(0, 6); zet({ ...waarde, [k]: v ? Number(v) : null }) }}
-                className="focusring h-10 w-full min-w-0 rounded-control border border-inkt/15 bg-white px-2 text-center text-sm" />
-            ))}
+        {/* Smallere maatvakken; diepte enkel bij een overkapping. Daarnaast het vrije veld Aanvulling,
+            dat overal meegaat, ook naar de planning (Tom 8 dec, 0100). */}
+        <div className="flex gap-3">
+          <div className="flex-none">
+            <span className="mb-1.5 block text-sm font-semibold text-inkt">{ok ? 'B x H x D (mm)' : 'B x H (mm)'}</span>
+            <div className="flex items-center gap-2">
+              {(ok ? ['breedteMm', 'hoogteMm', 'diepteMm'] as const : ['breedteMm', 'hoogteMm'] as const).map((k, i) => (
+                <input key={k} inputMode="numeric" aria-label={['Breedte', 'Hoogte', 'Diepte'][i]} placeholder={'BHD'[i]}
+                  value={waarde[k]?.toString() ?? ''}
+                  onChange={e => { const v = e.target.value.replace(/\D/g, '').slice(0, 6); zet({ ...waarde, [k]: v ? Number(v) : null }) }}
+                  className="focusring h-10 w-20 min-w-0 rounded-control border border-inkt/15 bg-white px-2 text-center text-sm" />
+              ))}
+            </div>
+          </div>
+          <div className="min-w-0 flex-1">
+            <span className="mb-1.5 block text-sm font-semibold text-inkt">Aanvulling</span>
+            <input value={waarde.aanvulling ?? ''} maxLength={200} placeholder="Bv. inclusief brievenbus"
+              onChange={e => zet({ ...waarde, aanvulling: e.target.value || null })}
+              className="focusring h-10 w-full rounded-control border border-inkt/15 bg-white px-3 text-sm" />
           </div>
         </div>
-        {/* Rechts naast de maten: doorzichtigheid, kleur en lakklasse naast elkaar (Tom 8 dec). */}
-        <div className="grid grid-cols-3 gap-4">
+        {/* Rechts naast de maten: doorzichtigheid, kleur, lakklasse en glansgraad naast elkaar (Tom 8 dec). */}
+        <div className={ok ? 'grid grid-cols-3 gap-4' : 'grid grid-cols-4 gap-4'}>
         {!ok && <Selecteer label="Doorzichtigheid" value={waarde.doorzichtigheid ?? ''} onChange={e => zet({ ...waarde, doorzichtigheid: e.target.value || null })}>
           <option value="">Kies</option>
           {DOORZICHTIGHEDEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
@@ -172,6 +192,10 @@ export function TyperingVelden({ waarde, zet, afgeleid }: {
         {!ok && <Selecteer label="Lakklasse" value={waarde.lakklasse ?? ''} onChange={e => zet({ ...waarde, lakklasse: e.target.value || null })}>
           <option value="">Kies</option>
           {LAKKLASSEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
+        </Selecteer>}
+        {!ok && <Selecteer label="Glansgraad" value={waarde.glansgraad ?? ''} onChange={e => zet({ ...waarde, glansgraad: e.target.value || null })}>
+          <option value="">Kies</option>
+          {GLANSGRADEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
         </Selecteer>}
         </div>
       </div>

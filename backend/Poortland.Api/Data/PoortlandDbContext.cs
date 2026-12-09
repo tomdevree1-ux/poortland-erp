@@ -47,6 +47,7 @@ public class PoortlandDbContext(DbContextOptions<PoortlandDbContext> opties) : D
     public DbSet<Tekening> Tekeningen => Set<Tekening>();
     public DbSet<Ploeg> Ploegen => Set<Ploeg>();
     public DbSet<PloegLid> PloegLeden => Set<PloegLid>();
+    public DbSet<Toeleverancier> Toeleveranciers => Set<Toeleverancier>();
     public DbSet<Planningsitem> Planningsitems => Set<Planningsitem>();
     public DbSet<Werkbon> Werkbonnen => Set<Werkbon>();
     public DbSet<Werkbonregel> Werkbonregels => Set<Werkbonregel>();
@@ -241,6 +242,7 @@ public class PoortlandDbContext(DbContextOptions<PoortlandDbContext> opties) : D
         model.Entity<Tekening>().ToTable("tekening");
         model.Entity<Tekening>().Property(t => t.Metadata).HasColumnType("jsonb");
         model.Entity<Ploeg>().ToTable("ploeg");
+        model.Entity<Toeleverancier>().ToTable("toeleverancier");
         model.Entity<Ploeg>().HasMany(p => p.Leden).WithOne().HasForeignKey(l => l.PloegId);
         model.Entity<PloegLid>().ToTable("ploeg_lid").HasKey(l => new { l.PloegId, l.MedewerkerId });
         model.Entity<Planningsitem>().ToTable("planningsitem");

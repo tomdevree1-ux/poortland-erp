@@ -7,6 +7,7 @@ import { inschattingTekst, type MedewerkerKeuze, type PlanningsItemRij, type Plo
 import { Invoer, Knop, Melding, Modaal, PaginaKop, Selecteer, Selectievak, TekstVak } from '../ui'
 import ProjectKanban from './planning/ProjectKanban'
 import Agenda from './planning/Agenda'
+import { ToeleveranciersBeheer } from './planning/Toeleveranciers'
 
 /* TS-08: de centrale planning per week. De planner plant fases in met een
    medewerker of ploeg; iedereen leest mee (FR-010). */
@@ -39,6 +40,7 @@ type Weergave = 'projecten' | 'ploegen'
 type Periode = 'dag' | 'week' | 'maand'
 
 export default function Planning() {
+  const [toeBeheer, zetToeBeheer] = useState(false)
   const qc = useQueryClient()
   const [fout, zetFout] = useState<string>()
   const [weergave, zetWeergave] = useState<Weergave>('projecten')
@@ -223,6 +225,9 @@ export default function Planning() {
           <div className="flex items-center gap-3">
             {/* Ploegen beheren hoort bij de ploegweergave; inplannen gaat via de + in een cel (Tom 6 dec). */}
             <Knop variant="ghost" onClick={openPloegNieuw}>Ploegen beheren</Knop>
+            {/* Verzinkerijen en lakkerijen voor de productfiches (Tom 8 dec, 0103). */}
+            <Knop variant="ghost" onClick={() => zetToeBeheer(true)}>Toeleveranciers</Knop>
+            <ToeleveranciersBeheer open={toeBeheer} onSluit={() => zetToeBeheer(false)} />
             {/* Periode als keuzelijst (Tom 8 dec). */}
             <Selecteer klein className="w-28" aria-label="Periode" value={periode} onChange={e => zetPeriode(e.target.value as Periode)}>
               <option value="dag">Dag</option>

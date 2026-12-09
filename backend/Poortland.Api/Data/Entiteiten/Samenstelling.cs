@@ -32,6 +32,10 @@ public class Subproject : BasisEntiteit
     public int? BreedteMm { get; set; }
     public int? HoogteMm { get; set; }
     public int? DiepteMm { get; set; }
+    // Vrij tekstveld naast de maten (0100, Tom 8 dec).
+    public string? Aanvulling { get; set; }
+    // MAT, GLANS, STR of FSTR (0102).
+    public string? Glansgraad { get; set; }
     public string? Doorzichtigheid { get; set; }
 }
 

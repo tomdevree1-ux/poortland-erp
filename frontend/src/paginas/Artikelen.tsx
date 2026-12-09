@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search } from 'lucide-react'
 import { api } from '../lib/api'
 import { euro } from '../lib/formaat'
+import ArtikelKiezer, { type ArtikelKeuze } from '../ArtikelKiezer'
 import {
   Invoer, Knop, Melding, Modaal, Paneel, PlusKnop, PotloodKnop, Selecteer, TekstVak, VuilbakKnop
 } from '../ui'
@@ -16,13 +17,15 @@ type Rij = {
   btwDefault: string; isActief: boolean
   categorie1?: string; categorie2?: string; leverancier?: string; merk?: string
   prijsOntbreekt: boolean
+  // Aangemaakt vanuit de artikelzoeker; de beheerder kijkt het na (0104).
+  teControleren?: boolean
 }
 type Eenheid = 'stuk' | 'lopende_meter' | 'vierkante_meter'
 type Detail = Rij & {
   omschrijving: string; leverancierNummer?: string; model?: string
   type?: string; stdMaten?: string; poortlandId?: number
 }
-type Lijst = { aantal: number; pagina: number; paginaGrootte: number; rijen: Rij[] }
+type Lijst = { aantal: number; pagina: number; paginaGrootte: number; rijen: Rij[]; naTeKijken?: number }
 type Filters = {
   categorieen: { c1: string; c2?: string; aantal: number }[]
   leveranciers: { naam: string; aantal: number }[]
@@ -53,6 +56,8 @@ export default function Artikelen() {
   const [lev, zetLev] = useState('')
   const [merk, zetMerk] = useState('')
   const [alleenActief, zetAlleenActief] = useState(true)
+  const [naTeKijken, zetNaTeKijken] = useState(false)
+  const [samenvoegDoel, zetSamenvoegDoel] = useState<ArtikelKeuze | null>(null)
   const [pagina, zetPagina] = useState(0)
   const [open, zetOpen] = useState<string | null>(null)
   const [nieuwOpen, zetNieuwOpen] = useState(false)
@@ -71,7 +76,7 @@ export default function Artikelen() {
     queryFn: () => api.get<Filters>('/artikelen/filters'),
     staleTime: 10 * 60 * 1000
   })
-  const sleutel = ['artikelen', traag, cat1, cat2, lev, merk, alleenActief, pagina] as const
+  const sleutel = ['artikelen', traag, cat1, cat2, lev, merk, alleenActief, pagina, naTeKijken] as const
   const { data, isPending } = useQuery({
     queryKey: sleutel,
     queryFn: () => {
@@ -83,6 +88,7 @@ export default function Artikelen() {
       if (merk) p.set('merk', merk)
       p.set('alleenActief', String(alleenActief))
       p.set('pagina', String(pagina))
+      if (naTeKijken) p.set('teControleren', 'true')
       return api.get<Lijst>(`/artikelen?${p}`)
     }
   })
@@ -103,6 +109,14 @@ export default function Artikelen() {
     qc.invalidateQueries({ queryKey: ['artikel-filters'] })
   }
   const faal = (f: unknown) => zetFout(f instanceof Error ? f.message : 'Er ging iets mis.')
+  const goedkeuren = useMutation({
+    mutationFn: (id: string) => api.post(`/artikelen/${id}/goedkeuren`, {}),
+    onSuccess: () => { ververs(); qc.invalidateQueries({ queryKey: ['artikel', open] }) }, onError: faal
+  })
+  const samenvoegen = useMutation({
+    mutationFn: (v: { id: string; doelId: string }) => api.post(`/artikelen/${v.id}/samenvoegen`, { doelId: v.doelId }),
+    onSuccess: () => { zetSamenvoegDoel(null); zetOpen(null); ververs(); qc.invalidateQueries({ queryKey: ['artikel-keuzelijst'] }) }, onError: faal
+  })
   const naarInvoer = (v: Vorm) => ({
     code: v.code.trim(), naam: v.naam.trim(), omschrijving: v.omschrijving.trim() || v.naam.trim(),
     eenheid: v.eenheid, basisprijs: Number((v.basisprijs || '0').replace(',', '.')),
@@ -145,7 +159,7 @@ export default function Artikelen() {
   const velden = (bewerken: boolean) => (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-[150px_1fr]">
-        <Invoer label="Code" value={vorm.code} disabled={bewerken}
+        <Invoer label="Code" value={vorm.code} disabled={bewerken && !detail?.teControleren}
           onChange={e => zetVorm({ ...vorm, code: e.target.value })} />
         <Invoer label="Naam" value={vorm.naam}
           onChange={e => zetVorm({ ...vorm, naam: e.target.value })} />
@@ -205,7 +219,12 @@ export default function Artikelen() {
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-bronze-600">Catalogus</p>
           <h1 className="font-display text-3xl text-inkt">Artikelen</h1>
         </div>
-        <PlusKnop label="Artikel toevoegen" onClick={() => { zetVorm(leegVorm); zetNieuwOpen(true) }} />
+        <div className="flex items-center gap-2">
+          {/* Nieuwe artikels vanuit de artikelzoeker, na te kijken door de beheerder (Tom 9 dec, 0104). */}
+          <Knop variant={naTeKijken ? 'primair' : 'secundair'} onClick={() => { zetNaTeKijken(v => !v); zetPagina(0) }}>
+            Na te kijken{data?.naTeKijken ? ` (${data.naTeKijken})` : ''}</Knop>
+          <PlusKnop label="Artikel toevoegen" onClick={() => { zetVorm(leegVorm); zetNieuwOpen(true) }} />
+        </div>
       </div>
 
       {fout && <div className="mb-4"><Melding soort="fout">{fout}</Melding></div>}
@@ -282,6 +301,7 @@ export default function Artikelen() {
                       <td className="py-2 pr-3">
                         <span className={r.isActief ? 'text-inkt' : 'text-inkt-faint line-through'}>{r.naam}</span>
                         <span className="ml-2 text-xs text-inkt-faint">{eenheidTekst[r.eenheid]}</span>
+                        {r.teControleren && <span className="ml-2 rounded-chip bg-corten-500/15 px-1.5 py-0.5 text-xs font-semibold text-corten-600">Na te kijken</span>}
                       </td>
                       <td className="py-2 pr-3 text-xs text-inkt-muted">
                         {r.categorie1}{r.categorie2 ? ` · ${r.categorie2}` : ''}
@@ -330,6 +350,20 @@ export default function Artikelen() {
               <p className="mt-3 text-xs text-inkt-faint">
                 Nummer in het bestand van Poortland: {detail.poortlandId}
               </p>
+            )}
+            {detail.teControleren && (
+              <div className="mt-4 space-y-3 rounded-card bg-[#F3EEE4] p-4 text-sm">
+                <p className="font-semibold text-bronze-600">Nieuw artikel, na te kijken</p>
+                <p className="text-inkt-muted">Klopt het, keur het dan goed (geef een tijdelijke code NIEUW eerst de echte code en sla op). Is het een dubbel, voeg het dan samen met het bestaande artikel: alle lijnen van dossiers, offertes en bonnen gaan naar dat artikel.</p>
+                <div className="flex flex-wrap items-end gap-2">
+                  <Knop variant="primair" disabled={goedkeuren.isPending} onClick={() => goedkeuren.mutate(detail.id)}>Goedkeuren</Knop>
+                  <div className="min-w-64 flex-1">
+                    <ArtikelKiezer label="Samenvoegen met" waarde={samenvoegDoel} onKies={zetSamenvoegDoel} />
+                  </div>
+                  <Knop variant="secundair" disabled={!samenvoegDoel || samenvoegDoel.id === detail.id || samenvoegen.isPending}
+                    onClick={() => samenvoegDoel && samenvoegen.mutate({ id: detail.id, doelId: samenvoegDoel.id })}>Samenvoegen</Knop>
+                </div>
+              </div>
             )}
             <div className="mt-5 flex justify-between gap-2 border-t border-inkt/10 pt-4">
               <VuilbakKnop onClick={() => zetVerwijderId(detail.id)} />
