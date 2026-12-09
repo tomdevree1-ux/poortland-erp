@@ -32,12 +32,13 @@ public static class Tijdrekening
     public static DateTimeOffset BeginVan(DateOnly d)
     {
         var lokaal = d.ToDateTime(TimeOnly.MinValue);
-        return new DateTimeOffset(lokaal, Brussel.GetUtcOffset(lokaal));
+        // In UTC: Npgsql schrijft naar timestamptz enkel een DateTimeOffset met offset 0.
+        return new DateTimeOffset(lokaal, Brussel.GetUtcOffset(lokaal)).ToUniversalTime();
     }
     public static DateTimeOffset Op(DateOnly d, TimeOnly t)
     {
         var lokaal = d.ToDateTime(t);
-        return new DateTimeOffset(lokaal, Brussel.GetUtcOffset(lokaal));
+        return new DateTimeOffset(lokaal, Brussel.GetUtcOffset(lokaal)).ToUniversalTime();
     }
 
     // Wettelijke feestdagen in België.

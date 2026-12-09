@@ -60,7 +60,7 @@ export default function Tijdsregistratie() {
   ]
   return (
     <>
-      <PaginaKop eyebrow="Personeel" titel="Tijdsregistratie" />
+      <PaginaKop titel="Tijdsregistratie" />
       <div className="mb-5 flex flex-wrap gap-1 border-b border-inkt/10">
         {tabs.map(x => (
           <button key={x.k} type="button" onClick={() => zetTab(x.k)}
