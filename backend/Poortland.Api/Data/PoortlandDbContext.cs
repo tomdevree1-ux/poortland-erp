@@ -48,6 +48,14 @@ public class PoortlandDbContext(DbContextOptions<PoortlandDbContext> opties) : D
     public DbSet<Ploeg> Ploegen => Set<Ploeg>();
     public DbSet<PloegLid> PloegLeden => Set<PloegLid>();
     public DbSet<Toeleverancier> Toeleveranciers => Set<Toeleverancier>();
+    // Tijdsregistratie (0106).
+    public DbSet<TijdRooster> TijdRoosters => Set<TijdRooster>();
+    public DbSet<TijdMedewerkerRooster> TijdMedewerkerRoosters => Set<TijdMedewerkerRooster>();
+    public DbSet<TijdMoment> TijdMomenten => Set<TijdMoment>();
+    public DbSet<TijdCorrectie> TijdCorrecties => Set<TijdCorrectie>();
+    public DbSet<TijdAfwezigheid> TijdAfwezigheden => Set<TijdAfwezigheid>();
+    public DbSet<TijdVerlofteller> TijdVerloftellers => Set<TijdVerlofteller>();
+    public DbSet<TijdFeestdag> TijdFeestdagen => Set<TijdFeestdag>();
     public DbSet<Planningsitem> Planningsitems => Set<Planningsitem>();
     public DbSet<Werkbon> Werkbonnen => Set<Werkbon>();
     public DbSet<Werkbonregel> Werkbonregels => Set<Werkbonregel>();
@@ -243,6 +251,13 @@ public class PoortlandDbContext(DbContextOptions<PoortlandDbContext> opties) : D
         model.Entity<Tekening>().Property(t => t.Metadata).HasColumnType("jsonb");
         model.Entity<Ploeg>().ToTable("ploeg");
         model.Entity<Toeleverancier>().ToTable("toeleverancier");
+        model.Entity<TijdRooster>().ToTable("tijd_rooster").Property(r => r.Dagen).HasColumnType("jsonb");
+        model.Entity<TijdMedewerkerRooster>().ToTable("tijd_medewerker_rooster");
+        model.Entity<TijdMoment>().ToTable("tijd_moment");
+        model.Entity<TijdCorrectie>().ToTable("tijd_correctie");
+        model.Entity<TijdAfwezigheid>().ToTable("tijd_afwezigheid");
+        model.Entity<TijdVerlofteller>().ToTable("tijd_verlofteller");
+        model.Entity<TijdFeestdag>().ToTable("tijd_feestdag");
         model.Entity<Ploeg>().HasMany(p => p.Leden).WithOne().HasForeignKey(l => l.PloegId);
         model.Entity<PloegLid>().ToTable("ploeg_lid").HasKey(l => new { l.PloegId, l.MedewerkerId });
         model.Entity<Planningsitem>().ToTable("planningsitem");

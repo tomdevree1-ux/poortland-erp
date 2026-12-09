@@ -41,6 +41,8 @@ const typeStip: Record<string, string> = {
   plaatsing: 'bg-bronze-500', automatisatie: 'bg-[#3f6f8f]', herstelling: 'bg-corten-500', onderhoud: 'bg-olive-500'
 }
 
+type Afwezig = { medewerkerId: string; naam: string; datum: string; type: string; deel: string; aangevraagd: boolean }
+const AFW: Record<string, string> = { vakantie: 'vakantie', recuperatie: 'recup', ziekte: 'ziek', onbetaald: 'onbetaald' }
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const uur = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
 const minVan = (d: Date) => d.getHours() * 60 + d.getMinutes()
@@ -68,6 +70,36 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
     queryFn: () => api.get<AgendaKaart[]>(`/agenda?van=${encodeURIComponent(van.toISOString())}&tot=${encodeURIComponent(tot.toISOString())}`)
   })
   const { data: tePlannen } = useQuery({ queryKey: ['te-plannen'], queryFn: () => api.get<AgendaKaart[]>('/agenda/te-plannen') })
+  // Afwezigheden en feestdagen uit de tijdsregistratie (TS-18 5.5): met type, ook aangevraagd (lichter).
+  const { data: tijd } = useQuery({
+    queryKey: ['tijd-planning', iso(van), iso(tot)], retry: false,
+    queryFn: () => api.get<{ afwezig: Afwezig[]; feestdagen: { datum: string; naam: string; soort: string }[] }>(`/tijd/planning?van=${iso(van)}&tot=${iso(tot)}`)
+  })
+  const afwezigOp = (dag: Date) => (tijd?.afwezig ?? []).filter(a => a.datum === iso(dag))
+  const feestOp = (dag: Date) => (tijd?.feestdagen ?? []).find(f => f.datum === iso(dag))
+  // Waarschuwing: wie van de ploeg van deze kaart is die dag afwezig?
+  const afwezigInPloeg = (k: { ploegId?: string | null; geplandStart?: string | null }) => {
+    if (!k.ploegId || !k.geplandStart) return []
+    const leden = ploegen.find(p => p.id === k.ploegId)?.leden ?? []
+    const dag = iso(new Date(k.geplandStart))
+    return (tijd?.afwezig ?? []).filter(a => a.datum === dag && leden.includes(a.medewerkerId))
+  }
+  const afwTekst = (a: Afwezig) => `${a.naam} · ${AFW[a.type] ?? a.type}${a.deel === 'vm' ? ' (vm)' : a.deel === 'nm' ? ' (nm)' : ''}${a.aangevraagd ? ' (aangevraagd)' : ''}`
+  const AfwBand = ({ dag }: { dag: Date }) => {
+    const f = feestOp(dag), lijst = afwezigOp(dag)
+    if (!f && !lijst.length) return null
+    return (
+      <div className="mt-1 flex flex-wrap gap-1 normal-case tracking-normal">
+        {f && <span className="rounded-chip bg-inkt/[.08] px-1.5 text-[10px] font-semibold text-inkt-muted">{f.naam}</span>}
+        {lijst.map(a => (
+          <span key={a.medewerkerId} title={afwTekst(a)}
+            className={clsx('rounded-chip px-1.5 text-[10px] font-semibold', a.aangevraagd ? 'border border-dashed border-inkt/20 text-inkt-faint' : 'bg-corten-500/10 text-corten-600')}>
+            {a.naam.split(' ')[0]} · {AFW[a.type] ?? a.type}{a.deel === 'vm' ? ' vm' : a.deel === 'nm' ? ' nm' : ''}
+          </span>
+        ))}
+      </div>
+    )
+  }
   const ververs = () => { qc.invalidateQueries({ queryKey: ['agenda'] }); qc.invalidateQueries({ queryKey: ['te-plannen'] }); qc.invalidateQueries({ queryKey: ['projecten-kanban'] }) }
   const plan = useMutation({
     mutationFn: (v: { id: string; start: Date | null; eind: Date | null; ploegId: string | null }) =>
@@ -168,6 +200,7 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
       <div className="flex items-center gap-1.5 truncate font-semibold text-inkt">
         <span className={clsx('h-2 w-2 flex-none rounded-full', typeStip[k.type])} />{k.titel}
         {k.project.dossierNummer && <span className="font-normal text-inkt-muted">· {k.project.dossierNummer}</span>}
+        {afwezigInPloeg(k).length > 0 && <span className="ml-auto flex-none text-corten-600" title={`Afwezig: ${afwezigInPloeg(k).map(afwTekst).join(', ')}`}>⚠</span>}
       </div>
       <div className="truncate text-inkt-body">{weergaveNaam(k.project.klant ?? undefined)}</div>
       {/* Kaart: type, naam, straat en huisnummer, postcode en gemeente (Tom 8 dec). */}
@@ -215,12 +248,13 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
                 onDrop={e => { e.preventDefault(); const k = sleep && vind(sleep.id); if (k) zetOp(k, dag, minVan(k.geplandStart ? new Date(k.geplandStart) : opDag(dag, STANDAARD_START))); zetSleep(null); zetSchaduw(null) }}
                 className={clsx('min-h-24 bg-vlak-surface p-1.5', schaduw?.dag === iso(dag) && 'bg-bronze-500/10')}>
                 <div className={clsx('mb-1 text-xs font-semibold', iso(dag) === vandaag ? 'text-bronze-600' : 'text-inkt-muted')}>
-                  {new Intl.DateTimeFormat('nl-BE', { weekday: 'short', day: '2-digit' }).format(dag)}</div>
+                  {new Intl.DateTimeFormat('nl-BE', { weekday: 'short', day: '2-digit' }).format(dag)}<AfwBand dag={dag} /></div>
                 <div className="space-y-1">
                   {dagKaarten.map(k => (
                     <button key={k.id} type="button" draggable onDragStart={e => sleepStart(e, k)} onDragEnd={() => { zetSleep(null); zetSchaduw(null) }}
                       onClick={() => openKaart(k)}
                       className={clsx('focusring block w-full truncate rounded-[6px] border-l-[3px] px-1.5 py-0.5 text-left text-[11px]', kleurVan(k.ploegId))}>
+                      {afwezigInPloeg(k).length > 0 && <span className="text-corten-600" title={afwezigInPloeg(k).map(afwTekst).join(', ')}>⚠ </span>}
                       <span className="font-semibold">{uur(minVan(new Date(k.geplandStart!)))}</span> {k.titel} · {k.project.dossierNummer ?? ''}
                     </button>
                   ))}
@@ -237,6 +271,7 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
               <div key={iso(dag)} className={clsx('border-b border-l border-inkt/10 px-2 py-2 text-xs font-bold uppercase tracking-[0.1em]',
                 iso(dag) === vandaag ? 'text-bronze-600' : 'text-inkt-muted')}>
                 {new Intl.DateTimeFormat('nl-BE', { weekday: dagen.length === 1 ? 'long' : 'short', day: '2-digit' }).format(dag)}
+                <AfwBand dag={dag} />
               </div>
             ))}
             {/* Uren links */}
@@ -341,6 +376,9 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
               <option value="">Geen ploeg</option>
               {ploegen.filter(p => p.isActief).map(p => <option key={p.id} value={p.id}>{p.naam}</option>)}
             </Selecteer>
+            {afwezigInPloeg(open).length > 0 && (
+              <Melding soort="fout">Afwezig in deze ploeg: {afwezigInPloeg(open).map(afwTekst).join(', ')}</Melding>
+            )}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <Invoer label="Dag" type="date" value={vorm.dag} onChange={e => zetVorm(v => ({ ...v, dag: e.target.value }))} />
               {/* Start- en einduur per kaart (Jef, Tom 8 dec): het einduur bepaalt de grootte van de kaart.

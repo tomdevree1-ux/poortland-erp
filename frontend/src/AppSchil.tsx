@@ -2,7 +2,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { Link, Outlet, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { ArrowLeft, Bell, CalendarDays, FolderOpen, HardHat, Users, Images, Inbox, ListTodo, Globe, Menu, Package, Receipt, Settings, LogOut, Wrench, X } from 'lucide-react'
+import { ArrowLeft, Bell, CalendarDays, Clock, FolderOpen, HardHat, Users, Images, Inbox, ListTodo, Globe, Menu, Package, Receipt, Settings, LogOut, Wrench, X } from 'lucide-react'
 import type { NotificatieRij } from './lib/types'
 import { supabase } from './lib/supabase'
 import { api } from './lib/api'
@@ -18,6 +18,7 @@ const navItems = [
   { naar: '/planning', label: 'Planning', icoon: CalendarDays },
   { naar: '/veld', label: 'Veld', icoon: HardHat },
   { naar: '/service', label: 'Service', icoon: Wrench },
+  { naar: '/tijd', label: 'Tijdsregistratie', icoon: Clock },
   { naar: '/facturatie', label: 'Facturatie', icoon: Receipt, rollen: ['boekhouding', 'verkoop', 'beheerder'] },
   { naar: '/artikelen', label: 'Artikelen', icoon: Package },
   { naar: '/klanten', label: 'Klanten', icoon: Users },

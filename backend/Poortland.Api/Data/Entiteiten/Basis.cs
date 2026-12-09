@@ -24,6 +24,8 @@ public class Medewerker : BasisEntiteit
     public string Email { get; set; } = "";
     public string? Telefoon { get; set; }
     public bool IsActief { get; set; } = true;
+    // Vanaf wanneer het saldo van de tijdsregistratie telt (0106).
+    public DateOnly? TijdStart { get; set; }
     public List<MedewerkerRol> Rollen { get; set; } = new();
 }
 

@@ -46,6 +46,7 @@ const Dossiers = React.lazy(laad(() => import('./paginas/Dossiers')))
 const DossierDetail = React.lazy(laad(() => import('./paginas/DossierDetail')))
 const OfferteEditor = React.lazy(laad(() => import('./paginas/OfferteEditor')))
 const Werkschema = React.lazy(laad(() => import('./paginas/Werkschema')))
+const Tijdsregistratie = React.lazy(laad(() => import('./paginas/Tijdsregistratie')))
 const Planning = React.lazy(laad(() => import('./paginas/Planning')))
 const Veld = React.lazy(laad(() => import('./paginas/Veld')))
 const Service = React.lazy(laad(() => import('./paginas/Service')))
@@ -98,6 +99,7 @@ const veldRoute = createRoute({
 const serviceRoute = createRoute({ getParentRoute: () => appRoute, path: '/service', component: Service })
 const facturatieRoute = createRoute({ getParentRoute: () => appRoute, path: '/facturatie', component: Facturatie })
 const websiteRoute = createRoute({ getParentRoute: () => appRoute, path: '/website', component: Website })
+const tijdRoute = createRoute({ getParentRoute: () => appRoute, path: '/tijd', component: Tijdsregistratie })
 const artikelenRoute = createRoute({ getParentRoute: () => appRoute, path: '/artikelen', component: Artikelen })
 const beheerRoute = createRoute({ getParentRoute: () => appRoute, path: '/beheer', component: Beheer })
 // Afdrukvoorbeeld van een project (Tom 6 dec): zonder menu en zijbalk, wel beveiligd.
@@ -118,7 +120,7 @@ const routeBoom = rootRoute.addChildren([
   afdrukRoute,
   appRoute.addChildren([
     indexRoute, leadsRoute, leadDetailRoute, fotoberichtenRoute, klantenRoute, klantDetailRoute,
-    dossiersRoute, dossierDetailRoute, offerteRoute, werkschemaRoute, planningRoute, veldRoute, serviceRoute, facturatieRoute, websiteRoute, artikelenRoute, beheerRoute
+    dossiersRoute, dossierDetailRoute, offerteRoute, werkschemaRoute, planningRoute, veldRoute, serviceRoute, facturatieRoute, websiteRoute, artikelenRoute, tijdRoute, beheerRoute
   ])
 ])
 
