@@ -6,6 +6,7 @@ import { ArrowLeft, Bell, CalendarDays, Clock, FolderOpen, HardHat, Users, Image
 import type { NotificatieRij } from './lib/types'
 import { supabase } from './lib/supabase'
 import { api } from './lib/api'
+import MiniKlok from './MiniKlok'
 import { persoon, relatieveTijd } from './lib/formaat'
 
 /* Het vaste skelet uit de huisstijlgids blad 07: bosgroene sidebar (236),
@@ -137,6 +138,7 @@ export default function AppSchil() {
               )
             })}
         </nav>
+        <MiniKlok />
         <div className="border-t border-inkt/10 px-5 py-4">
           <div className="text-sm font-semibold">{persoon(mij?.medewerker?.voornaam, mij?.medewerker?.naam) || '…'}</div>
           <div className="text-xs text-inkt-faint">{rollen.join(' · ') || 'geen rollen'}</div>
