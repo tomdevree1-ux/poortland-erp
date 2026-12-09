@@ -13,7 +13,7 @@ import type { ArtikelKeuze } from './ArtikelKiezer'
 
 type Filters = { categorieen: { c1: string; c2?: string | null }[] }
 const RUBRIEK_CATEGORIE: Record<string, string> = {
-  hekwerk: 'hekwerk', automatisering: 'automat', accessoires: 'access', afsluitingen: 'afsluit'
+  hekwerk: 'hek', automatisering: 'auto', accessoires: 'acc', afsluitingen: 'afs'
 }
 
 export function magArtikelMaken(rollen: string[]) {
@@ -44,7 +44,7 @@ export default function NieuwArtikel({ open, naam: beginNaam, omschrijving: begi
   useEffect(() => {
     if (!open || vorm.categorie1 || !rubriek) return
     const sleutel = RUBRIEK_CATEGORIE[rubriek]
-    const gevonden = sleutel && cat1Lijst.find(c => c.toLowerCase().includes(sleutel))
+    const gevonden = sleutel && cat1Lijst.find(c => c.toLowerCase().startsWith(sleutel))
     if (gevonden) zetVorm(v => ({ ...v, categorie1: gevonden }))
   }, [open, rubriek, cat1Lijst]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -84,8 +84,8 @@ export default function NieuwArtikel({ open, naam: beginNaam, omschrijving: begi
   )
 
   return (
-    <Modaal open={open} titel="Nieuw artikel" breed donkereKop onSluit={onSluit}>
-      <form className="space-y-5" onSubmit={e => { e.preventDefault(); bewaarMet(false) }}>
+    <Modaal open={open} titel="Nieuw artikel" extraBreed donkereKop onSluit={onSluit}>
+      <form className="space-y-5 px-6 py-5" onSubmit={e => { e.preventDefault(); bewaarMet(false) }}>
         {dubbels.length > 0 && (
           <section className="rounded-card bg-[#F3EEE4] p-4">
             <h3 className="mb-2 text-sm font-semibold text-bronze-600">Bestaat het al? Gelijkaardige artikels</h3>
