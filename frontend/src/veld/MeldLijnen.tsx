@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
 import type { WerkbonRegelRij } from '../lib/types'
-import { Selecteer, VuilbakKnop } from '../ui'
+import { Selecteer, Td, Th, VuilbakKnop } from '../ui'
 
 type Soort = 'materiaal' | 'meerwerk' | 'uitgevoerd_werk'
 interface Rij { sleutel: string; id?: string; soort: Soort; omschrijving: string; aantal: string; bewaard: string }
@@ -58,14 +58,20 @@ export default function MeldLijnen({ bonId, meldingen, bewerkbaar, bijFout, bijG
 
   if (!bewerkbaar)
     return meldingen.length === 0 ? <p className="text-sm text-inkt-muted">Niets gemeld.</p> : (
-      <ul className="space-y-1.5 text-sm">
-        {meldingen.map(r => (
-          <li key={r.id} className="flex items-center gap-2 rounded-control border border-inkt/[.07] bg-vlak-surface px-3 py-1.5">
-            <span className="rounded-chip bg-bronze-500/15 px-1.5 py-0.5 text-xs font-semibold text-bronze-600">{r.soort === 'meerwerk' ? 'Meerwerk' : r.soort === 'materiaal' ? 'Materiaal' : 'Uitgevoerd werk'}</span>
-            {r.omschrijving}{r.aantal != null && <span className="text-inkt-muted">· {r.aantal}{r.eenheid ? ` ${r.eenheid}` : ''}</span>}
-          </li>
-        ))}
-      </ul>
+      // Read only: the same columns as while editing, the quantity in its own column (Tom 10 dec, TS-09 L21).
+      <table className="w-full table-fixed border-separate border-spacing-0 text-sm">
+        <colgroup><col className="w-40" /><col /><col className="w-28" /></colgroup>
+        <thead><tr><Th>Soort</Th><Th>Omschrijving</Th><Th rechts>Aantal</Th></tr></thead>
+        <tbody>
+          {meldingen.map(r => (
+            <tr key={r.id}>
+              <Td><span className="rounded-chip bg-bronze-500/15 px-1.5 py-0.5 text-xs font-semibold text-bronze-600">{r.soort === 'meerwerk' ? 'Meerwerk' : r.soort === 'materiaal' ? 'Materiaal' : 'Uitgevoerd werk'}</span></Td>
+              <Td className="text-inkt-body">{r.omschrijving}</Td>
+              <Td rechts>{r.aantal != null ? `${String(r.aantal).replace('.', ',')}${r.eenheid ? ` ${r.eenheid}` : ''}` : <span className="text-inkt-faint">—</span>}</Td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     )
 
   return (

@@ -71,18 +71,25 @@ function BonKaart({ b, onOpen }: { b: WerkbonRij; onOpen: () => void }) {
         {b.geplandStart ? `${uurTekst(b.geplandStart)}${b.geplandEind ? ` tot ${uurTekst(b.geplandEind)}` : ''}` : 'Hele dag'}
         {b.status !== 'open' && <span className="ml-auto"><Badge status={b.status} /></span>}
       </div>
-      <div className="flex items-center gap-1.5 truncate font-semibold text-inkt">
-        <span className={clsx('h-2 w-2 flex-none rounded-full', typeStip[b.type])} />{werkbonTitel(b)}
-        {b.project?.nummer && <span className="font-normal text-inkt-muted">· {b.project.nummer}</span>}
-      </div>
-      {(b.mensen?.length ?? 0) > 0 && (
-        <div className="flex items-center gap-1 truncate font-semibold text-bronze-600">
-          {b.mensen!.length > 1 ? <Users size={12} strokeWidth={2} className="flex-none" aria-hidden="true" /> : <User size={12} strokeWidth={2} className="flex-none" aria-hidden="true" />}
-          <span className="truncate">{b.mensen!.map(m => m.naam).join(', ')}</span>
+      {/* Two columns to save height: job and people left, customer and address right (Tom 10 dec, TS-09 L22). */}
+      <div className="grid grid-cols-2 gap-x-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 truncate font-semibold text-inkt">
+            <span className={clsx('h-2 w-2 flex-none rounded-full', typeStip[b.type])} />{werkbonTitel(b)}
+            {b.project?.nummer && <span className="font-normal text-inkt-muted">· {b.project.nummer}</span>}
+          </div>
+          {(b.mensen?.length ?? 0) > 0 && (
+            <div className="flex items-center gap-1 truncate font-semibold text-bronze-600">
+              {b.mensen!.length > 1 ? <Users size={12} strokeWidth={2} className="flex-none" aria-hidden="true" /> : <User size={12} strokeWidth={2} className="flex-none" aria-hidden="true" />}
+              <span className="truncate">{b.mensen!.map(m => m.naam).join(', ')}</span>
+            </div>
+          )}
         </div>
-      )}
-      <div className="truncate text-inkt-body">{weergaveNaam(b.project?.klant)}</div>
-      {adresRegels(b.project?.werfadres).map((r, i) => <div key={i} className="truncate text-inkt-muted">{r}</div>)}
+        <div className="min-w-0">
+          <div className="truncate text-inkt-body">{weergaveNaam(b.project?.klant)}</div>
+          {adresRegels(b.project?.werfadres).map((r, i) => <div key={i} className="truncate text-inkt-muted">{r}</div>)}
+        </div>
+      </div>
     </button>
   )
 }
