@@ -1,5 +1,5 @@
 import { Pencil } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { clsx } from 'clsx'
@@ -34,11 +34,13 @@ export function toonOntvangerMeteen(qc: QueryClient, basisPad: string, id: strin
 
 export const functiePresets = ['Tuinman', 'Architect', 'Elektricien', 'Concierge', 'Aannemer', 'Werfleider']
 
-export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout, kop, alleenLezen }: {
+export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout, kop, alleenLezen, alleenVenster, openTeller, onAangemaakt }: {
   basisPad: string; personen: ContactpersoonRij[]; onVervers: () => void; onFout: (m: string) => void
   kop?: boolean
   // Read only, e.g. on a job in Werkbonnen: no window, no + Contactpersoon (Tom 10 dec, TS-09 L11).
   alleenLezen?: boolean
+  // Only the add window, opened from outside each time openTeller goes up; onAangemaakt gets the new id (TS-06 L91).
+  alleenVenster?: boolean; openTeller?: number; onAangemaakt?: (id: string) => void
 }) {
   const [open, zetOpen] = useState(false)
   const qc = useQueryClient()
@@ -50,6 +52,7 @@ export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout, k
   const [vorm, zetVorm] = useState(leeg)
 
   function openNieuw() { zetBewerkId(undefined); zetVorm(leeg); zetOpen(true) }
+  useEffect(() => { if (openTeller) openNieuw() }, [openTeller]) // eslint-disable-line react-hooks/exhaustive-deps
   function openBewerk(p: ContactpersoonRij) {
     zetBewerkId(p.id)
     const preset = functiePresets.includes(p.functie ?? '') ? p.functie! : (p.functie ? 'Andere' : '')
@@ -77,9 +80,9 @@ export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout, k
       }
       return bewerkId
         ? api.patch(`${basisPad}/contactpersonen/${bewerkId}`, body)
-        : api.post(`${basisPad}/contactpersonen`, body)
+        : api.post<{ id: string }>(`${basisPad}/contactpersonen`, body)
     },
-    onSuccess: () => { klaar(); zetOpen(false) },
+    onSuccess: r => { klaar(); zetOpen(false); if (!bewerkId && r && (r as { id?: string }).id) onAangemaakt?.((r as { id: string }).id) },
     onError: f => onFout((f as Error).message)
   })
   const navigeer = useNavigate()
@@ -166,6 +169,7 @@ export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout, k
   )
   // In de groene kop (TS-06 L82): enkel de knop + Contactpersoon en het venster.
   // De lijnen in de kop openen het venster om te bewerken (Tom 10 dec, TS-06 L83).
+  if (alleenVenster) return venster
   if (kop && alleenLezen) return (
     personen.length === 0
       ? <p className="text-sm text-[#CFC6AD]">Geen contactpersonen</p>

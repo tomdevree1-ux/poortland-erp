@@ -6,7 +6,7 @@ import { clsx } from 'clsx'
 import { api } from '../lib/api'
 import { datum, euro, leeg, weergaveNaam } from '../lib/formaat'
 import ContactHeader, { contactUit, klantBody, KopChip, KopDetails } from '../ContactHeader'
-import type { ContactpersoonRij } from './ContactpersonenPaneel'
+import { ContactpersonenPaneel, type ContactpersoonRij } from './ContactpersonenPaneel'
 import { ProjectMenu } from './dossier/ProjectActies'
 import type { Klant, MedewerkerKeuze, Offerte, Signature, Onderdeel, OnderdeelStatus, PlanningsItemRij, ProductieData, WerkbonRij } from '../lib/types'
 import { faseTekst } from './Planning'
@@ -643,20 +643,25 @@ function ContactpersonenInKop({ projectId, klantId, personen, opdrachtgeverId, f
   const huidig = factuurAan === 'opdrachtgever'
     ? personen.find(p => p.eigenKlantId && p.eigenKlantId === opdrachtgeverId)?.id ?? '' : ''
   const label = 'text-[11px] font-semibold uppercase tracking-[0.12em] text-[#F1E6CF]'
+  // Factuur aan always shows, also without contact persons; the last option adds another party and selects it (Tom 10 dec, TS-06 L91).
+  const [openTeller, zetOpenTeller] = useState(0)
   return (
     <div className="flex flex-wrap items-start gap-x-8 gap-y-3">
       {/* De contactpersonen zelf staan in de uitklapbare groene kop (Tom 10 dec, TS-06 L82); hier blijft enkel Factuur aan. */}
-      {personen.length > 0 && (
-        <div>
-          <div className={label}>Factuur aan</div>
-          {/* Platform dropdown instead of the browser list (Tom 10 dec, TS-06 L89). */}
-          <Selecteer klein className="mt-1 min-w-52" value={huidig} disabled={vast || zet.isPending} onChange={e => zet.mutate(e.target.value || null)}>
-            <option value="">Klant</option>
-            {personen.map(p => <option key={p.id} value={p.id}>{[p.voornaam, p.naam].filter(Boolean).join(' ')}{p.functie ? ` (${p.functie})` : ''}</option>)}
-          </Selecteer>
-          {fout && <div className="mt-1 text-xs text-white">{fout}</div>}
-        </div>
-      )}
+      <div>
+        <div className={label}>Factuur aan</div>
+        {/* Platform dropdown instead of the browser list (Tom 10 dec, TS-06 L89). */}
+        <Selecteer klein className="mt-1 min-w-52" value={huidig} disabled={vast || zet.isPending}
+          onChange={e => e.target.value === '__nieuw' ? zetOpenTeller(t => t + 1) : zet.mutate(e.target.value || null)}>
+          <option value="">Klant</option>
+          {personen.map(p => <option key={p.id} value={p.id}>{[p.voornaam, p.naam].filter(Boolean).join(' ')}{p.functie ? ` (${p.functie})` : ''}</option>)}
+          <option value="__nieuw">+ Andere partij toevoegen…</option>
+        </Selecteer>
+        {fout && <div className="mt-1 text-xs text-white">{fout}</div>}
+      </div>
+      <ContactpersonenPaneel alleenVenster openTeller={openTeller} basisPad={`/klanten/${klantId}`} personen={personen}
+        onFout={zetFout} onVervers={() => qc.invalidateQueries({ queryKey: ['dossier', projectId] })}
+        onAangemaakt={id => zet.mutate(id)} />
     </div>
   )
 }

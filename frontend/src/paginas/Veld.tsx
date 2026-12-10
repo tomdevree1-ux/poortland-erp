@@ -7,7 +7,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router'
 import { api } from '../lib/api'
 import { datum, leeg, weergaveNaam } from '../lib/formaat'
 import { inschattingTekst, type WerkbonMateriaal, type WerkbonRegelRij, type WerkbonRij } from '../lib/types'
-import { Badge, Invoer, Knop, LegeStaat, Melding, Modaal, PaginaKop, Paneel, Schakelaar, Selecteer, Selectievak, Th, Td, rijKlik } from '../ui'
+import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, Selecteer, Selectievak, Th, Td } from '../ui'
 import KlantModus, { type Ondertekening } from '../veld/KlantModus'
 import MeldLijnen from '../veld/MeldLijnen'
 
@@ -41,7 +41,6 @@ const verschil = (dag: string | null) => {
   return Math.round((new Date(j, m - 1, d).getTime() - nu.getTime()) / 86_400_000)
 }
 const relatief: Record<string, string> = { '-1': 'Gisteren', '0': 'Vandaag', '1': 'Morgen', '2': 'Overmorgen' }
-type Filter = 'rond' | 'nietGepland' | 'alles'
 
 // Group lines per (sub)project while keeping their order.
 function perGroep<T extends { groep?: string }>(lijst: T[]) {
@@ -68,15 +67,15 @@ export default function Veld() {
   const openId = zoek.bon ?? null
   const zetOpenId = (id: string | null) => navigeer({ to: '/veld', search: id ? { bon: id } : {} })
   const { data: bonnen } = useQuery({ queryKey: ['werkbonnen-mijn'], queryFn: () => api.get<WerkbonRij[]>('/werkbonnen/mijn') })
-  // Field staff start on yesterday to the day after tomorrow; planning and the administrator on everything (TS-09 L02).
-  const { data: mij } = useQuery({ queryKey: ['mij'], queryFn: () => api.get<{ rollen: string[] }>('/medewerkers/mij'), staleTime: 5 * 60_000 })
-  const kantoor = !!mij?.rollen?.some(x => x === 'planning' || x === 'beheerder')
-  const [filterKeuze, zetFilter] = useState<Filter | null>(null)
-  const filter: Filter = filterKeuze ?? (kantoor ? 'alles' : 'rond')
-  const zichtbaar = (bonnen ?? []).filter(b => {
-    const v = verschil(dagVan(b))
-    return filter === 'alles' ? true : filter === 'nietGepland' ? v === null : v !== null && v >= -1 && v <= 2
-  }).sort((a, b) => (a.geplandStart ?? '9999').localeCompare(b.geplandStart ?? '9999'))
+  // Always yesterday to the day after tomorrow as four day columns, no filter (Tom 10 dec, TS-09 L12).
+  const dagen = [-1, 0, 1, 2].map(v => {
+    const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + v)
+    return {
+      v, datum: d,
+      bonnen: (bonnen ?? []).filter(b => verschil(dagVan(b)) === v)
+        .sort((a, b) => (a.geplandStart ?? '9999').localeCompare(b.geplandStart ?? '9999'))
+    }
+  })
   const losseId = openId && !(bonnen ?? []).some(b => b.id === openId) ? openId : null
   const { data: losseBon } = useQuery({
     queryKey: ['werkbon', losseId],
@@ -203,43 +202,42 @@ export default function Veld() {
       {ok && <div className="mb-4"><Melding soort="ok" onSluit={() => zetOk(undefined)}>{ok}</Melding></div>}
 
       {!bon ? (
-        <>
-        <div className="mb-4">
-          <Schakelaar<Filter> label="Welke bonnen" waarde={filter} onKies={zetFilter}
-            opties={[{ waarde: 'rond', label: 'Gisteren tot overmorgen' }, { waarde: 'nietGepland', label: 'Niet ingepland' }, { waarde: 'alles', label: 'Alles' }]} />
-        </div>
-        {zichtbaar.length === 0 ? (
-          <LegeStaat titel="Geen bonnen" tekst={filter === 'rond' ? 'Er staan geen bonnen gepland van gisteren tot overmorgen.' : 'Er zijn hier geen open bonnen.'} />
-        ) : (
-          <table className="w-full border-separate border-spacing-0">
-            <thead><tr>
-              <Th>Dossier</Th><Th>Klant</Th><Th>Type</Th><Th>Werfadres</Th><Th>Gepland</Th><Th>Mensen</Th><Th rechts>Status</Th>
-            </tr></thead>
-            <tbody>
-              {zichtbaar.map(b => {
-                const v = verschil(dagVan(b))
-                const vandaag = v === 0
-                return (
-                <tr key={b.id} className={clsx(rijKlik, vandaag && '[&>td]:bg-[#F6EEE2] [&>td:first-child]:border-l-[3px] [&>td:first-child]:border-l-bronze-500')} onClick={() => openBon(b)}>
-                  <Td className="font-semibold">{b.project?.nummer ?? '—'}</Td>
-                  <Td className="font-semibold">{weergaveNaam(b.project?.klant)}</Td>
-                  <Td>{werkbonTitel(b)}</Td>
-                  <Td className="max-w-72 truncate text-inkt-muted">{b.project?.werfadres}</Td>
-                  <Td className="whitespace-nowrap">
-                    {v !== null && relatief[String(v)] && (
-                      <span className={clsx('mr-2 rounded-chip px-1.5 py-0.5 text-[11px] font-semibold', vandaag ? 'bg-bronze-500 text-stone2-50' : 'bg-inkt/[.06] text-inkt-muted')}>{relatief[String(v)]}</span>
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {dagen.map(dag => (
+            <section key={dag.v} className={clsx('flex min-h-64 flex-col rounded-card border',
+              dag.v === 0 ? 'border-bronze-500/50 bg-[#F6EEE2]' : 'border-inkt/[.07] bg-vlak-surface')}>
+              <header className={clsx('flex items-baseline justify-between rounded-t-card px-4 py-3',
+                dag.v === 0 ? 'bg-bronze-600 text-white' : 'border-b border-inkt/[.07]')}>
+                <span className="font-semibold">{relatief[String(dag.v)]}</span>
+                <span className={clsx('text-sm', dag.v === 0 ? 'text-[#F1E6CF]' : 'text-inkt-muted')}>
+                  {new Intl.DateTimeFormat('nl-BE', { weekday: 'short', day: '2-digit', month: 'short' }).format(dag.datum)}</span>
+              </header>
+              <div className="flex-1 space-y-2 p-3">
+                {dag.bonnen.length === 0 ? <p className="px-1 py-2 text-sm text-inkt-faint">Geen werkbonnen</p> : dag.bonnen.map(b => (
+                  <button key={b.id} type="button" onClick={() => openBon(b)}
+                    className="focusring block w-full rounded-control border border-inkt/[.08] bg-vlak-raised p-3 text-left shadow-sm transition hover:border-bronze-500/40 hover:bg-bronze-500/[.05]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-inkt">
+                        {b.geplandStart ? `${uurTekst(b.geplandStart)}${b.geplandEind ? ` tot ${uurTekst(b.geplandEind)}` : ''}` : 'Hele dag'}</span>
+                      <Badge status={b.status} />
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-chip bg-bronze-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-bronze-600">{werkbonTitel(b)}</span>
+                      <span className="text-xs text-inkt-muted">Dossier {b.project?.nummer ?? '—'}</span>
+                    </div>
+                    <div className="mt-1 truncate font-semibold text-inkt-body">{weergaveNaam(b.project?.klant)}</div>
+                    <div className="truncate text-sm text-inkt-muted">{b.project?.werfadres}</div>
+                    {(b.mensen?.length ?? 0) > 0 && (
+                      <div className="mt-1.5 flex flex-wrap gap-x-2.5 gap-y-0.5 text-xs text-inkt-body">
+                        {b.mensen!.map(m => <span key={m.id} className="inline-flex items-center gap-1"><User size={12} strokeWidth={2.2} />{m.naam}</span>)}
+                      </div>
                     )}
-                    {b.geplandStart || b.uitvoeringsdatum ? geplandTekst(b) : <span className="text-inkt-faint">Nog niet ingepland</span>}
-                  </Td>
-                  <Td className="max-w-56 truncate text-inkt-body">{b.mensen?.length ? b.mensen.map(m => m.naam).join(', ') : <span className="text-inkt-faint">—</span>}</Td>
-                  <Td className="text-right"><Badge status={b.status} /></Td>
-                </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        )}
-        </>
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
       ) : (
         <div className="space-y-6">
           <div className="flex items-center justify-between">
