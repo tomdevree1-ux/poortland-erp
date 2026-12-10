@@ -404,6 +404,11 @@ export default function OfferteEditor() {
   return (
     <>
       <PaginaKop eyebrow={`${docNaam} · versie ${offerte.versieOfferte}`} titel={offerte.nummer}
+        // De herkomst naast het nummer (Tom 10 dec, TS-05 L38).
+        naTitel={!raming && omzetting?.raming ? (
+          <Link to="/offertes/$offerteId" params={{ offerteId: omzetting.raming.id }}
+            className="focusring rounded-control text-sm text-inkt-muted hover:text-bronze-600 hover:underline">Uit prijsraming {omzetting.raming.nummer} ↗</Link>
+        ) : undefined}
         actie={bewerkModus ? undefined : (
           <div className="flex items-center gap-2">
             {/* Bewerken via het potlood (platformregel); geen aparte omzetstap meer: een bewaard document is de offerte (Tom 6 dec). */}
@@ -423,10 +428,6 @@ export default function OfferteEditor() {
               ? <Link to="/offertes/$offerteId" params={{ offerteId: omzetting.offerte.id }}
                   className="focusring rounded-control px-3 py-2 text-sm font-semibold text-bronze-600 hover:bg-bronze-500/10">Bekijk offerte {omzetting.offerte.nummer} ↗</Link>
               : omzetting && <Knop variant="primair" onClick={() => zetOmzetOpen(true)}>Omzetten naar offerte</Knop>)}
-            {!raming && omzetting?.raming && (
-              <Link to="/offertes/$offerteId" params={{ offerteId: omzetting.raming.id }}
-                className="focusring rounded-control px-3 py-2 text-sm text-inkt-muted hover:bg-bronze-500/10 hover:text-bronze-600">Uit prijsraming {omzetting.raming.nummer}</Link>
-            )}
             {!raming && (offerte.status === 'nieuw' || offerte.status === 'verzonden' || offerte.status === 'verlopen') && <Knop variant={offerte.status === 'nieuw' ? 'neutraal' : 'primair'} onClick={() => zetAkkoordOpen(true)}>Akkoord klant ↗</Knop>}
             {offerte.status === 'verzonden' && <Knop variant="ghost" onClick={() => zetWeigerOpen(true)}>Weigeren</Knop>}
           </div>

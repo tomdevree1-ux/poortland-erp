@@ -457,12 +457,15 @@ export function Eyebrow({ children }: { children: ReactNode }) {
   return <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-bronze-600">{children}</div>
 }
 
-export function PaginaKop({ eyebrow, titel, actie }: { eyebrow?: string; titel: string; actie?: ReactNode }) {
+export function PaginaKop({ eyebrow, titel, actie, naTitel }: { eyebrow?: string; titel: string; actie?: ReactNode; naTitel?: ReactNode }) {
   return (
     <div className="mb-6 flex items-end justify-between gap-4">
       <div>
         {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
-        <h1 className="mt-1 text-[32px] font-medium leading-none tracking-tight text-inkt">{titel}</h1>
+        <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <h1 className="text-[32px] font-medium leading-none tracking-tight text-inkt">{titel}</h1>
+          {naTitel}
+        </div>
       </div>
       {actie}
     </div>
