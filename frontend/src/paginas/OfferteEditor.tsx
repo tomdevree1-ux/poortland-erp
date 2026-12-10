@@ -91,6 +91,20 @@ export default function OfferteEditor() {
   const { offerteId } = useParams({ from: '/app/offertes/$offerteId' })
   const qc = useQueryClient()
   const { data: offerte } = useQuery({ queryKey: ['offerte', offerteId], queryFn: () => api.get<Offerte>(`/offertes/${offerteId}`) })
+  // Verband raming en offerte (Tom 9 dec, TS-05 L28): naar welke offerte deze raming omgezet werd,
+  // of uit welke raming deze offerte komt.
+  const { data: omzetting } = useQuery({
+    queryKey: ['offerte-omzetting', offerteId],
+    queryFn: () => api.get<{ offerte?: { id: string; nummer: string } | null; raming?: { id: string; nummer: string } | null }>(`/offertes/${offerteId}/omzetting`),
+    enabled: !!offerte && (offerte.soort === 'prijsraming' || !!offerte.uitRamingId)
+  })
+  const [omzetOpen, zetOmzetOpen] = useState(false)
+  const navigeerOm = useNavigate()
+  const omzetten = useMutation({
+    mutationFn: () => api.post<Offerte>(`/offertes/${offerteId}/naar-offerte`),
+    onSuccess: o => { zetOmzetOpen(false); qc.invalidateQueries(); navigeerOm({ to: '/offertes/$offerteId', params: { offerteId: o.id }, search: { bewerk: true } }) },
+    onError: f => { zetOmzetOpen(false); zetFout((f as Error).message) }
+  })
   const { data: fotos } = useQuery({ queryKey: ['offerte-fotos', offerteId], queryFn: () => api.get<OfferteFoto[]>(`/offertes/${offerteId}/fotos`) })
   const [regels, zetRegels] = useState<Offerteregel[]>([])
   const [kortingSoort, zetKortingSoort] = useState<KortingSoort>('procent')
@@ -357,6 +371,8 @@ export default function OfferteEditor() {
   }
 
   if (!offerte) return null
+  const raming = offerte.soort === 'prijsraming'
+  const docNaam = raming ? 'Prijsraming' : 'Offerte'
   // Het potlood ook rechtsboven op elke kaart, zoals bovenaan de pagina (Tom 8 dec).
   const kaartPotlood = !bewerkModus && (magBewerken || magVersie)
     ? <PotloodKnop onClick={() => zetBewerkModus(true)} label={magVersie ? 'Wijzigen in een nieuwe versie' : 'Offerte bewerken'} />
@@ -369,11 +385,11 @@ export default function OfferteEditor() {
 
   return (
     <>
-      <PaginaKop eyebrow={`Offerte · versie ${offerte.versieOfferte}`} titel={offerte.nummer}
+      <PaginaKop eyebrow={`${docNaam} · versie ${offerte.versieOfferte}`} titel={offerte.nummer}
         actie={bewerkModus ? undefined : (
           <div className="flex items-center gap-2">
             {/* Bewerken via het potlood (platformregel); geen aparte omzetstap meer: een bewaard document is de offerte (Tom 6 dec). */}
-            {(magBewerken || magVersie) && <PotloodKnop onClick={() => zetBewerkModus(true)} label={magVersie ? 'Wijzigen in een nieuwe versie' : 'Offerte bewerken'} />}
+            {(magBewerken || magVersie) && <PotloodKnop onClick={() => zetBewerkModus(true)} label={magVersie ? 'Wijzigen in een nieuwe versie' : `${docNaam} bewerken`} />}
             {/* PDF als icoon in dezelfde lijn als potlood en vliegertje (Tom 7 dec). */}
             <button type="button" onClick={() => api.bekijk(`/offertes/${offerte.id}/pdf`).catch(f => zetFout((f as Error).message))} aria-label="PDF bekijken" title="PDF bekijken"
               className="focusring flex h-8 w-8 items-center justify-center rounded-control text-inkt-muted hover:bg-bronze-500/10 hover:text-bronze-600">
@@ -384,7 +400,16 @@ export default function OfferteEditor() {
                 className="focusring flex h-8 w-8 items-center justify-center rounded-control text-inkt-muted hover:bg-bronze-500/10 hover:text-bronze-600">
                 <Send size={15} strokeWidth={1.8} />
               </button>}
-            {(offerte.status === 'nieuw' || offerte.status === 'verzonden' || offerte.status === 'verlopen') && <Knop variant={offerte.status === 'nieuw' ? 'neutraal' : 'primair'} onClick={() => zetAkkoordOpen(true)}>Akkoord klant ↗</Knop>}
+            {/* Een raming kan één keer een offerte worden; akkoord enkel op een offerte (Tom 9 dec). */}
+            {raming && (omzetting?.offerte
+              ? <Link to="/offertes/$offerteId" params={{ offerteId: omzetting.offerte.id }}
+                  className="focusring rounded-control px-3 py-2 text-sm font-semibold text-bronze-600 hover:bg-bronze-500/10">Bekijk offerte {omzetting.offerte.nummer} ↗</Link>
+              : omzetting && <Knop variant="primair" onClick={() => zetOmzetOpen(true)}>Omzetten naar offerte</Knop>)}
+            {!raming && omzetting?.raming && (
+              <Link to="/offertes/$offerteId" params={{ offerteId: omzetting.raming.id }}
+                className="focusring rounded-control px-3 py-2 text-sm text-inkt-muted hover:bg-bronze-500/10 hover:text-bronze-600">Uit prijsraming {omzetting.raming.nummer}</Link>
+            )}
+            {!raming && (offerte.status === 'nieuw' || offerte.status === 'verzonden' || offerte.status === 'verlopen') && <Knop variant={offerte.status === 'nieuw' ? 'neutraal' : 'primair'} onClick={() => zetAkkoordOpen(true)}>Akkoord klant ↗</Knop>}
             {offerte.status === 'verzonden' && <Knop variant="ghost" onClick={() => zetWeigerOpen(true)}>Weigeren</Knop>}
           </div>
         )} />
@@ -446,7 +471,7 @@ export default function OfferteEditor() {
 
         {/* Project en offertelijnen in één blok (Tom 8 dec): eerst het project (voorstel op de offerte
             of het project zelf, TS-05 L19), dan de lijnen per (sub)project. */}
-        <Paneel titel="Project en offertelijnen" actie={kaartPotlood}>
+        <Paneel titel={raming ? 'Project en ramingslijnen' : 'Project en offertelijnen'} actie={kaartPotlood}>
           {offerte && <ProjectvoorstelPaneel ref={voorstel} offerte={offerte} bewerkbaar={bewerkbaar} onGroepen={zetGroepen} zonderKader lijnen={lijnenVoor}
             aantalLijnen={g => regels.filter(r => groepVan(r) === g && r.omschrijving.trim()).length}
             onGroepWeg={(weg, nieuwHoofd) => {
@@ -471,7 +496,7 @@ export default function OfferteEditor() {
         </Paneel>
 
         {/* Opmerking als apart blok onder de offertelijnen, op de plaats van de foto's (Tom 6 dec). */}
-        <Paneel titel="Opmerking op de offerte" actie={kaartPotlood}>
+        <Paneel titel={raming ? 'Opmerking op de prijsraming' : 'Opmerking op de offerte'} actie={kaartPotlood}>
           <TekstVak optioneel disabled={!bewerkbaar} value={opmerking}
             onChange={e => zetOpmerking(e.target.value)} rows={4} />
         </Paneel>
@@ -505,6 +530,19 @@ export default function OfferteEditor() {
       </div>
 
       <VerzendWizard offerteId={offerte.id} open={verzendOpen} onSluit={() => zetVerzendOpen(false)} />
+      <Modaal open={omzetOpen} titel="Omzetten naar offerte" onSluit={() => zetOmzetOpen(false)}>
+        <div className="space-y-4 text-sm">
+          <p className="text-inkt-body">
+            Van <span className="font-semibold text-inkt">{offerte.nummer} versie {offerte.versieOfferte}</span> maak je een offerte met een eigen
+            nummer. Projecten, subprojecten, lijnen, prijzen, kortingen, foto's, bijlagen en opmerking gaan mee; daarna pas je de offerte vrij aan.
+            De prijsraming blijft bestaan en blijft los bewerkbaar. Omzetten kan één keer.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Knop type="button" variant="ghost" onClick={() => zetOmzetOpen(false)}>Annuleren</Knop>
+            <Knop variant="primair" disabled={omzetten.isPending} onClick={() => omzetten.mutate()}>{omzetten.isPending ? 'Bezig…' : 'Omzetten'}</Knop>
+          </div>
+        </div>
+      </Modaal>
       <Modaal open={weigerOpen} titel="Offerte geweigerd" onSluit={() => zetWeigerOpen(false)}>
         <form className="space-y-4" onSubmit={e => { e.preventDefault(); weigeren.mutate() }}>
           <TekstVak label="Reden van de klant" value={reden} onChange={e => zetReden(e.target.value)} required />

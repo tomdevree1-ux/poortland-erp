@@ -39,6 +39,10 @@ public class OffertesController(OfferteService service) : ControllerBase
     [VereistRol("verkoop")]
     public async Task<IActionResult> NaarOfferte(Guid id) => Ok(await service.ZetOmNaarOfferte(id));
 
+    // Raming en offerte: naar welke offerte een raming omgezet werd, of uit welke raming een offerte komt.
+    [HttpGet("offertes/{id:guid}/omzetting")]
+    public async Task<IActionResult> Omzetting(Guid id) => Ok(await service.Omzetting(id));
+
     [HttpPost("offertes/{id:guid}/nieuwe-versie")]
     [VereistRol("verkoop")]
     public async Task<IActionResult> NieuweVersie(Guid id) => Ok(await service.NieuweVersie(id));

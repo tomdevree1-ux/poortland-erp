@@ -39,7 +39,7 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
                 // Inschatting van de plaatsing per (sub)project (0080, 0081), voor de planning (Tom 7 dec).
                 Inschatting = db.RubriekKenmerken.Where(k => k.ProjectId == p.Id && k.Rubriek == "opdracht" && k.VerwijderdOp == null)
                     .Select(k => new { k.SubprojectId, k.AantalPlaatsers, k.DagenWerk, k.UrenWerk, k.Transport }).ToList(),
-                OfferteWaarde = p.Offertes.Where(o => o.VerwijderdOp == null)
+                OfferteWaarde = p.Offertes.Where(o => o.VerwijderdOp == null && o.Soort == OfferteSoort.Offerte)
                     .OrderByDescending(o => o.VersieOfferte)
                     .Select(o => (decimal?)o.TotaalExclBtw).FirstOrDefault()
             })

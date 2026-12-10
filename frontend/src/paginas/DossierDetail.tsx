@@ -28,7 +28,7 @@ interface DossierShell { dossier: { id: string; nummer: number; klant: Klant }; 
 interface DossierFinancieel {
   projecten: { id: string; nummer?: number; naam?: string; volgnummer: number }[]
   offertes: { id: string; nummer: string; versieOfferte: number; soort: string; status: string; offerteDatum: string
-    geldigTot: string; totaalExclBtw: number; projectId?: string; leadId?: string; signature?: Signature | null }[]
+    geldigTot: string; totaalExclBtw: number; projectId?: string; leadId?: string; uitRamingId?: string | null; signature?: Signature | null }[]
   orders: { id: string; offerteId: string; datumGoedkeuring: string; status: string }[]
   facturen: { id: string; soort: 'eind' | 'voorschot'; status: string; totaalExclBtw: number; totaalInclBtw: number
     exactNummer?: string; aangemaaktOp: string; gefactureerdOp?: string; projectId: string }[]
@@ -99,12 +99,21 @@ export default function DossierDetail() {
     // Zonder dit bleef het venster gewoon staan bij een fout en leek er niets te gebeuren.
     onError: f => zetBonFout(f instanceof Error ? f.message : 'Er ging iets mis.')
   })
-  // Prijsraming (nog zonder plaatsbezoek) of meteen een offerte na opmeting.
+  // Prijsraming of prijsofferte op dit project (Tom 9 dec, TS-05 L28).
   const maakOfferte = useMutation({
     mutationFn: (soort: 'prijsraming' | 'offerte' = 'offerte') =>
       api.post<Offerte>(`/projecten/${projectId}/offertes`, { taal: null, soort }),
-    onSuccess: o => { qc.invalidateQueries({ queryKey: ['dossier', projectId] }); navigeer({ to: '/offertes/$offerteId', params: { offerteId: o.id }, search: { bewerk: true } }) }
+    onSuccess: o => { qc.invalidateQueries(); navigeer({ to: '/offertes/$offerteId', params: { offerteId: o.id }, search: { bewerk: true } }) },
+    onError: f => zetOmzetFout((f as Error).message)
   })
+  // Een prijsraming één keer omzetten naar een offerte; de raming blijft los bewerkbaar.
+  const [omzetten, zetOmzetten] = useState<{ id: string; nummer: string; versieOfferte: number } | null>(null)
+  const zetOm = useMutation({
+    mutationFn: (id: string) => api.post<Offerte>(`/offertes/${id}/naar-offerte`),
+    onSuccess: o => { zetOmzetten(null); qc.invalidateQueries(); navigeer({ to: '/offertes/$offerteId', params: { offerteId: o.id }, search: { bewerk: true } }) },
+    onError: f => { zetOmzetten(null); zetOmzetFout((f as Error).message) }
+  })
+  const [omzetFout, zetOmzetFout] = useState<string>()
 
   // Contactmoment rechtstreeks vanaf het dossier loggen (zelfde record als op de klantfiche).
   const [momentOpen, zetMomentOpen] = useState(false)
@@ -184,7 +193,7 @@ export default function DossierDetail() {
   const tabs = [
     ['globaal', 'Projecten'],
     ['communicatie', 'Communicatie'],
-    ['offertes', `Offertes (${(fin ? groepeerVersies(fin.offertes) : groepeerVersies(offertes)).length})`],
+    ['offertes', `Ramingen en offertes (${(fin ? groepeerVersies(fin.offertes) : groepeerVersies(offertes)).length})`],
     ['facturatie', `Facturatie (${fin?.facturen.length ?? 0})`]
   ] as const
   const projectNaam = (id?: string) => {
@@ -388,51 +397,91 @@ export default function DossierDetail() {
       {tab === 'productie' && <ProductieTab projectId={projectId} />}
 
       {tab === 'offertes' && (
-        <>
-          <p className="mb-3 text-sm text-inkt-muted">Alle ramingen en offertes van dit dossier, over alle projecten heen.</p>
-          <table className="w-full border-separate border-spacing-0">
-            <thead><tr><Th>Nummer</Th><Th>Project</Th><Th>Soort</Th><Th>Datum</Th><Th>Status</Th><Th>Order</Th><Th rechts>Totaal excl.</Th><Th /></tr></thead>
-            <tbody>
-              {/* Eén rij per offertenummer, oudere versies via het pijltje (TS-05 L13). */}
-              {groepeerVersies(fin?.offertes ?? []).flatMap(({ laatste, ouder }) => [laatste, ...(offerteOpen === laatste.nummer ? ouder : [])].map((o, i) => {
-                const ord = fin?.orders.find(x => x.offerteId === o.id)
-                const oud = i > 0
-                return (
-                  <tr key={o.id} className={clsx(rijKlik, oud && 'bg-inkt/[.02] text-inkt-muted')}
-                    onClick={() => navigeer({ to: '/offertes/$offerteId', params: { offerteId: o.id } })}>
-                    <Td className={oud ? 'pl-8' : 'font-semibold'}>
-                      <span className="inline-flex items-center gap-1">
-                        {oud ? <span>v{o.versieOfferte}</span>
-                          : <>{o.nummer} <span className="font-normal text-inkt-muted">v{o.versieOfferte}</span></>}
-                        {!oud && ouder.length > 0 && (
-                          <button type="button" aria-expanded={offerteOpen === o.nummer}
-                            aria-label={offerteOpen === o.nummer ? 'Vorige versies verbergen' : 'Vorige versies tonen'}
-                            title={offerteOpen === o.nummer ? 'Vorige versies verbergen' : `Vorige versies tonen (${ouder.length})`}
-                            onClick={e => { e.stopPropagation(); zetOfferteOpen(offerteOpen === o.nummer ? null : o.nummer) }}
-                            className="focusring ml-1 flex h-7 w-7 items-center justify-center rounded-control text-inkt-muted hover:bg-bronze-500/10 hover:text-bronze-600">
-                            <ChevronDown size={15} strokeWidth={1.8} className={clsx('transition', offerteOpen === o.nummer && 'rotate-180')} />
-                          </button>
-                        )}
-                      </span>
-                    </Td>
-                    <Td>{projectNaam(o.projectId)}</Td>
-                    <Td>{o.soort === 'prijsraming' ? 'Prijsraming' : 'Offerte'}</Td>
-                    <Td className="whitespace-nowrap">{datum(o.offerteDatum)}</Td>
-                    <Td><span className="flex flex-wrap items-center gap-1.5"><Badge status={o.status} /><SignatureLabel signature={o.signature} quoteId={o.id} /></span></Td>
-                    <Td className="whitespace-nowrap">{ord ? <>{datum(ord.datumGoedkeuring)} · <Badge status={ord.status} /></> : leeg(null)}</Td>
-                    <Td rechts>{euro(o.totaalExclBtw)}</Td>
-                    {/* Bewerken, pdf, verzenden, akkoord of weigeren en nieuwe versie rechtstreeks vanuit de tabel (Tom 7 dec). */}
-                    <Td className="w-px whitespace-nowrap">
-                      <OfferteRijActies offerte={o}
-                        onGewijzigd={() => qc.invalidateQueries({ queryKey: ['dossier-financieel', dossierId] })} />
-                    </Td>
-                  </tr>
-                )
-              }))}
-              {fin && !fin.offertes.length && <tr><Td className="text-inkt-muted">Nog geen offertes in dit dossier.</Td></tr>}
-            </tbody>
-          </table>
-        </>
+        <div className="space-y-8">
+          {omzetFout && <Melding soort="fout" onSluit={() => zetOmzetFout(undefined)}>{omzetFout}</Melding>}
+          {/* Prijsramingen en offertes als twee aparte blokken, elk met een eigen knop (Tom 9 dec, TS-05 L28). */}
+          {(['prijsraming', 'offerte'] as const).map(soort => {
+            const raming = soort === 'prijsraming'
+            const lijst = (fin?.offertes ?? []).filter(o => o.soort === soort)
+            const groepen = groepeerVersies(lijst)
+            const omgezetNaar = (ids: string[]) => (fin?.offertes ?? []).filter(o => o.soort === 'offerte' && o.uitRamingId && ids.includes(o.uitRamingId))
+              .sort((a, b) => b.versieOfferte - a.versieOfferte)[0]
+            return (
+              <section key={soort}>
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <h2 className="text-base font-semibold text-inkt">{raming ? 'Prijsramingen' : 'Offertes'} <span className="font-normal text-inkt-muted">({groepen.length})</span></h2>
+                  <Knop variant="secundair" disabled={maakOfferte.isPending} onClick={() => maakOfferte.mutate(soort)}>
+                    {raming ? 'Prijsraming maken ↗' : 'Prijsofferte maken ↗'}</Knop>
+                </div>
+                <table className="w-full border-separate border-spacing-0">
+                  <thead><tr><Th>Nummer</Th><Th>Project</Th><Th>Datum</Th><Th>Status</Th><Th>{raming ? 'Offerte' : 'Order'}</Th><Th rechts>Totaal excl.</Th><Th /></tr></thead>
+                  <tbody>
+                    {/* Eén rij per nummer, oudere versies via het pijltje (TS-05 L13). */}
+                    {groepen.flatMap(({ laatste, ouder }) => [laatste, ...(offerteOpen === laatste.nummer ? ouder : [])].map((o, i) => {
+                      const ord = fin?.orders.find(x => x.offerteId === o.id)
+                      const oud = i > 0
+                      const off = raming && !oud ? omgezetNaar([laatste, ...ouder].map(x => x.id)) : undefined
+                      return (
+                        <tr key={o.id} className={clsx(rijKlik, oud && 'bg-inkt/[.02] text-inkt-muted')}
+                          onClick={() => navigeer({ to: '/offertes/$offerteId', params: { offerteId: o.id } })}>
+                          <Td className={oud ? 'pl-8' : 'font-semibold'}>
+                            <span className="inline-flex items-center gap-1">
+                              {oud ? <span>v{o.versieOfferte}</span>
+                                : <>{o.nummer} <span className="font-normal text-inkt-muted">v{o.versieOfferte}</span></>}
+                              {!oud && ouder.length > 0 && (
+                                <button type="button" aria-expanded={offerteOpen === o.nummer}
+                                  aria-label={offerteOpen === o.nummer ? 'Vorige versies verbergen' : 'Vorige versies tonen'}
+                                  title={offerteOpen === o.nummer ? 'Vorige versies verbergen' : `Vorige versies tonen (${ouder.length})`}
+                                  onClick={e => { e.stopPropagation(); zetOfferteOpen(offerteOpen === o.nummer ? null : o.nummer) }}
+                                  className="focusring ml-1 flex h-7 w-7 items-center justify-center rounded-control text-inkt-muted hover:bg-bronze-500/10 hover:text-bronze-600">
+                                  <ChevronDown size={15} strokeWidth={1.8} className={clsx('transition', offerteOpen === o.nummer && 'rotate-180')} />
+                                </button>
+                              )}
+                            </span>
+                          </Td>
+                          <Td>{projectNaam(o.projectId)}</Td>
+                          <Td className="whitespace-nowrap">{datum(o.offerteDatum)}</Td>
+                          <Td><span className="flex flex-wrap items-center gap-1.5"><Badge status={o.status} />{!raming && <SignatureLabel signature={o.signature} quoteId={o.id} />}</span></Td>
+                          <Td className="whitespace-nowrap">
+                            {raming
+                              ? (oud ? null : off
+                                ? <button type="button" className="font-semibold text-bronze-600 hover:underline"
+                                    onClick={e => { e.stopPropagation(); navigeer({ to: '/offertes/$offerteId', params: { offerteId: off.id } }) }}>Bekijk {off.nummer}</button>
+                                : <button type="button" className="font-semibold text-bronze-600 hover:underline"
+                                    onClick={e => { e.stopPropagation(); zetOmzetten(o) }}>Omzetten naar offerte</button>)
+                              : ord ? <>{datum(ord.datumGoedkeuring)} · <Badge status={ord.status} /></> : leeg(null)}
+                          </Td>
+                          <Td rechts>{euro(o.totaalExclBtw)}</Td>
+                          {/* Bewerken, pdf, verzenden, akkoord (enkel offerte) en nieuwe versie (Tom 7 dec). */}
+                          <Td className="w-px whitespace-nowrap">
+                            <OfferteRijActies offerte={o} raming={raming}
+                              onGewijzigd={() => qc.invalidateQueries({ queryKey: ['dossier-financieel', dossierId] })} />
+                          </Td>
+                        </tr>
+                      )
+                    }))}
+                    {fin && !groepen.length && <tr><Td className="text-inkt-muted">{raming ? 'Nog geen prijsramingen in dit dossier.' : 'Nog geen offertes in dit dossier.'}</Td></tr>}
+                  </tbody>
+                </table>
+              </section>
+            )
+          })}
+          <Modaal open={!!omzetten} titel="Omzetten naar offerte" onSluit={() => zetOmzetten(null)}>
+            {omzetten && (
+              <div className="space-y-4 text-sm">
+                <p className="text-inkt-body">
+                  Van <span className="font-semibold text-inkt">{omzetten.nummer} versie {omzetten.versieOfferte}</span> maak je een offerte met een eigen
+                  nummer. Projecten, subprojecten, lijnen, prijzen, kortingen, foto's, bijlagen en opmerking gaan mee; daarna pas je de offerte vrij aan.
+                  De prijsraming blijft bestaan en blijft los bewerkbaar. Omzetten kan één keer.
+                </p>
+                <div className="flex justify-end gap-2">
+                  <Knop type="button" variant="ghost" onClick={() => zetOmzetten(null)}>Annuleren</Knop>
+                  <Knop variant="primair" disabled={zetOm.isPending} onClick={() => zetOm.mutate(omzetten.id)}>{zetOm.isPending ? 'Bezig…' : 'Omzetten'}</Knop>
+                </div>
+              </div>
+            )}
+          </Modaal>
+        </div>
       )}
 
       {tab === 'facturatie' && (

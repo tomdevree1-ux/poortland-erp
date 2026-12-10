@@ -18,8 +18,7 @@ public record LeadOfferteAanInvoer(string OfferteAan);
 public record LeadWijziging(string? Naam, string? Voornaam, string? Email, string? Telefoon, string? EersteVraag,
     string? TypeAanvraag, string? KlantType, string? Bedrijfsnaam, string? BtwNummer,
     string? Straat, string? Postcode, string? Gemeente, string? GewensteTiming, DateOnly? Opvolgdatum,
-    decimal? Prijsindicatie, string? WizardGegevens, bool? WisPrijsindicatie = null,
-    DateOnly? PrijsindicatieDoorgegevenOp = null);
+    string? WizardGegevens);
 public record VerliesInvoer(string Reden);
 public record KolomInvoer(LeadStatus Status);
 
@@ -80,7 +79,7 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
         l.OpdrachtgeverKlantId,
         OpdrachtgeverNaam = l.OpdrachtgeverKlantId is { } o && og.TryGetValue(o, out var n) ? n : null,
         l.Id, l.Kanaal, l.Status, l.StatusManueel, l.EigenaarId, l.Naam, l.Voornaam, l.Email, l.Telefoon,
-        l.EersteVraag, l.Prijsindicatie, l.Opvolgdatum, l.TypeAanvraag, l.KlantType,
+        l.EersteVraag, l.Opvolgdatum, l.TypeAanvraag, l.KlantType,
         l.Bedrijfsnaam, l.BtwNummer, l.Straat, l.Postcode, l.Gemeente, l.GearchiveerdOp, l.OmgezetProjectId, l.AangemaaktOp
     };
 
@@ -106,7 +105,7 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
         var offertes = await db.Offertes.AsNoTracking()
             .Where(o => o.VerwijderdOp == null && (o.LeadId == id || (projectId != null && o.ProjectId == projectId)))
             .OrderByDescending(o => o.AangemaaktOp)
-            .Select(o => new { o.Id, o.Nummer, o.Soort, o.Status, o.VersieOfferte, o.TotaalInclBtw, o.ProjectId, o.AangemaaktOp })
+            .Select(o => new { o.Id, o.Nummer, o.Soort, o.Status, o.VersieOfferte, o.TotaalInclBtw, o.ProjectId, o.AangemaaktOp, o.UitRamingId })
             .ToListAsync();
         // How each quote was signed (online or manual), for the label in the list (0077).
         var signatures = await Domein.SignatureInfo.For(db, offertes.Select(o => o.Id));
@@ -120,12 +119,12 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
         return Ok(new
         {
             lead.Id, lead.KlantId, lead.Kanaal, lead.Status, lead.StatusManueel, lead.EigenaarId, lead.Opvolgdatum,
-            lead.Naam, lead.Voornaam, lead.Email, lead.Telefoon, lead.EersteVraag, lead.Prijsindicatie, lead.PrijsindicatieDoorgegevenOp,
+            lead.Naam, lead.Voornaam, lead.Email, lead.Telefoon, lead.EersteVraag,
             lead.VerliesReden, lead.OmgezetProjectId, lead.TypeAanvraag,
             lead.KlantType, lead.Bedrijfsnaam, lead.BtwNummer, lead.Straat, lead.Postcode, lead.Gemeente,
             lead.GewensteTiming, lead.PrivacyAkkoord, lead.PrivacyAkkoordOp, lead.WizardGegevens,
             lead.GearchiveerdOp, lead.AangemaaktOp, fotos, contactpersonen,
-            offertes = offertes.Select(o => new { o.Id, o.Nummer, o.Soort, o.Status, o.VersieOfferte, o.TotaalInclBtw, o.ProjectId, o.AangemaaktOp, signature = signatures.GetValueOrDefault(o.Id) }),
+            offertes = offertes.Select(o => new { o.Id, o.Nummer, o.Soort, o.Status, o.VersieOfferte, o.TotaalInclBtw, o.ProjectId, o.AangemaaktOp, o.UitRamingId, signature = signatures.GetValueOrDefault(o.Id) }),
             opdrachtgever, lead.OfferteAan,
             lead.UploadToken, lead.UploadTokenGeldigTot, lead.UploadLinkVerstuurdOp, tokenActief, fotoStatus,
             uploadUrl = lead.UploadToken == null ? null :
@@ -300,18 +299,6 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
         if (invoer.Gemeente is not null) lead.Gemeente = invoer.Gemeente;
         if (invoer.GewensteTiming is not null) lead.GewensteTiming = invoer.GewensteTiming;
         if (invoer.Opvolgdatum is { } datum) lead.Opvolgdatum = datum;
-        // Richtprijs leegmaken kan expliciet; een ingevulde richtprijs telt als prijsraming.
-        if (invoer.WisPrijsindicatie == true) { lead.Prijsindicatie = null; lead.PrijsindicatieDoorgegevenOp = null; }
-        else if (invoer.Prijsindicatie is { } prijs)
-        {
-            lead.Prijsindicatie = prijs;
-            // Standaard vandaag, tenzij een andere dag gekozen werd.
-            lead.PrijsindicatieDoorgegevenOp = invoer.PrijsindicatieDoorgegevenOp
-                ?? lead.PrijsindicatieDoorgegevenOp ?? DateOnly.FromDateTime(DateTime.Today);
-        }
-        if (invoer.WisPrijsindicatie != true && invoer.Prijsindicatie is null && invoer.PrijsindicatieDoorgegevenOp is { } dag
-            && lead.Prijsindicatie is not null)
-            lead.PrijsindicatieDoorgegevenOp = dag;
         if (invoer.WizardGegevens is not null) lead.WizardGegevens = invoer.WizardGegevens;
         await service.HerberekenKolom(lead);
         // SSOT: heeft de lead al een klant, dan gaan gewijzigde contactgegevens ook naar

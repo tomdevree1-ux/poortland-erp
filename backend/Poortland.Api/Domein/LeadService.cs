@@ -13,13 +13,14 @@ public class LeadService(PoortlandDbContext db, ClaimsContext claims)
 {
     /* TS-04 sectie 3: de kolom volgt uit wat er op de lead hangt. Valt een lead in
        meer dan een fase, dan telt de verste: gewonnen > prijsofferte > prijsraming > nieuw.
-       Een ingevulde richtprijs telt als prijsraming (beslissing Tom 2026-12-06). */
+       Een prijsraming telt pas zodra ze verzonden is; een concept laat de lead op Nieuw
+       (Tom 9 dec, TS-04 L18). Het losse bedrag op de lead bestaat niet meer. */
     public static LeadStatus Afleiden(Lead lead, IReadOnlyCollection<Offerte> offertes)
     {
         var actief = offertes.Where(o => o.VerwijderdOp == null).ToList();
         if (actief.Any(o => o.Status == OfferteStatus.Goedgekeurd)) return LeadStatus.Gewonnen;
         if (actief.Any(o => o.Soort == OfferteSoort.Offerte)) return LeadStatus.Prijsofferte;
-        if (lead.Prijsindicatie is not null || actief.Any(o => o.Soort == OfferteSoort.Prijsraming)) return LeadStatus.Prijsraming;
+        if (actief.Any(o => o.Soort == OfferteSoort.Prijsraming && o.Status != OfferteStatus.Nieuw)) return LeadStatus.Prijsraming;
         return LeadStatus.Nieuw;
     }
 

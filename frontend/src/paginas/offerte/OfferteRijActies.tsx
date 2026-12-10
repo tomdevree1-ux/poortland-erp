@@ -17,8 +17,10 @@ type Rij = { id: string; nummer: string; versieOfferte: number; status: string; 
 
 const knopCls = 'focusring flex h-8 w-8 items-center justify-center rounded-control text-inkt-muted hover:bg-bronze-500/10 hover:text-bronze-600 disabled:opacity-40'
 
-export default function OfferteRijActies({ offerte, magBewerken = true, onGewijzigd }:
-  { offerte: Rij; magBewerken?: boolean; onGewijzigd?: () => void }) {
+export default function OfferteRijActies({ offerte, magBewerken = true, onGewijzigd, raming }:
+  { offerte: Rij; magBewerken?: boolean; onGewijzigd?: () => void; raming?: boolean }) {
+  // Een prijsraming kent geen akkoord van de klant (Tom 9 dec, TS-05 L28).
+  const doc = raming ? 'Prijsraming' : 'Offerte'
   const qc = useQueryClient()
   const navigeer = useNavigate()
   const [verzendOpen, zetVerzendOpen] = useState(false)
@@ -53,7 +55,7 @@ export default function OfferteRijActies({ offerte, magBewerken = true, onGewijz
     // Klikken op een icoon opent de rij niet.
     <span className="flex items-center justify-end gap-0.5" onClick={e => e.stopPropagation()}>
       {magBewerken && s === 'nieuw' &&
-        <button type="button" className={knopCls} title="Offerte bewerken" aria-label="Offerte bewerken"
+        <button type="button" className={knopCls} title={`${doc} bewerken`} aria-label={`${doc} bewerken`}
           onClick={() => naarEditor(offerte.id, true)}><Pencil size={15} strokeWidth={1.8} /></button>}
       <button type="button" className={knopCls} title="PDF bekijken" aria-label="PDF bekijken"
         onClick={() => api.bekijk(`/offertes/${offerte.id}/pdf`).catch(f => zetFout((f as Error).message))}>
@@ -63,7 +65,7 @@ export default function OfferteRijActies({ offerte, magBewerken = true, onGewijz
           onClick={() => zetVerzendOpen(true)}><Send size={15} strokeWidth={1.8} /></button>}
       {/* Akkoord van de klant (Tom 8 dec): één venster voor e-mail, telefoon, papier ... met optioneel bewijs.
           Ook bij een offerte die buiten het platform verstuurd werd (nog Nieuw) of verlopen is. */}
-      {magBewerken && (s === 'nieuw' || s === 'verzonden' || s === 'verlopen') &&
+      {magBewerken && !raming && (s === 'nieuw' || s === 'verzonden' || s === 'verlopen') &&
         <button type="button" className={knopCls} title="Akkoord van de klant" aria-label="Akkoord van de klant"
           onClick={() => zetManueelOpen(true)}><Check size={16} strokeWidth={2} /></button>}
       {magBewerken && s === 'verzonden' && <>
@@ -78,7 +80,7 @@ export default function OfferteRijActies({ offerte, magBewerken = true, onGewijz
         <button type="button" className={knopCls} title="Getekend document openen" aria-label="Getekend document openen"
           onClick={() => openGetekend(offerte.id)}><FileCheck size={15} strokeWidth={1.8} /></button>}
       {magBewerken && s === 'nieuw' &&
-        <button type="button" className={knopCls.replace('hover:text-bronze-600', 'hover:text-corten-600')} title="Offerte verwijderen" aria-label="Offerte verwijderen"
+        <button type="button" className={knopCls.replace('hover:text-bronze-600', 'hover:text-corten-600')} title={`${doc} verwijderen`} aria-label={`${doc} verwijderen`}
           onClick={() => zetVerwijderOpen(true)}><Trash2 size={15} strokeWidth={1.8} /></button>}
 
       {manueelOpen && <ManueelVenster offerte={offerte} onSluit={() => zetManueelOpen(false)} onKlaar={() => { zetManueelOpen(false); klaar() }} />}
@@ -92,7 +94,7 @@ export default function OfferteRijActies({ offerte, magBewerken = true, onGewijz
           </div>
         </form>
       </Modaal>
-      <Modaal open={verwijderOpen} titel="Offerte verwijderen" onSluit={() => zetVerwijderOpen(false)}>
+      <Modaal open={verwijderOpen} titel={`${doc} verwijderen`} onSluit={() => zetVerwijderOpen(false)}>
         <p className="text-sm text-inkt-body">
           Ben je zeker dat je <span className="font-semibold text-inkt">{offerte.nummer} versie {offerte.versieOfferte}</span> wil verwijderen?
           Ze is nog niet verzonden en verdwijnt uit de lijst.

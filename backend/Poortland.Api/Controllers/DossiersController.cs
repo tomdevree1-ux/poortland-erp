@@ -46,7 +46,7 @@ public class DossiersController(PoortlandDbContext db) : ControllerBase
                 Subprojecten = db.Subprojecten.Where(s => s.ProjectId == p.Id && s.VerwijderdOp == null)
                     .OrderBy(s => s.Volgnummer).ThenBy(s => s.AangemaaktOp)
                     .Select(s => new { s.Id, s.Naam }).ToList(),
-                OfferteWaarde = p.Offertes.Where(o => o.VerwijderdOp == null)
+                OfferteWaarde = p.Offertes.Where(o => o.VerwijderdOp == null && o.Soort == OfferteSoort.Offerte)
                     .OrderByDescending(o => o.VersieOfferte)
                     .Select(o => (decimal?)o.TotaalExclBtw).FirstOrDefault()
             })
@@ -78,7 +78,7 @@ public class DossiersController(PoortlandDbContext db) : ControllerBase
             .Select(o => new
             {
                 o.Id, o.Nummer, o.VersieOfferte, o.Soort, o.Status, o.OfferteDatum, o.GeldigTot,
-                o.TotaalExclBtw, o.ProjectId, o.LeadId
+                o.TotaalExclBtw, o.ProjectId, o.LeadId, o.UitRamingId
             }).ToListAsync();
         var offerteIds = offertes.Select(o => o.Id).ToList();
         var orders = await db.Orders.AsNoTracking()
@@ -99,7 +99,7 @@ public class DossiersController(PoortlandDbContext db) : ControllerBase
             offertes = offertes.Select(o => new
             {
                 o.Id, o.Nummer, o.VersieOfferte, o.Soort, o.Status, o.OfferteDatum, o.GeldigTot,
-                o.TotaalExclBtw, o.ProjectId, o.LeadId, signature = signatures.GetValueOrDefault(o.Id)
+                o.TotaalExclBtw, o.ProjectId, o.LeadId, o.UitRamingId, signature = signatures.GetValueOrDefault(o.Id)
             })
         });
     }

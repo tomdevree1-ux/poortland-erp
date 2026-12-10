@@ -52,7 +52,8 @@ public class OfferteService(
         if (project is null && lead is null)
             throw new DomeinFout("Een raming of offerte hoort bij een dossier of een lead.");
         var dagen = await instellingen.Getal("offerte_geldigheid_dagen", 30);
-        var nummer = nummerVanBron ?? await VolgendNummer();
+        // Eigen reeks per soort: PR-JJJJ-NNNN voor een prijsraming, OFF-JJJJ-NNNN voor een offerte (0109).
+        var nummer = nummerVanBron ?? await VolgendNummer(soort);
         // Btw verlegd voorstellen bij een onderneming met btw nummer; de
         // verkoper kan dit altijd zelf uitzetten (feedback 2026-09-13).
         var btwVerlegd = project is not null
@@ -123,6 +124,10 @@ public class OfferteService(
             ?? throw new DomeinFout("Prijsraming niet gevonden.");
         if (raming.Soort != OfferteSoort.Prijsraming)
             throw new DomeinFout("Dit document is al een offerte.");
+        // Eén keer per raming (alle versies van haar nummer samen); de raming zelf blijft daarna
+        // los bewerkbaar met haar eigen versies (Tom 9 dec, TS-05 L28).
+        if (await OmgezetNaar(raming.Nummer) is { } bestaand)
+            throw new DomeinFout($"Deze prijsraming is al omgezet naar offerte {bestaand.Nummer}.");
 
         var nieuw = await MaakIntern(raming.ProjectId, raming.LeadId, raming.Taal, OfferteSoort.Offerte);
         nieuw.KortingPercentage = raming.KortingPercentage;
@@ -149,6 +154,35 @@ public class OfferteService(
         await db.SaveChangesAsync();
         await leads.HerberekenVoorOfferte(nieuw);
         return nieuw;
+    }
+
+    // De offerte die uit een raming (eender welke versie van dat nummer) ontstond, laatste versie.
+    public async Task<Offerte?> OmgezetNaar(string ramingNummer)
+    {
+        var ids = await db.Offertes.Where(o => o.Nummer == ramingNummer && o.Soort == OfferteSoort.Prijsraming).Select(o => o.Id).ToListAsync();
+        return await db.Offertes.AsNoTracking()
+            .Where(o => o.VerwijderdOp == null && o.Soort == OfferteSoort.Offerte && o.UitRamingId != null && ids.Contains(o.UitRamingId.Value))
+            .OrderByDescending(o => o.VersieOfferte).FirstOrDefaultAsync();
+    }
+
+    // Verband tussen raming en offerte, voor de knop Bekijk offerte en de verwijzing op de offerte.
+    public async Task<object> Omzetting(Guid id)
+    {
+        var o = await db.Offertes.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.VerwijderdOp == null)
+            ?? throw new DomeinFout("Document niet gevonden.");
+        if (o.Soort == OfferteSoort.Prijsraming)
+        {
+            var off = await OmgezetNaar(o.Nummer);
+            return new { offerte = off is null ? null : new { off.Id, off.Nummer, off.VersieOfferte }, raming = (object?)null };
+        }
+        var r = o.UitRamingId is { } rid ? await db.Offertes.AsNoTracking().FirstOrDefaultAsync(x => x.Id == rid) : null;
+        if (r is not null)
+        {
+            // Wijs naar de laatste versie van de raming.
+            r = await db.Offertes.AsNoTracking().Where(x => x.Nummer == r.Nummer && x.VerwijderdOp == null)
+                .OrderByDescending(x => x.VersieOfferte).FirstOrDefaultAsync() ?? r;
+        }
+        return new { offerte = (object?)null, raming = r is null ? null : new { r.Id, r.Nummer, r.VersieOfferte } };
     }
 
     public async Task<Offerte> BewaarInhoud(Guid id, OfferteInvoer invoer)
@@ -342,9 +376,14 @@ public class OfferteService(
         var aanspreking = string.IsNullOrWhiteSpace(voornaam) ? "Beste," : $"Beste {voornaam!.Trim()},";
         var geldig = offerte.GeldigTot is { } g ? $", geldig tot {g:dd/MM/yyyy}" : "";
         // Tekst zoals Tom ze in de wizard bijschreef (7 dec): aparte alinea's, komma na aanspreking en groet.
-        var tekst = $"{aanspreking}\n\nBedankt voor uw aanvraag bij Poortland.\n\nIn bijlage vindt u onze offerte {offerte.Nummer}{geldig}.\n\n"
-            + "Heeft u nog vragen of wilt u iets aanpassen? Laat het ons gerust weten, we bekijken het graag samen met u.\n\nMet vriendelijke groeten,";
-        return new VerzendVoorstel(aan, await Kandidaten(offerte), $"Poortland offerte {offerte.Nummer}", tekst,
+        // Een raming is vrijblijvend en onder voorbehoud van plaatsbezoek (Tom 9 dec, TS-05 L28).
+        var raming = offerte.Soort == OfferteSoort.Prijsraming;
+        var tekst = raming
+            ? $"{aanspreking}\n\nBedankt voor uw aanvraag bij Poortland.\n\nIn bijlage vindt u onze prijsraming {offerte.Nummer}{geldig}. Dit is een vrijblijvende raming onder voorbehoud van plaatsbezoek. Na de opmeting ter plaatse maken we graag een definitieve offerte op.\n\n"
+              + "Heeft u nog vragen of wilt u iets aanpassen? Laat het ons gerust weten, we bekijken het graag samen met u.\n\nMet vriendelijke groeten,"
+            : $"{aanspreking}\n\nBedankt voor uw aanvraag bij Poortland.\n\nIn bijlage vindt u onze offerte {offerte.Nummer}{geldig}.\n\n"
+              + "Heeft u nog vragen of wilt u iets aanpassen? Laat het ons gerust weten, we bekijken het graag samen met u.\n\nMet vriendelijke groeten,";
+        return new VerzendVoorstel(aan, await Kandidaten(offerte), $"Poortland {(raming ? "prijsraming" : "offerte")} {offerte.Nummer}", tekst,
             EmailHandtekening.Html, $"{offerte.Nummer}.pdf");
     }
 
@@ -443,6 +482,8 @@ public class OfferteService(
             Status = status, AangemaaktDoor = claims.MedewerkerId
         });
         await db.SaveChangesAsync();
+        // Een verzonden raming zet de lead op Prijsraming (TS-04 L18).
+        await leads.HerberekenVoorOfferte(offerte);
         return offerte;
     }
 
@@ -463,6 +504,8 @@ public class OfferteService(
     public async Task<(Offerte offerte, Order order)> Akkoord(Guid id)
     {
         var offerte = await Laad(id);
+        if (offerte.Soort == OfferteSoort.Prijsraming)
+            throw new DomeinFout("Een prijsraming kan niet goedgekeurd worden. Zet ze eerst om naar een offerte.");
         if (offerte.Status != OfferteStatus.Verzonden)
             throw new DomeinFout("Enkel een verzonden offerte kan goedgekeurd worden.");
         // TS-04 sectie 4: een getekende offerte op een lead zonder dossier maakt het
@@ -572,12 +615,12 @@ public class OfferteService(
             .FirstOrDefaultAsync(o => o.Id == id)
         ?? throw new DomeinFout("Offerte niet gevonden.");
 
-    async Task<string> VolgendNummer()
+    async Task<string> VolgendNummer(OfferteSoort soort)
     {
         var conn = db.Database.GetDbConnection();
         if (conn.State != System.Data.ConnectionState.Open) await db.Database.OpenConnectionAsync();
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = "select volgend_offertenummer()";
+        cmd.CommandText = soort == OfferteSoort.Prijsraming ? "select volgend_ramingnummer()" : "select volgend_offertenummer()";
         return (string)(await cmd.ExecuteScalarAsync())!;
     }
 }

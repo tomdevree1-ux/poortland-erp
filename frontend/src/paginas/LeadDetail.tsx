@@ -4,9 +4,9 @@ import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { clsx } from 'clsx'
 import { api } from '../lib/api'
 import { useZoekterm } from '../lib/zoek'
-import { datum, euro, leeg, persoon, weergaveNaam } from '../lib/formaat'
+import { datum, leeg, persoon, weergaveNaam } from '../lib/formaat'
 import type { Klant, Lead } from '../lib/types'
-import { Badge, DatumVeld, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, Selecteer, Selectievak, TekstVak, statusTekst } from '../ui'
+import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, Selecteer, Selectievak, TekstVak, statusTekst } from '../ui'
 import { timingOpties, typeAanvraagOpties } from './Leads'
 import { ContactpersonenPaneel } from './ContactpersonenPaneel'
 import { groepeerWizard, wizardLabel, wizardWaarde, type WizardStap } from '../lib/wizardvelden'
@@ -25,65 +25,6 @@ function parseWizard(json?: string): WizardStap[] | null {
     if (Array.isArray(data?.stappen)) return data.stappen as WizardStap[]
     return null
   } catch { return null }
-}
-
-// Vandaag als yyyy-mm-dd in lokale tijd (toISOString zou 's ochtends nog gisteren geven).
-function vandaag() {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
-function RichtprijsBalk({ waarde, datum: bewaardeDag, bewerkbaar, onBewaar }:
-  { waarde: number | null; datum: string | null; bewerkbaar: boolean
-    onBewaar: (v: number | null, dag: string) => void | Promise<unknown> }) {
-  const [invoer, zetInvoer] = useState(waarde != null ? String(waarde) : '')
-  // Doorgegeven op: standaard vandaag, of de bewaarde dag (Tom 2026-12-06).
-  const [dag, zetDag] = useState(bewaardeDag ?? vandaag())
-  const [bewaard, zetBewaard] = useState(false)
-  useEffect(() => { zetInvoer(waarde != null ? String(waarde) : '') }, [waarde])
-  useEffect(() => { zetDag(bewaardeDag ?? vandaag()) }, [bewaardeDag])
-  const bewaar = () => {
-    const schoon = invoer.replace(/\s/g, '').replace(/\./g, '').replace(',', '.')
-    const n = schoon === '' ? null : Number(schoon)
-    if (n != null && Number.isNaN(n)) return
-    if (n === (waarde ?? null) && (n == null || dag === bewaardeDag)) return
-    Promise.resolve(onBewaar(n, dag)).then(() => {
-      zetBewaard(true)
-      window.setTimeout(() => zetBewaard(false), 2500)
-    }).catch(() => {})
-  }
-  return (
-    <section className="flex h-full flex-col justify-center rounded-card border border-bronze-300 bg-gradient-to-b from-[#F8EFDA] to-[#F2E5C8] px-6 py-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        {/* Dit is de prijsraming van de lead: bedrag plus de dag waarop ze doorgegeven werd (Tom 2026-12-06). */}
-        <div className="text-xs font-bold uppercase tracking-[0.13em] text-bronze-600">Prijsraming</div>
-        {/* Datum, bedrag en knop op gelijke hoogte en onderaan uitgelijnd (Tom 6 dec). */}
-        {bewerkbaar ? (
-          <div className="flex items-center gap-3">
-            {/* Geen zichtbaar label meer bij de datum (Tom 6 dec); enkel voor schermlezers. */}
-            <DatumVeld accent required title="Doorgegeven op" value={dag} onChange={e => zetDag(e.target.value || vandaag())}
-              className="w-44 normal-case tracking-normal" />
-            <div className="flex h-12 items-center gap-2 rounded-control border border-bronze-300 bg-white px-3.5">
-              <span className="text-lg font-semibold text-inkt-muted">€</span>
-              <input value={invoer} onChange={e => zetInvoer(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); bewaar() } }}
-                inputMode="decimal" aria-label="Prijsraming" placeholder="0"
-                className="cijfers w-28 border-none bg-transparent p-0 text-[22px] font-bold text-inkt outline-none placeholder:text-inkt-faint" />
-            </div>
-            <Knop variant="primair" className="h-12" onClick={bewaar}>Opslaan</Knop>
-          </div>
-        ) : (
-          <div className="text-right">
-            <div className="cijfers text-[22px] font-bold text-inkt">{euro(waarde)}</div>
-            {waarde != null && bewaardeDag && <div className="text-xs text-inkt-muted">doorgegeven op {datum(bewaardeDag)}</div>}
-          </div>
-        )}
-      </div>
-      {bewaard && (
-        <div className="mt-2 text-right text-[13px] font-semibold text-bronze-600">✓ Opgeslagen</div>
-      )}
-    </section>
-  )
 }
 
 export default function LeadDetail() {
@@ -124,7 +65,7 @@ export default function LeadDetail() {
   const [vorm, zetVorm] = useState<{ naam: string; voornaam: string; email: string; telefoon: string
     klantType: string; bedrijfsnaam: string; btwNummer: string
     straat: string; postcode: string; gemeente: string; typeAanvraag: string; gewensteTiming: string
-    prijsindicatie: string; opvolgdatum: string; eersteVraag: string } | null>(null)
+    opvolgdatum: string; eersteVraag: string } | null>(null)
   function openBewerk() {
     if (!lead) return
     zetVorm({
@@ -132,7 +73,7 @@ export default function LeadDetail() {
       klantType: lead.klantType ?? 'particulier', bedrijfsnaam: lead.bedrijfsnaam ?? '', btwNummer: lead.btwNummer ?? '',
       straat: lead.straat ?? '', postcode: lead.postcode ?? '', gemeente: lead.gemeente ?? '', typeAanvraag: lead.typeAanvraag ?? '',
       gewensteTiming: lead.gewensteTiming ?? '',
-      prijsindicatie: lead.prijsindicatie != null ? String(lead.prijsindicatie) : '', opvolgdatum: lead.opvolgdatum ?? '',
+      opvolgdatum: lead.opvolgdatum ?? '',
       eersteVraag: lead.eersteVraag ?? ''
     })
     zetBewerkOpen(true)
@@ -328,8 +269,9 @@ export default function LeadDetail() {
           <Melding soort="info">Verloren: {lead.verliesReden}</Melding>
         )}
 
-        {/* Opmerking en prijsraming naast elkaar op één regel (Tom 6 dec). */}
-        <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2">
+        {/* Het losse bedrag Prijsraming is weg; de prijsraming is een document in het blok
+            Prijsramingen hieronder (Tom 9 dec, TS-04 L18). */}
+        <div>
           {/* De opmerking is de tekst van de klant zelf: niet te bewerken, en zonder de
               adresregel die de website ervoor zette (het adres staat in de kop). Tom 6 dec. */}
           <Paneel titel="Opmerking van de klant">
@@ -341,10 +283,6 @@ export default function LeadDetail() {
                 : <p className="text-sm italic text-inkt-muted">Klant heeft geen opmerkingen gegeven.</p>
             })()}
           </Paneel>
-          {/* Prijsraming: bedrag en dag waarop ze doorgegeven werd */}
-          <RichtprijsBalk waarde={lead.prijsindicatie ?? null} datum={lead.prijsindicatieDoorgegevenOp ?? null} bewerkbaar={bewerkbaar}
-            onBewaar={(v, dag) => wijzig.mutateAsync(v == null ? { wisPrijsindicatie: true }
-              : { prijsindicatie: v, prijsindicatieDoorgegevenOp: dag })} />
         </div>
 
         <div className={clsx('items-start gap-6', wizard ? 'grid grid-cols-2' : 'space-y-6')}>
@@ -352,7 +290,9 @@ export default function LeadDetail() {
             <WizardPaneel groepen={groepen} bewerkbaar={bewerkbaar} onBewerk={openWizardBewerk} />
           )}
           <div className="space-y-6">
-            <OffertesPaneel leadId={leadId} offertes={lead.offertes ?? []}
+            <OffertesPaneel soort="prijsraming" maakPad={`/leads/${leadId}/offertes`} offertes={lead.offertes ?? []}
+              magMaken={!lead.gearchiveerdOp && lead.status !== 'verloren'} onFout={zetFout} />
+            <OffertesPaneel soort="offerte" maakPad={`/leads/${leadId}/offertes`} offertes={lead.offertes ?? []}
               magMaken={!lead.gearchiveerdOp && lead.status !== 'verloren'} onFout={zetFout} />
             <FotoPaneel leadId={leadId} lead={lead} bewerkbaar={bewerkbaar} onVervers={ververs} onFout={zetFout} />
           </div>
@@ -392,8 +332,6 @@ export default function LeadDetail() {
               straat: vorm.straat || null, postcode: vorm.postcode || null, gemeente: vorm.gemeente || null,
               typeAanvraag: vorm.typeAanvraag || null,
               gewensteTiming: vorm.gewensteTiming || null,
-              prijsindicatie: vorm.prijsindicatie !== '' ? Number(vorm.prijsindicatie) : null,
-              wisPrijsindicatie: vorm.prijsindicatie === '',
               opvolgdatum: vorm.opvolgdatum || null,
               eersteVraag: vorm.eersteVraag || null
             })
@@ -433,12 +371,8 @@ export default function LeadDetail() {
               <Invoer label="Postcode" optioneel value={vorm.postcode} onChange={e => zetVorm({ ...vorm, postcode: e.target.value })} />
               <Invoer label="Gemeente" optioneel value={vorm.gemeente} onChange={e => zetVorm({ ...vorm, gemeente: e.target.value })} />
             </div>
-            <div className="grid grid-cols-2 gap-4">
-              <Invoer label="Prijsindicatie (euro)" optioneel type="number" min="0" step="0.01" value={vorm.prijsindicatie}
-                onChange={e => zetVorm({ ...vorm, prijsindicatie: e.target.value })} />
-              <Invoer label="Opvolgdatum (ten laatste)" optioneel type="date" value={vorm.opvolgdatum}
-                onChange={e => zetVorm({ ...vorm, opvolgdatum: e.target.value })} />
-            </div>
+            <Invoer label="Opvolgdatum (ten laatste)" optioneel type="date" value={vorm.opvolgdatum}
+              onChange={e => zetVorm({ ...vorm, opvolgdatum: e.target.value })} />
             <TekstVak label="Opmerking van de klant" optioneel value={vorm.eersteVraag}
               onChange={e => zetVorm({ ...vorm, eersteVraag: e.target.value })} />
             <div className="flex justify-end gap-2">

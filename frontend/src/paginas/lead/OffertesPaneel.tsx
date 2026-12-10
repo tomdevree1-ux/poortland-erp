@@ -1,73 +1,82 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { ChevronDown } from 'lucide-react'
+import { ArrowRightLeft, ChevronDown } from 'lucide-react'
 import { clsx } from 'clsx'
 import { api } from '../../lib/api'
 import { groepeerVersies } from '../../lib/offertes'
 import OfferteRijActies, { SignatureLabel } from '../offerte/OfferteRijActies'
 import { datum, euro } from '../../lib/formaat'
 import type { LeadOfferte, Offerte } from '../../lib/types'
-import { Badge, Knop, Paneel } from '../../ui'
+import { Badge, Knop, Modaal, Paneel } from '../../ui'
 
-/* Offertes op de lead (TS-04 sectie 11). De prijsraming is de balk met bedrag en
-   datum bovenaan de fiche, dus hier maak je enkel een prijsofferte (Tom 2026-12-06).
-   Oudere prijsramingdocumenten blijven in de lijst staan. Zodra er een dossier is
-   hangen ze onder het project, maar ze blijven hier zichtbaar. */
-export default function OffertesPaneel({ leadId, offertes, magMaken, onFout }: {
-  leadId: string; offertes: LeadOfferte[]; magMaken: boolean; onFout: (tekst: string) => void
+/* Prijsramingen en offertes als twee aparte blokken (Tom 9 dec, TS-05 L28, TS-04 L18), op de
+   lead en in het dossier. Een prijsraming is een volwaardig document met eigen nummers (PR-...)
+   en versies; ze kan één keer omgezet worden naar een offerte (OFF-...) die alles meeneemt.
+   De raming blijft daarna los bewerkbaar. Akkoord bestaat enkel op een offerte. */
+type Rij = LeadOfferte
+
+export default function OffertesPaneel({ soort, maakPad, offertes, magMaken, onFout, onGewijzigd }: {
+  soort: 'prijsraming' | 'offerte'; maakPad: string; offertes: Rij[]; magMaken: boolean
+  onFout: (tekst: string) => void; onGewijzigd?: () => void
 }) {
   const qc = useQueryClient()
   const navigeer = useNavigate()
+  const raming = soort === 'prijsraming'
+  const ververs = () => { qc.invalidateQueries(); onGewijzigd?.() }
+  const naar = (id: string, bewerk?: boolean) =>
+    navigeer({ to: '/offertes/$offerteId', params: { offerteId: id }, search: bewerk ? { bewerk: true } : {} })
   const maak = useMutation({
-    mutationFn: () => api.post<Offerte>(`/leads/${leadId}/offertes`, { taal: null, soort: 'offerte' }),
-    onSuccess: o => {
-      qc.invalidateQueries({ queryKey: ['lead', leadId] })
-      qc.invalidateQueries({ queryKey: ['leads'] })
-      navigeer({ to: '/offertes/$offerteId', params: { offerteId: o.id }, search: { bewerk: true } })
-    },
+    mutationFn: () => api.post<Offerte>(maakPad, { taal: null, soort }),
+    onSuccess: o => { ververs(); naar(o.id, true) },
     onError: f => onFout((f as Error).message)
   })
-  // Enkel prijsoffertes; de prijsraming staat in de eigen balk erboven (Tom 6 dec).
-  // Eén lijn per offertenummer met de laatste versie; oudere versies klap je uit (TS-05 L13).
-  const groepen = groepeerVersies(offertes.filter(o => o.soort !== 'prijsraming'))
+  const [omzetten, zetOmzetten] = useState<Rij | null>(null)
+  const zetOm = useMutation({
+    mutationFn: (id: string) => api.post<Offerte>(`/offertes/${id}/naar-offerte`),
+    onSuccess: o => { zetOmzetten(null); ververs(); naar(o.id, true) },
+    onError: f => { zetOmzetten(null); onFout((f as Error).message) }
+  })
+  // Eén lijn per nummer met de laatste versie; oudere versies klap je uit (TS-05 L13).
+  const groepen = groepeerVersies(offertes.filter(o => (o.soort ?? 'offerte') === soort))
+  // De offerte die uit een raming ontstond (eender welke versie van dat nummer).
+  const omgezetNaar = (ids: string[]) => offertes.filter(o => o.soort === 'offerte' && o.uitRamingId && ids.includes(o.uitRamingId))
+    .sort((a, b) => b.versieOfferte - a.versieOfferte)[0]
   const [uitgeklapt, zetUitgeklapt] = useState<string | null>(null)
-  const open = (id: string) => navigeer({ to: '/offertes/$offerteId', params: { offerteId: id } })
-  const lijn = (o: LeadOfferte, oud?: boolean) => (
-    <button type="button" onClick={() => open(o.id)}
+  const label = raming ? 'Prijsraming' : 'Offerte'
+  const lijn = (o: Rij, oud?: boolean) => (
+    <button type="button" onClick={() => naar(o.id)}
       className={clsx('flex min-w-0 flex-1 items-center justify-between gap-3 py-2.5 text-left transition hover:bg-inkt/[.03]', oud && 'pl-5')}>
       <span className="text-sm">
         {oud ? <span className="text-inkt-body">Versie {o.versieOfferte}</span>
-          : <span className="font-semibold text-inkt">Offerte {o.nummer}</span>}
+          : <span className="font-semibold text-inkt">{label} {o.nummer}</span>}
         <span className="text-inkt-muted">{oud ? '' : ` · versie ${o.versieOfferte}`} · {datum(o.aangemaaktOp)}</span>
       </span>
       <span className="flex items-center gap-3">
         <span className={clsx('cijfers text-sm', oud ? 'text-inkt-muted' : 'text-inkt-body')}>{euro(o.totaalInclBtw)}</span>
-        <SignatureLabel signature={o.signature} />
+        {!raming && <SignatureLabel signature={o.signature} />}
         <Badge status={o.status} />
       </span>
     </button>
   )
   return (
-    <Paneel titel="Offertes" actie={magMaken && (
+    <Paneel titel={raming ? 'Prijsramingen' : 'Offertes'} actie={magMaken && (
       <Knop variant="secundair" onClick={() => maak.mutate()} disabled={maak.isPending}>
-        {maak.isPending ? 'Bezig…' : 'Prijsofferte maken ↗'}
+        {maak.isPending ? 'Bezig…' : raming ? 'Prijsraming maken ↗' : 'Prijsofferte maken ↗'}
       </Knop>
     )}>
       {groepen.length === 0 ? (
-        <p className="text-sm text-inkt-muted">
-          Nog geen offertes.
-        </p>
+        <p className="text-sm text-inkt-muted">{raming ? 'Nog geen prijsramingen.' : 'Nog geen offertes.'}</p>
       ) : (
         <ul className="divide-y divide-inkt/[.06]">
           {groepen.map(({ laatste, ouder }) => {
             const isOpen = uitgeklapt === laatste.nummer
+            const offerte = raming ? omgezetNaar([laatste, ...ouder].map(o => o.id)) : undefined
             return (
               <li key={laatste.nummer}>
                 <div className="flex items-center gap-1">
                   {lijn(laatste)}
-                  {/* Potlood, pdf bekijken, verzenden, vuilbak enz. (Tom 7 dec). */}
-                  <OfferteRijActies offerte={laatste} magBewerken={magMaken} />
+                  <OfferteRijActies offerte={laatste} magBewerken={magMaken} raming={raming} onGewijzigd={onGewijzigd} />
                   {ouder.length > 0 ? (
                     <button type="button" onClick={() => zetUitgeklapt(isOpen ? null : laatste.nummer)}
                       aria-expanded={isOpen} title={isOpen ? 'Vorige versies verbergen' : `Vorige versies tonen (${ouder.length})`}
@@ -77,9 +86,21 @@ export default function OffertesPaneel({ leadId, offertes, magMaken, onFout }: {
                     </button>
                   ) : <span className="w-8 shrink-0" />}
                 </div>
+                {/* Omzetten kan één keer per raming; daarna Bekijk offerte (Tom 9 dec). */}
+                {raming && (
+                  <div className="-mt-1 mb-2 flex justify-end pr-9">
+                    {offerte
+                      ? <button type="button" onClick={() => naar(offerte.id)}
+                          className="focusring rounded-control px-2 py-1 text-xs font-semibold text-bronze-600 hover:bg-bronze-500/10">
+                          Bekijk offerte {offerte.nummer} ↗</button>
+                      : magMaken && <button type="button" onClick={() => zetOmzetten(laatste)}
+                          className="focusring inline-flex items-center gap-1.5 rounded-control px-2 py-1 text-xs font-semibold text-bronze-600 hover:bg-bronze-500/10">
+                          <ArrowRightLeft size={13} />Omzetten naar offerte</button>}
+                  </div>
+                )}
                 {isOpen && (
-                  <ul className="mb-2 border-l-2 border-bronze-500/30 ml-1">
-                    {ouder.map(o => <li key={o.id} className="flex items-center gap-1 pr-9">{lijn(o, true)}<OfferteRijActies offerte={o} magBewerken={magMaken} /></li>)}
+                  <ul className="mb-2 ml-1 border-l-2 border-bronze-500/30">
+                    {ouder.map(o => <li key={o.id} className="flex items-center gap-1 pr-9">{lijn(o, true)}<OfferteRijActies offerte={o} magBewerken={magMaken} raming={raming} onGewijzigd={onGewijzigd} /></li>)}
                   </ul>
                 )}
               </li>
@@ -87,6 +108,22 @@ export default function OffertesPaneel({ leadId, offertes, magMaken, onFout }: {
           })}
         </ul>
       )}
+      <Modaal open={!!omzetten} titel="Omzetten naar offerte" onSluit={() => zetOmzetten(null)}>
+        {omzetten && (
+          <div className="space-y-4 text-sm">
+            <p className="text-inkt-body">
+              Van <span className="font-semibold text-inkt">{omzetten.nummer} versie {omzetten.versieOfferte}</span> maak je een offerte met een eigen
+              nummer. Projecten, subprojecten, lijnen, prijzen, kortingen, foto's, bijlagen en opmerking gaan mee; daarna pas je de offerte vrij aan.
+              De prijsraming blijft bestaan en blijft los bewerkbaar. Omzetten kan één keer.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Knop type="button" variant="ghost" onClick={() => zetOmzetten(null)}>Annuleren</Knop>
+              <Knop variant="primair" disabled={zetOm.isPending} onClick={() => zetOm.mutate(omzetten.id)}>
+                {zetOm.isPending ? 'Bezig…' : 'Omzetten'}</Knop>
+            </div>
+          </div>
+        )}
+      </Modaal>
     </Paneel>
   )
 }

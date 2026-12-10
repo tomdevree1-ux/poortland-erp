@@ -284,7 +284,7 @@ public class OffertePdfService
                         vw.Item().Text("Voorwaarden").FontSize(7.5f).Bold().FontColor(BronsDiep);
                         if (isRaming)
                             vw.Item().PaddingTop(5)
-                                .Text("Dit is een vrijblijvende raming zonder plaatsbezoek. De definitieve prijs volgt in een offerte na opmeting ter plaatse of op basis van het plan van de architect.")
+                                .Text("Dit is een vrijblijvende raming, onder voorbehoud van plaatsbezoek. De definitieve prijs volgt in een offerte na opmeting ter plaatse of op basis van het plan van de architect.")
                                 .FontSize(7.5f).FontColor(BronsDiep).LineHeight(1.5f);
                         vw.Item().PaddingTop(5).Text(voorwaarden).FontSize(7.5f).FontColor(Gedempt).LineHeight(1.5f);
                         if (btwVerlegd)
@@ -318,7 +318,8 @@ public class OffertePdfService
                             eind.ConstantItem(78).AlignRight().Text($"€ {offerte.TotaalInclBtw:N2}")
                                 .FontFamily(Serif).SemiBold().FontSize(14).FontColor(BronsDiep);
                         });
-                        totalen.Item().PaddingTop(5).Row(vs =>
+                        // Geen voorschot bij een vrijblijvende raming (Tom 9 dec, TS-05 L28).
+                        if (!isRaming) totalen.Item().PaddingTop(5).Row(vs =>
                         {
                             vs.RelativeItem().Text($"Voorschot bij bestelling ({voorschotPct}%)").FontSize(7).FontColor(Gedempt);
                             vs.ConstantItem(60).AlignRight().Text($"€ {voorschot:N2}").FontSize(7).FontColor(Gedempt);
@@ -326,7 +327,8 @@ public class OffertePdfService
                     });
                 });
 
-                inhoud.Item().PaddingTop(4).Row(goedkeuring =>
+                // Een raming krijgt geen tekenvakken: ze kan niet goedgekeurd worden (Tom 9 dec, TS-05 L28).
+                if (!isRaming) inhoud.Item().PaddingTop(4).Row(goedkeuring =>
                 {
                     void Tekenvak(QuestPDF.Infrastructure.IContainer vak, string label)
                     {

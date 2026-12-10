@@ -15,6 +15,8 @@ export interface LeadOfferte {
   id: string; nummer: string; soort: 'prijsraming' | 'offerte'; status: OfferteStatus
   versieOfferte: number; totaalInclBtw: number; projectId?: string; aangemaaktOp: string
   signature?: Signature | null
+  // De prijsraming waaruit deze offerte ontstond (TS-05 L28).
+  uitRamingId?: string | null
 }
 // How a quote was signed (0077): online via the signing link or manual (paper, uploaded).
 export interface Signature { provider: 'own' | 'manual'; channel?: string | null; signedAt?: string | null }
@@ -24,7 +26,7 @@ export interface Lead {
   // Manueel versleept: de kolom volgt dan niet meer automatisch.
   statusManueel?: boolean
   naam?: string; voornaam?: string; email?: string; telefoon?: string; eersteVraag?: string
-  prijsindicatie?: number; prijsindicatieDoorgegevenOp?: string; opvolgdatum?: string; verliesReden?: string
+  opvolgdatum?: string; verliesReden?: string
   omgezetProjectId?: string; aangemaaktOp: string
   typeAanvraag?: string; klantType?: string; bedrijfsnaam?: string; btwNummer?: string
   straat?: string; postcode?: string; gemeente?: string; gewensteTiming?: string

@@ -44,6 +44,8 @@ public class SigningController(PoortlandDbContext db, ClaimsContext claims, Supa
 
         var quote = await db.Offertes.FirstOrDefaultAsync(o => o.Id == id && o.VerwijderdOp == null);
         if (quote is null) return NotFound();
+        // Een prijsraming is vrijblijvend: geen akkoord, geen dossier of order (Tom 9 dec, TS-05 L28).
+        if (quote.Soort == OfferteSoort.Prijsraming) return BadRequest(new { fout = "Een prijsraming kan niet goedgekeurd worden. Zet ze eerst om naar een offerte." });
         if (quote.Status is not (OfferteStatus.Nieuw or OfferteStatus.Verzonden or OfferteStatus.Verlopen))
             return Conflict(new { fout = "Deze versie kan niet meer getekend worden." });
 
