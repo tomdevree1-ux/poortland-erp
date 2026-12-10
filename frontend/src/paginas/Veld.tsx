@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
-import { Navigation, User } from 'lucide-react'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { Navigation, User, Users } from 'lucide-react'
 import { clsx } from 'clsx'
 import { KlantKop, KopChip } from '../ContactHeader'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { api } from '../lib/api'
-import { datum, leeg, weergaveNaam } from '../lib/formaat'
+import { adresRegels, datum, leeg, weergaveNaam } from '../lib/formaat'
 import { inschattingTekst, type WerkbonMateriaal, type WerkbonRegelRij, type WerkbonRij } from '../lib/types'
 import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, Selecteer, Selectievak, Th, Td } from '../ui'
 import KlantModus, { type Ondertekening } from '../veld/KlantModus'
@@ -56,6 +56,37 @@ function perGroep<T extends { groep?: string }>(lijst: T[]) {
 export const werkbonTitel = (b: { type: string; plaatsingNummer?: number }) =>
   b.type === 'plaatsing' ? `Plaatsing ${b.plaatsingNummer ?? ''}`.trim() : (typeTekst[b.type] ?? b.type)
 
+/* Job card in the calendar, the same layout as the card in Planning (Tom 10 dec, TS-09 L13):
+   time, type dot with title and dossier, people, customer, street and town. */
+const typeStip: Record<string, string> = {
+  plaatsing: 'bg-bronze-500', automatisatie: 'bg-[#3f6f8f]', herstelling: 'bg-corten-500', onderhoud: 'bg-olive-500'
+}
+function BonKaart({ b, onOpen }: { b: WerkbonRij; onOpen: () => void }) {
+  return (
+    <button type="button" onClick={onOpen}
+      className={clsx('focusring block w-full overflow-hidden rounded-[6px] border border-l-[3px] px-1.5 py-1 text-left text-[11px] leading-tight shadow-sm transition hover:border-bronze-500',
+        // Done (executed, signed or invoiced): light green (Tom 10 dec, TS-09 L14).
+        b.status === 'open' ? 'border-inkt/25 bg-white' : 'border-olive-500/50 bg-[#EEF2DF]')}>
+      <div className="flex items-center gap-1.5 font-semibold text-inkt-muted">
+        {b.geplandStart ? `${uurTekst(b.geplandStart)}${b.geplandEind ? ` tot ${uurTekst(b.geplandEind)}` : ''}` : 'Hele dag'}
+        {b.status !== 'open' && <span className="ml-auto"><Badge status={b.status} /></span>}
+      </div>
+      <div className="flex items-center gap-1.5 truncate font-semibold text-inkt">
+        <span className={clsx('h-2 w-2 flex-none rounded-full', typeStip[b.type])} />{werkbonTitel(b)}
+        {b.project?.nummer && <span className="font-normal text-inkt-muted">· {b.project.nummer}</span>}
+      </div>
+      {(b.mensen?.length ?? 0) > 0 && (
+        <div className="flex items-center gap-1 truncate font-semibold text-bronze-600">
+          {b.mensen!.length > 1 ? <Users size={12} strokeWidth={2} className="flex-none" aria-hidden="true" /> : <User size={12} strokeWidth={2} className="flex-none" aria-hidden="true" />}
+          <span className="truncate">{b.mensen!.map(m => m.naam).join(', ')}</span>
+        </div>
+      )}
+      <div className="truncate text-inkt-body">{weergaveNaam(b.project?.klant)}</div>
+      {adresRegels(b.project?.werfadres).map((r, i) => <div key={i} className="truncate text-inkt-muted">{r}</div>)}
+    </button>
+  )
+}
+
 export default function Veld() {
   const qc = useQueryClient()
   const [fout, zetFout] = useState<string>()
@@ -67,6 +98,13 @@ export default function Veld() {
   const openId = zoek.bon ?? null
   const zetOpenId = (id: string | null) => navigeer({ to: '/veld', search: id ? { bon: id } : {} })
   const { data: bonnen } = useQuery({ queryKey: ['werkbonnen-mijn'], queryFn: () => api.get<WerkbonRij[]>('/werkbonnen/mijn') })
+  // Planning and the administrator see a line per technician and fitter (Tom 10 dec, TS-09 L13).
+  const { data: mij } = useQuery({ queryKey: ['mij'], queryFn: () => api.get<{ rollen: string[] }>('/medewerkers/mij'), staleTime: 5 * 60_000 })
+  const kantoor = !!mij?.rollen?.some(x => x === 'planning' || x === 'beheerder')
+  const { data: mensen } = useQuery({
+    queryKey: ['agenda-mensen'], enabled: kantoor, staleTime: 5 * 60_000,
+    queryFn: () => api.get<{ id: string; naam: string; functie: string }[]>('/agenda/mensen')
+  })
   // Always yesterday to the day after tomorrow as four day columns, no filter (Tom 10 dec, TS-09 L12).
   const dagen = [-1, 0, 1, 2].map(v => {
     const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + v)
@@ -202,9 +240,42 @@ export default function Veld() {
       {ok && <div className="mb-4"><Melding soort="ok" onSluit={() => zetOk(undefined)}>{ok}</Melding></div>}
 
       {!bon ? (
+        kantoor ? (
+          /* A line per technician and fitter, the four days as columns; jobs without people on a last line. */
+          <div className="overflow-x-auto rounded-card border border-inkt/[.07] bg-vlak-surface">
+            <div className="grid min-w-[56rem] grid-cols-[11rem_repeat(4,minmax(0,1fr))]">
+              <div className="border-b border-inkt/[.07]" />
+              {dagen.map(dag => (
+                <div key={dag.v} className={clsx('flex items-baseline justify-between border-b border-l border-inkt/[.07] px-3 py-2.5',
+                  dag.v === 0 && 'bg-bronze-600 text-white')}>
+                  <span className="font-semibold">{relatief[String(dag.v)]}</span>
+                  <span className={clsx('text-sm', dag.v === 0 ? 'text-[#F1E6CF]' : 'text-inkt-muted')}>
+                    {new Intl.DateTimeFormat('nl-BE', { weekday: 'short', day: '2-digit', month: 'short' }).format(dag.datum)}</span>
+                </div>
+              ))}
+              {[...(mensen ?? []).map(m => ({ id: m.id, naam: m.naam, functie: m.functie as string | null })),
+                ...(dagen.some(d => d.bonnen.some(b => !b.mensen?.length)) ? [{ id: '', naam: 'Nog niemand', functie: null }] : [])].map(m => (
+                <Fragment key={m.id || 'niemand'}>
+                  <div className="border-b border-inkt/[.07] px-3 py-2">
+                    <div className="flex items-center gap-1.5 font-semibold text-inkt-body"><User size={13} strokeWidth={2.2} />{m.naam}</div>
+                    {m.functie && <div className="pl-5 text-xs text-inkt-muted">{m.functie === 'plaatser' ? 'Plaatser' : m.functie === 'technieker' ? 'Technieker' : m.functie}</div>}
+                  </div>
+                  {dagen.map(dag => {
+                    const lijst = dag.bonnen.filter(b => m.id ? b.mensen?.some(x => x.id === m.id) : !b.mensen?.length)
+                    return (
+                      <div key={dag.v} className={clsx('space-y-1.5 border-b border-l border-inkt/[.07] p-1.5', dag.v === 0 && 'bg-[#F6EEE2]')}>
+                        {lijst.map(b => <BonKaart key={b.id} b={b} onOpen={() => openBon(b)} />)}
+                      </div>
+                    )
+                  })}
+                </Fragment>
+              ))}
+            </div>
+          </div>
+        ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {dagen.map(dag => (
-            <section key={dag.v} className={clsx('flex min-h-64 flex-col rounded-card border',
+            <section key={dag.v} className={clsx('flex flex-col rounded-card border',
               dag.v === 0 ? 'border-bronze-500/50 bg-[#F6EEE2]' : 'border-inkt/[.07] bg-vlak-surface')}>
               <header className={clsx('flex items-baseline justify-between rounded-t-card px-4 py-3',
                 dag.v === 0 ? 'bg-bronze-600 text-white' : 'border-b border-inkt/[.07]')}>
@@ -212,32 +283,14 @@ export default function Veld() {
                 <span className={clsx('text-sm', dag.v === 0 ? 'text-[#F1E6CF]' : 'text-inkt-muted')}>
                   {new Intl.DateTimeFormat('nl-BE', { weekday: 'short', day: '2-digit', month: 'short' }).format(dag.datum)}</span>
               </header>
-              <div className="flex-1 space-y-2 p-3">
-                {dag.bonnen.length === 0 ? <p className="px-1 py-2 text-sm text-inkt-faint">Geen werkbonnen</p> : dag.bonnen.map(b => (
-                  <button key={b.id} type="button" onClick={() => openBon(b)}
-                    className="focusring block w-full rounded-control border border-inkt/[.08] bg-vlak-raised p-3 text-left shadow-sm transition hover:border-bronze-500/40 hover:bg-bronze-500/[.05]">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-inkt">
-                        {b.geplandStart ? `${uurTekst(b.geplandStart)}${b.geplandEind ? ` tot ${uurTekst(b.geplandEind)}` : ''}` : 'Hele dag'}</span>
-                      <Badge status={b.status} />
-                    </div>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                      <span className="rounded-chip bg-bronze-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-bronze-600">{werkbonTitel(b)}</span>
-                      <span className="text-xs text-inkt-muted">Dossier {b.project?.nummer ?? '—'}</span>
-                    </div>
-                    <div className="mt-1 truncate font-semibold text-inkt-body">{weergaveNaam(b.project?.klant)}</div>
-                    <div className="truncate text-sm text-inkt-muted">{b.project?.werfadres}</div>
-                    {(b.mensen?.length ?? 0) > 0 && (
-                      <div className="mt-1.5 flex flex-wrap gap-x-2.5 gap-y-0.5 text-xs text-inkt-body">
-                        {b.mensen!.map(m => <span key={m.id} className="inline-flex items-center gap-1"><User size={12} strokeWidth={2.2} />{m.naam}</span>)}
-                      </div>
-                    )}
-                  </button>
-                ))}
+              <div className="space-y-1.5 p-2">
+                {dag.bonnen.length === 0 ? <p className="px-1 py-1.5 text-sm text-inkt-faint">Geen werkbonnen</p>
+                  : dag.bonnen.map(b => <BonKaart key={b.id} b={b} onOpen={() => openBon(b)} />)}
               </div>
             </section>
           ))}
         </div>
+        )
       ) : (
         <div className="space-y-6">
           <div className="flex items-center justify-between">
