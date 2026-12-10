@@ -26,8 +26,11 @@ export type AgendaKaart = {
     klant?: { naam: string; voornaam?: string; bedrijfsnaam?: string } | null }
 }
 
-const BEGIN = 7 * 60          // 07:00
-const EINDE = 19 * 60         // 19:00
+// Plannen kan van 05:00 tot 21:00; in beeld staat standaard 07:00 tot 18:00, de rest is scrollen (Tom 10 dec, TS-08 L11).
+const BEGIN = 5 * 60          // 05:00
+const EINDE = 21 * 60         // 21:00
+const ZICHT_BEGIN = 7 * 60    // 07:00 bovenaan in beeld
+const ZICHT_EINDE = 18 * 60   // tot ongeveer 18:00 zichtbaar zonder scrollen
 const PX_PER_MIN = 1          // 60 px per uur
 const STAP = 15               // slepen per kwartier
 const WERKDAG_MIN = 8 * 60    // een werkdag in de schatting
@@ -182,6 +185,12 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
   }
 
   // Blokken van een dag naast elkaar zetten als ze overlappen.
+  // Bij het openen en bij een andere week: scroll naar 07:00, of naar de vroegste bon als die vroeger begint.
+  const scrollZone = useRef<HTMLDivElement>(null)
+  const vroegste = (gepland ?? []).filter(k => k.geplandStart).reduce((m, k) => Math.min(m, minVan(new Date(k.geplandStart!))), ZICHT_BEGIN)
+  useEffect(() => {
+    if (scrollZone.current) scrollZone.current.scrollTop = (Math.max(BEGIN, vroegste - 30) - BEGIN) * PX_PER_MIN
+  }, [iso(van), vroegste]) // eslint-disable-line react-hooks/exhaustive-deps
   const blokkenVan = (dag: Date) => {
     const lijst = (gepland ?? []).filter(k => k.geplandStart && iso(new Date(k.geplandStart)) === iso(dag))
       .map(k => {
@@ -284,11 +293,13 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
           })}
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-control border border-inkt/10 bg-vlak-surface">
+        <div ref={scrollZone} className="overflow-auto rounded-control border border-inkt/10 bg-vlak-surface"
+          style={{ maxHeight: `calc(${(ZICHT_EINDE - ZICHT_BEGIN) * PX_PER_MIN}px + 3.5rem)` }}>
           <div className="grid min-w-[720px]" style={{ gridTemplateColumns: `64px repeat(${dagen.length}, minmax(160px, 1fr))` }}>
-            <div className="border-b border-inkt/10 px-2 py-2 text-xs font-bold uppercase tracking-[0.1em] text-inkt-muted">Uren</div>
+            {/* De dagkop blijft staan tijdens het scrollen. */}
+            <div className="sticky top-0 z-20 border-b border-inkt/10 bg-vlak-surface px-2 py-2 text-xs font-bold uppercase tracking-[0.1em] text-inkt-muted">Uren</div>
             {dagen.map(dag => (
-              <div key={iso(dag)} className={clsx('border-b border-l border-inkt/10 px-2 py-2 text-xs font-bold uppercase tracking-[0.1em]',
+              <div key={iso(dag)} className={clsx('sticky top-0 z-20 border-b border-l border-inkt/10 bg-vlak-surface px-2 py-2 text-xs font-bold uppercase tracking-[0.1em]',
                 iso(dag) === vandaag ? 'text-bronze-600' : 'text-inkt-muted')}>
                 {new Intl.DateTimeFormat('nl-BE', { weekday: dagen.length === 1 ? 'long' : 'short', day: '2-digit' }).format(dag)}
                 <AfwBand dag={dag} />
@@ -316,6 +327,9 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
                   if (k) zetOp(k, dag, minUitY(e, e.currentTarget))
                   zetSleep(null); zetSchaduw(null)
                 }}>
+                {/* Vroeg en laat (voor 07:00, na 18:00) licht getint: kan, maar valt buiten de gewone werkdag. */}
+                <div className="pointer-events-none absolute inset-x-0 top-0 bg-inkt/[.035]" style={{ height: (ZICHT_BEGIN - BEGIN) * PX_PER_MIN }} />
+                <div className="pointer-events-none absolute inset-x-0 bg-inkt/[.035]" style={{ top: (ZICHT_EINDE - BEGIN) * PX_PER_MIN, bottom: 0 }} />
                 {/* Uurlijnen en halfuurlijnen */}
                 {uren.map(u => (
                   <div key={u}>
@@ -373,7 +387,7 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
           )}
       </section>
 
-      <Modaal open={!!mensKaart} titel={mensKaart ? `Mensen · ${mensKaart.titel}${mensKaart.project.dossierNummer ? ` · ${mensKaart.project.dossierNummer}` : ''}` : ''} onSluit={() => zetMensKaart(null)}>
+      <Modaal open={!!mensKaart} titel="Stel ploeg samen" onSluit={() => zetMensKaart(null)}>
         {mensKaart && (
           <div className="space-y-4 text-sm">
             {(['technieker', 'plaatser'] as const).map(f => {
