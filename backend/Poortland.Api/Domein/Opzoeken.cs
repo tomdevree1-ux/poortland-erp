@@ -103,14 +103,33 @@ public partial class OpzoekDienst(HttpClient http, ILogger<OpzoekDienst> log)
         if (bewaard is not null) return bewaard;
         try
         {
-            using var doc = JsonDocument.Parse(await http.GetStringAsync(
-                $"https://ec.europa.eu/taxation_customs/vies/rest-api/ms/{land}/vat/{nummer}", ct));
-            var r = doc.RootElement;
-            var fout = r.TryGetProperty("userError", out var u) ? u.GetString() : null;
-            var geldig = r.TryGetProperty("isValid", out var v) && v.GetBoolean();
+            // VIES antwoordt geregeld met "te druk" (MS_MAX_CONCURRENT_REQ) of een tijdelijke storing van het
+            // land (MS_UNAVAILABLE). Dan tot drie keer opnieuw proberen met een korte pauze (Tom 10 dec, TS-04 L21).
+            JsonDocument? doc = null; string? fout = null; var geldig = false;
+            for (var poging = 1; poging <= 3; poging++)
+            {
+                try
+                {
+                    doc?.Dispose();
+                    doc = JsonDocument.Parse(await http.GetStringAsync(
+                        $"https://ec.europa.eu/taxation_customs/vies/rest-api/ms/{land}/vat/{nummer}", ct));
+                    var e = doc.RootElement;
+                    fout = e.TryGetProperty("userError", out var u) ? u.GetString() : null;
+                    geldig = e.TryGetProperty("isValid", out var v) && v.GetBoolean();
+                    if (geldig || fout == "INVALID") break;
+                }
+                catch (HttpRequestException) when (poging < 3) { }
+                catch (TaskCanceledException) when (poging < 3 && !ct.IsCancellationRequested) { }
+                if (poging < 3) await Task.Delay(poging * 600, ct);
+            }
+            using var _ = doc;
             // Enkel VALID of INVALID is een antwoord; al de rest (MS_UNAVAILABLE, MS_MAX_CONCURRENT_REQ ...) is een storing.
-            if (!geldig && fout != "INVALID")
+            if (doc is null || (!geldig && fout != "INVALID"))
+            {
+                log.LogInformation("VIES gaf geen antwoord voor {Land}{Nummer}: {Fout}", land, nummer, fout);
                 return new BtwResultaat("niet_bereikbaar", land, nummer, Weergave(land, nummer), null, null, null, null);
+            }
+            var r = doc.RootElement;
             BtwResultaat res;
             if (!geldig) res = new BtwResultaat("ongeldig", land, nummer, Weergave(land, nummer), null, null, null, null);
             else
