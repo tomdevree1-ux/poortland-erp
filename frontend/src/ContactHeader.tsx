@@ -217,7 +217,7 @@ type KopInfo = {
   klant: Partij
 }
 type Partij = { soort: 'eindklant' | 'opdrachtgever'; id: string; naam: string; email?: string | null; btwNummer?: string | null }
-export function KopDetails({ klantId }: { klantId: string }) {
+export function KopDetails({ klantId, alleenLezen }: { klantId: string; alleenLezen?: boolean }) {
   const { data } = useQuery({ queryKey: ['klant-kop', klantId], queryFn: () => api.get<KopInfo>(`/klanten/${klantId}/kop`) })
   const qc = useQueryClient()
   const [fout, zetFout] = useState<string>()
@@ -238,7 +238,7 @@ export function KopDetails({ klantId }: { klantId: string }) {
     <div className="grid gap-6 md:grid-cols-2">
       <div>
         <div className={kop}>Contactpersonen</div>
-        <ContactpersonenPaneel kop basisPad={`/klanten/${klantId}`}
+        <ContactpersonenPaneel kop alleenLezen={alleenLezen} basisPad={`/klanten/${klantId}`}
           personen={data.contactpersonen.map(c => ({ ...c, voornaam: c.voornaam ?? undefined, functie: c.functie ?? undefined, telefoon: c.telefoon ?? undefined, email: c.email ?? undefined, bedrijfsnaam: c.bedrijfsnaam ?? undefined, type: c.type ?? undefined, btwNummer: c.btwNummer ?? undefined, taal: c.taal ?? undefined, opmerking: c.opmerking ?? undefined }))} onFout={zetFout}
           onVervers={() => { zetFout(undefined); void qc.invalidateQueries() }} />
         {fout && <p className="mt-1 text-xs text-[#E8A48A]">{fout}</p>}
@@ -261,7 +261,7 @@ export function KopDetails({ klantId }: { klantId: string }) {
    factuurvoorstel...). Geef de klant of het project mee; de volledige klant wordt
    opgehaald en bewaren gaat altijd naar die ene bron (SSOT). Bewerken enkel voor wie
    klanten mag wijzigen (PATCH /klanten: verkoop, planning, boekhouding, beheerder). */
-export function KlantKop({ klantId, projectId, links }: { klantId?: string; projectId?: string; links?: ReactNode }) {
+export function KlantKop({ klantId, projectId, links, alleenLezen }: { klantId?: string; projectId?: string; links?: ReactNode; alleenLezen?: boolean }) {
   const qc = useQueryClient()
   const { data: project } = useQuery({
     queryKey: ['dossier', projectId],
@@ -279,11 +279,11 @@ export function KlantKop({ klantId, projectId, links }: { klantId?: string; proj
   })
   const klant = klantData?.klant ?? project?.project.klant
   if (!klant) return null
-  const magBewerken = (mij?.rollen ?? []).some(r => ['verkoop', 'planning', 'boekhouding', 'beheerder'].includes(r))
+  const magBewerken = !alleenLezen && (mij?.rollen ?? []).some(r => ['verkoop', 'planning', 'boekhouding', 'beheerder'].includes(r))
   return (
     <ContactHeader gegevens={contactUit(klant)} bewerkbaar={magBewerken}
       onBewaar={async g => { await bewaarNaarBron({ klant }, g); await qc.invalidateQueries() }}
-      uitklap={<KopDetails klantId={klant.id} />}
+      uitklap={<KopDetails klantId={klant.id} alleenLezen={alleenLezen} />}
       links={<>{links}<span>{klant.type === 'bedrijf' ? 'Bedrijf' : 'Particulier'}</span></>} />
   )
 }

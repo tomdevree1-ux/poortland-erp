@@ -34,9 +34,11 @@ export function toonOntvangerMeteen(qc: QueryClient, basisPad: string, id: strin
 
 export const functiePresets = ['Tuinman', 'Architect', 'Elektricien', 'Concierge', 'Aannemer', 'Werfleider']
 
-export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout, kop }: {
+export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout, kop, alleenLezen }: {
   basisPad: string; personen: ContactpersoonRij[]; onVervers: () => void; onFout: (m: string) => void
   kop?: boolean
+  // Read only, e.g. on a job in Werkbonnen: no window, no + Contactpersoon (Tom 10 dec, TS-09 L11).
+  alleenLezen?: boolean
 }) {
   const [open, zetOpen] = useState(false)
   const qc = useQueryClient()
@@ -164,6 +166,20 @@ export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout, k
   )
   // In de groene kop (TS-06 L82): enkel de knop + Contactpersoon en het venster.
   // De lijnen in de kop openen het venster om te bewerken (Tom 10 dec, TS-06 L83).
+  if (kop && alleenLezen) return (
+    personen.length === 0
+      ? <p className="text-sm text-[#CFC6AD]">Geen contactpersonen</p>
+      : <ul className="space-y-0.5 text-sm text-[#E7DFC9]">
+        {personen.map(p => (
+          <li key={p.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 py-1">
+            <span className="font-semibold">{[p.voornaam, p.naam].filter(Boolean).join(' ')}</span>
+            {p.functie && <span className="text-[#CFC6AD]">{p.functie}</span>}
+            {p.telefoon && <a href={`tel:${p.telefoon.replace(/[^\d+]/g, '')}`} className="hover:text-white hover:underline">{p.telefoon}</a>}
+            {p.email && <span>{p.email}</span>}
+          </li>
+        ))}
+      </ul>
+  )
   if (kop) return (
     <>
       {personen.length === 0
