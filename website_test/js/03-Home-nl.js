@@ -73,12 +73,7 @@ function HomeNL({
       alignItems: 'center',
       paddingBottom: 64
     }
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(Reveal, null, /*#__PURE__*/React.createElement(HEyebrow, {
-    dark: true,
-    style: {
-      marginBottom: 22
-    }
-  }, t('Toegangspoorten · België')), /*#__PURE__*/React.createElement("h1", {
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(Reveal, null, /*#__PURE__*/React.createElement("h1", {
     className: "pl-hero-h1",
     style: {
       fontFamily: 'var(--font-display)',
@@ -473,33 +468,7 @@ function HomeNL({
       objectFit: 'cover',
       transition: 'transform 620ms var(--ease-out)'
     }
-  }), /*#__PURE__*/React.createElement("div", {
-    style: {
-      position: 'absolute',
-      left: 22,
-      bottom: 22,
-      /* Hallmark polish: a paper caption, never a dark box; the old dark text on dark was unreadable in the light theme. */
-      background: 'rgba(251,248,241,0.94)',
-      borderLeft: '2px solid var(--accent)',
-      padding: '14px 18px',
-      maxWidth: 260
-    }
-  }, /*#__PURE__*/React.createElement("div", {
-    style: {
-      fontFamily: 'var(--font-label)',
-      fontSize: 13,
-      fontWeight: 600,
-      color: 'var(--accent-label, var(--accent))',
-      marginBottom: 5
-    }
-  }, "Poortland"), /*#__PURE__*/React.createElement("div", {
-    style: {
-      fontFamily: 'var(--font-display)',
-      fontSize: 17,
-      color: 'var(--text-heading)',
-      lineHeight: 1.3
-    }
-  }, t('Ontworpen, gemaakt en geplaatst door Poortland.'))))))), /*#__PURE__*/React.createElement("section", {
+  }))))), /*#__PURE__*/React.createElement("section", {
     style: {
       background: 'var(--forest-900)',
       padding: '90px 44px',

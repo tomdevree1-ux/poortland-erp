@@ -1476,41 +1476,40 @@ function CTASectie({
 }
 
 /* ---- Footer ---- */
-// Powered by Semanu: klikbare badge onderaan elke pagina.
-function SemanuBadge() {
-  const [hover, setHover] = React.useState(false);
+// SEMANU label at the bottom of every page (replaces the old "Powered by SEMANU" badge).
+// The label itself lives in js/semanu-label.js, a verbatim copy of semanu-ops/snippets/semanu-label.html;
+// it renders into a Shadow DOM and follows <html lang>. Only this host element belongs to the site.
+function SemanuLabel() {
+  React.useEffect(() => {
+    // The label script scans on DOMContentLoaded; React may mount the footer later, so ask for a rescan.
+    if (window.__semanuLabel) window.__semanuLabel.scan();
+  }, []);
+  // In inline mode the label's menu sits in the flow above the pill. Anchoring the host to the bottom
+  // of a fixed height slot lets the menu grow upward over the footer instead of pushing the page down.
   return /*#__PURE__*/React.createElement("div", {
     style: {
-      display: 'flex',
-      justifyContent: 'center',
-      paddingTop: 26
+      position: 'relative',
+      height: 40,
+      marginTop: 26
     }
-  }, /*#__PURE__*/React.createElement("a", {
-    href: "https://www.semanu.be",
-    target: "_blank",
-    rel: "noopener noreferrer",
-    onMouseEnter: () => setHover(true),
-    onMouseLeave: () => setHover(false),
+  }, /*#__PURE__*/React.createElement("div", {
     style: {
-      display: 'inline-block',
-      lineHeight: 0,
-      borderRadius: 999,
-      transform: hover ? 'translateY(-2px)' : 'none',
-      filter: hover ? 'drop-shadow(0 6px 14px rgba(255,95,31,0.32))' : 'none',
-      transition: 'transform 180ms ease, filter 180ms ease'
-    }
-  }, /*#__PURE__*/React.createElement("img", {
-    src: "/assets/powered-by-semanu.png",
-    alt: "Powered by Semanu",
-    width: 135,
-    height: 41,
-    loading: "lazy",
-    style: {
-      display: 'block',
-      width: 135,
-      height: 'auto'
-    }
-  })));
+      position: 'absolute',
+      bottom: 0,
+      // The label right-aligns its menu with the pill; anchoring the right edge keeps the pill
+      // (about 205 px, the same in every language) centred and still when the menu opens.
+      right: 'calc(50% - 102px)'
+    },
+    "data-semanu-label": "",
+    "data-type": "website",
+    "data-key": "",
+    "data-lang": "",
+    "data-endpoint": "",
+    "data-position": "inline",
+    "data-site": "https://www.semanu.eu",
+    "data-email": "hello@semanu.eu",
+    "data-whatsapp": "+32496045606"
+  }));
 }
 function Footer({
   onNav,
@@ -1635,7 +1634,7 @@ function Footer({
       fontFamily: 'inherit',
       fontSize: 'inherit'
     }
-  }, t('Cookiebeleid')), /*#__PURE__*/React.createElement("span", null, "BTW BE 0464 838 351"))), /*#__PURE__*/React.createElement(SemanuBadge, null)));
+  }, t('Cookiebeleid')), /*#__PURE__*/React.createElement("span", null, "BTW BE 0464 838 351"))), /*#__PURE__*/React.createElement(SemanuLabel, null)));
 }
 function FooterKol({
   title,
