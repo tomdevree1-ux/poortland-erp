@@ -283,7 +283,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
           })
         return
       }
-      return api.post(`/samenstelling/projecten/${projectId}/regels`, {
+      return api.post<{ id: string }>(`/samenstelling/projecten/${projectId}/regels`, {
         rubriek: v.rubriek, ...hoortBijUit(v.hoortBij), artikelId: v.artikel?.id ?? null,
         werksoort: werkTab,
         omschrijving: v.omschrijving || null, aantal: Number(v.aantal.replace(',', '.')) || 1,
@@ -293,13 +293,18 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
     },
     // After saving an article line the form stays open with an empty next line, so Enter or Tab
     // keeps you typing; Annuleren or Esc closes it (Tom 10 dec, TS-06 L88).
-    onSuccess: () => {
+    onSuccess: (data) => {
+      // ⋯ on a new line: save it and open its product sheet straight away (Tom 10 dec, TS-06 L90).
+      if (naFiche.current && data && typeof data === 'object' && 'id' in data) zetFicheVoor((data as { id: string }).id)
+      naFiche.current = false
       if (nieuw && nieuw.rubriek !== 'opdracht') { zetNieuw({ ...nieuw, artikel: null, omschrijving: '', aantal: '1' }); zetVolgende(n => n + 1) }
       else zetNieuw(null)
       ververs()
     }, onError: bijFout
   })
   const [volgende, zetVolgende] = useState(0)
+  const naFiche = useRef(false)
+  const [ficheVoor, zetFicheVoor] = useState<string | null>(null)
   const [bewerk, zetBewerk] = useState<Projectregel | null>(null)
   useEscAnnuleer(!!bewerk, () => zetBewerk(null)) // Esc = Annuleren (Tom 7 dec)
 
@@ -592,7 +597,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                               <span className="flex justify-end">
                                 {/* Geen potlood: een lijn wijzig je door ze te verwijderen en opnieuw toe te voegen (Tom 6 dec).
                                     Na valideren blijft de productfiche te bekijken, niet te wijzigen. */}
-                                {!opdracht && <BehandelingKnop regel={r} alleenLezen={!regelsBewerkbaar} onBewaar={v => bewaarBehandeling.mutate({ id: r.id, ...v })}
+                                {!opdracht && <BehandelingKnop regel={r} autoOpen={ficheVoor === r.id} onGeopend={() => zetFicheVoor(null)} alleenLezen={!regelsBewerkbaar} onBewaar={v => bewaarBehandeling.mutate({ id: r.id, ...v })}
                                   onKoppel={a => wijzigRegel.mutate({ ...r, artikelId: a.id, artikelCode: a.code })} />}
                                 {(regelsBewerkbaar || !!groep.bon) && <VuilbakKnop onClick={() => verwijderRegel.mutate(r.id)} />}
                               </span>
@@ -605,7 +610,8 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                       <tr>
                         <td colSpan={aantalKol} className="border-b border-inkt/[.06] bg-bronze-500/[.04] px-3 py-2.5 text-sm">
                           <NieuweRegel key={volgende} waarde={nieuw} zet={zetNieuw} opdracht={opdracht} werksoort={werkTab}
-                            bezig={maakRegel.isPending} onBewaar={() => maakRegel.mutate(undefined)} onAnnuleer={() => zetNieuw(null)} />
+                            bezig={maakRegel.isPending} onBewaar={() => maakRegel.mutate(undefined)} onAnnuleer={() => zetNieuw(null)}
+                            onFiche={() => { naFiche.current = true; maakRegel.mutate(undefined) }} />
                         </td>
                       </tr>
                     )}
@@ -876,9 +882,9 @@ function BezoekLijnen({ werksoort, kop, knop, begin, bezig, onBewaar, onAnnuleer
   )
 }
 
-function NieuweRegel({ waarde, zet, opdracht, werksoort, bezig, onBewaar, onAnnuleer }: {
+function NieuweRegel({ waarde, zet, opdracht, werksoort, bezig, onBewaar, onAnnuleer, onFiche }: {
   waarde: NieuwVorm; zet: (v: NieuwVorm) => void; opdracht: boolean; werksoort: string
-  bezig: boolean; onBewaar: () => void; onAnnuleer: () => void
+  bezig: boolean; onBewaar: () => void; onAnnuleer: () => void; onFiche?: () => void
 }) {
   // Een artikel of een vrije omschrijving (Tom 9 dec): een vrije lijn komt niet in de artikellijst.
   const kanBewaren = !!waarde.artikel || !!waarde.omschrijving.trim()
@@ -917,7 +923,8 @@ function NieuweRegel({ waarde, zet, opdracht, werksoort, bezig, onBewaar, onAnnu
   return (
     <>
     <form ref={vorm} className="grid grid-cols-1 gap-3 py-1 md:grid-cols-12" onSubmit={e => { e.preventDefault(); if (kanBewaren) onBewaar() }}>
-      <div className="md:col-span-5">
+      {/* Article narrower so ⋯ fits at the end of the row (Tom 10 dec, TS-06 L90). */}
+      <div className="md:col-span-4">
         {/* Gekozen artikel: de omschrijving is de naam uit de artikellijst en ligt vast (Tom 10 dec, TS-06 L84). */}
         <ArtikelKiezer label="Artikel" waarde={waarde.artikel}
           onKies={a => zet({ ...waarde, artikel: a, omschrijving: a ? a.naam : '' })}
@@ -930,6 +937,13 @@ function NieuweRegel({ waarde, zet, opdracht, werksoort, bezig, onBewaar, onAnnu
         onChange={e => { if (!waarde.artikel) zet({ ...waarde, omschrijving: e.target.value }) }} />
       <Invoer label="Aantal" className="md:col-span-2" inputMode="decimal" value={waarde.aantal} onChange={e => zet({ ...waarde, aantal: e.target.value })}
         onKeyDown={e => { if (e.key === 'Tab' && !e.shiftKey && kanBewaren && !bezig) { e.preventDefault(); onBewaar() } }} />
+      <div className="flex items-end md:col-span-1">
+        <button type="button" disabled={!kanBewaren || bezig} onClick={() => onFiche?.()}
+          title="Lijn toevoegen en de productfiche openen" aria-label="Lijn toevoegen en de productfiche openen"
+          className="focusring mb-1 inline-flex h-10 w-10 items-center justify-center rounded-control text-inkt-muted transition hover:bg-bronze-500/10 hover:text-bronze-600 disabled:opacity-40">
+          <MoreHorizontal size={16} />
+        </button>
+      </div>
       {/* Geen Hoort bij: een nieuwe regel komt bij het subproject dat bovenaan gekozen is (Tom 6 dec). */}
       {opdracht && <Fragment>
         <Selecteer label="Soort" value={waarde.opdrachtSoort} onChange={e => zet({ ...waarde, opdrachtSoort: e.target.value })}>
@@ -1114,7 +1128,8 @@ export function behandelingTekst(r: Projectregel) {
 
 /* Behandeling van één lijn (Tom 6 dec): icoontje in de rij, opent een popup met
    voorbehandeling en lakken (RAL-code, lakklasse). Brons als er iets gekozen is. */
-function BehandelingKnop({ regel, onBewaar, alleenLezen, onKoppel }: { regel: Projectregel; onBewaar: (v: Productfiche) => void; alleenLezen?: boolean
+function BehandelingKnop({ regel, onBewaar, alleenLezen, onKoppel, autoOpen, onGeopend }: { regel: Projectregel; onBewaar: (v: Productfiche) => void; alleenLezen?: boolean
+  autoOpen?: boolean; onGeopend?: () => void
   // Vrije lijn later als blijvend artikel opslaan (Tom 9 dec).
   onKoppel?: (a: ArtikelKeuze) => void }) {
   const [alsArtikel, zetAlsArtikel] = useState(false)
@@ -1130,6 +1145,8 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen, onKoppel }: { regel: Pr
     leverancier: leeg(r.leverancier), commentaar: leeg(r.commentaar)
   })
   const [vorm, zetVorm] = useState(uit(regel))
+  // Opened right after ⋯ on a new line (TS-06 L90).
+  useEffect(() => { if (autoOpen) { zetVorm(uit(regel)); zetOpen(true); onGeopend?.() } }, [autoOpen]) // eslint-disable-line react-hooks/exhaustive-deps
   // Toeleveranciers kiezen uit een lijst die Jef beheert (Tom 8 dec, 0103).
   const [beheer, zetBeheer] = useState<'verzinkerij' | 'lakkerij' | null>(null)
   const samenvatting = behandelingTekst(regel)

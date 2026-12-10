@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { clsx } from 'clsx'
-import { User, UserPlus, Users } from 'lucide-react'
+import { Ban, User, UserPlus, Users } from 'lucide-react'
 import { api } from '../../lib/api'
 import { adresRegels, weergaveNaam } from '../../lib/formaat'
 import type { PloegRij } from '../../lib/types'
@@ -45,8 +45,11 @@ const typeStip: Record<string, string> = {
   plaatsing: 'bg-bronze-500', automatisatie: 'bg-[#3f6f8f]', herstelling: 'bg-corten-500', onderhoud: 'bg-olive-500'
 }
 
-type Afwezig = { medewerkerId: string; naam: string; datum: string; type: string; deel: string; aangevraagd: boolean }
+type Afwezig = { medewerkerId: string; naam: string; datum: string; type: string; deel: string; aangevraagd: boolean; vanUur?: string | null; totUur?: string | null }
+const hhmm = (t?: string | null) => { if (!t) return null; const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0) }
 const AFW: Record<string, string> = { vakantie: 'vakantie', recuperatie: 'recup', ziekte: 'ziek', onbetaald: 'onbetaald' }
+// Diagonal corten hatching for blocked time (TS-08 L17).
+const ARCERING = 'repeating-linear-gradient(135deg, rgba(166,84,50,.13) 0 6px, rgba(166,84,50,.04) 6px 12px)'
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const uur = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
 const minVan = (d: Date) => d.getHours() * 60 + d.getMinutes()
@@ -144,6 +147,28 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
     plan.mutate({ id: k.id, start: opDag(dag, start), eind: opDag(dag, eind), ploegId: k.ploegId ?? null })
   }
 
+  // Absence blocks for the people on a card (Tom 10 dec, TS-08 L17): a full day blocks the whole
+  // column, a half day only its hours. Only the dragged card's people count; other jobs that day
+  // are not affected.
+  type Blok = { s: number; e: number; a: Afwezig }
+  const blokkenVoor = (k: AgendaKaart | undefined, dag: Date): Blok[] => {
+    if (!k?.mensen?.length) return []
+    const ids = k.mensen.map(m => m.id)
+    return (tijd?.afwezig ?? []).filter(a => a.datum === iso(dag) && ids.includes(a.medewerkerId))
+      .map(a => ({ s: hhmm(a.vanUur) ?? BEGIN, e: hhmm(a.totUur) ?? EINDE, a }))
+  }
+  const botsing = (k: AgendaKaart, dag: Date, start: number, duur: number) =>
+    blokkenVoor(k, dag).filter(b => start < b.e && start + duur > b.s)
+  const blokTekst = (b: Blok) => `${b.a.naam} · ${AFW[b.a.type] ?? b.a.type}${b.s <= BEGIN && b.e >= EINDE ? ' · hele dag' : ` · ${uur(b.s)} tot ${uur(b.e)}`}`
+  // Pop-up when someone still drops a job on a blocked moment.
+  const [geblokkeerd, zetGeblokkeerd] = useState<{ k: AgendaKaart; dag: Date; blokken: Blok[] } | null>(null)
+  const probeerOp = (k: AgendaKaart, dag: Date, min: number) => {
+    const start = Math.max(BEGIN, Math.min(rond(min), EINDE - STAP))
+    const lijst = botsing(k, dag, start, Math.min(duurVan(k), EINDE - start))
+    if (lijst.length) { zetGeblokkeerd({ k, dag, blokken: lijst }); return }
+    zetOp(k, dag, min)
+  }
+
   // Duur wijzigen met de onderrand.
   const [rek, zetRek] = useState<{ id: string; dag: Date; start: number; duur: number; y0: number } | null>(null)
   useEffect(() => {
@@ -154,7 +179,9 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
     }
     const los = () => {
       const k = vind(rek.id)
-      if (k) plan.mutate({ id: k.id, start: opDag(rek.dag, rek.start), eind: opDag(rek.dag, rek.start + rek.duur), ploegId: k.ploegId ?? null })
+      const lijst = k ? botsing(k, rek.dag, rek.start, rek.duur) : []
+      if (k && lijst.length) zetGeblokkeerd({ k, dag: rek.dag, blokken: lijst })
+      else if (k) plan.mutate({ id: k.id, start: opDag(rek.dag, rek.start), eind: opDag(rek.dag, rek.start + rek.duur), ploegId: k.ploegId ?? null })
       zetRek(null)
     }
     window.addEventListener('mousemove', beweeg)
@@ -183,6 +210,8 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
     const [j, m, d] = vorm.dag.split('-').map(Number)
     const dag = new Date(j, m - 1, d)
     const eind = Math.min(vorm.start + vorm.duur, EINDE)
+    const lijst = botsing(open, dag, vorm.start, eind - vorm.start)
+    if (lijst.length) { zetGeblokkeerd({ k: open, dag, blokken: lijst }); return }
     plan.mutate({ id: open.id, start: opDag(dag, vorm.start), eind: opDag(dag, eind), ploegId: open.ploegId ?? null })
     zetOpen(null)
   }
@@ -281,8 +310,9 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
             return (
               <div key={iso(dag)}
                 onDragOver={e => { if (sleep) { e.preventDefault(); zetSchaduw({ dag: iso(dag), min: STANDAARD_START, duur: 0 }) } }}
-                onDrop={e => { e.preventDefault(); const k = sleep && vind(sleep.id); if (k) zetOp(k, dag, minVan(k.geplandStart ? new Date(k.geplandStart) : opDag(dag, STANDAARD_START))); zetSleep(null); zetSchaduw(null) }}
-                className={clsx('min-h-24 p-1.5', schaduw?.dag === iso(dag) ? 'bg-bronze-500/10' : iso(dag) === vandaag ? 'bg-[#F6EEE2]' : 'bg-vlak-surface')}>
+                onDrop={e => { e.preventDefault(); const k = sleep && vind(sleep.id); if (k) probeerOp(k, dag, minVan(k.geplandStart ? new Date(k.geplandStart) : opDag(dag, STANDAARD_START))); zetSleep(null); zetSchaduw(null) }}
+                style={sleep && blokkenVoor(vind(sleep.id), dag).some(b => b.s <= BEGIN && b.e >= EINDE) ? { backgroundImage: ARCERING } : undefined}
+                className={clsx('min-h-24 p-1.5 transition-colors', schaduw?.dag === iso(dag) ? 'bg-bronze-500/10' : iso(dag) === vandaag ? 'bg-[#F6EEE2]' : 'bg-vlak-surface')}>
                 <div className={clsx('mb-1 text-xs font-semibold', iso(dag) === vandaag ? 'text-bronze-600' : 'text-inkt-muted')}>
                   {dagLabel(dag, { weekday: 'short', day: '2-digit' })}<AfwBand dag={dag} /></div>
                 <div className="space-y-1">
@@ -331,7 +361,7 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
                 onDrop={e => {
                   e.preventDefault()
                   const k = sleep && vind(sleep.id)
-                  if (k) zetOp(k, dag, minUitY(e, e.currentTarget))
+                  if (k) probeerOp(k, dag, minUitY(e, e.currentTarget))
                   zetSleep(null); zetSchaduw(null)
                 }}>
                 {/* Today: a light bronze tint over the column and a line at the current time (TS-08 L12). */}
@@ -351,12 +381,25 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
                     <div className="absolute inset-x-0 border-t border-dashed border-inkt/[.04]" style={{ top: (u + 30 - BEGIN) * PX_PER_MIN }} />
                   </div>
                 ))}
-                {schaduw?.dag === iso(dag) && (
-                  <div className="pointer-events-none absolute inset-x-1 rounded-[6px] border-2 border-dashed border-bronze-500 bg-bronze-500/10 text-[11px] font-semibold text-bronze-600"
-                    style={{ top: (schaduw.min - BEGIN) * PX_PER_MIN, height: Math.min(schaduw.duur, EINDE - schaduw.min) * PX_PER_MIN }}>
-                    <span className="px-1.5">{uur(schaduw.min)}</span>
+                {/* While dragging: the absence of the people on this job, hatched and fading in (TS-08 L17). */}
+                {sleep && blokkenVoor(vind(sleep.id), dag).map((b, i) => (
+                  <div key={i} className="pointer-events-none absolute inset-x-0 z-[5] animate-[afwezigIn_.25s_ease-out] border-y border-corten-500/30"
+                    style={{ top: (Math.max(b.s, BEGIN) - BEGIN) * PX_PER_MIN, height: (Math.min(b.e, EINDE) - Math.max(b.s, BEGIN)) * PX_PER_MIN, backgroundImage: ARCERING }}>
+                    <span className="sticky top-12 m-1.5 inline-flex items-center gap-1 rounded-full bg-white/95 px-2 py-0.5 text-[10px] font-semibold text-corten-600 shadow-sm ring-1 ring-corten-500/20">
+                      <Ban size={11} strokeWidth={2.2} />{blokTekst(b)}</span>
                   </div>
-                )}
+                ))}
+                {schaduw?.dag === iso(dag) && (() => {
+                  const k = sleep ? vind(sleep.id) : undefined
+                  const bots = k ? botsing(k, dag, schaduw.min, Math.min(schaduw.duur, EINDE - schaduw.min)).length > 0 : false
+                  return (
+                    <div className={clsx('pointer-events-none absolute inset-x-1 z-[6] rounded-[6px] border-2 border-dashed text-[11px] font-semibold transition-colors',
+                      bots ? 'animate-[afwezigSchud_.3s_ease-in-out] border-corten-500 bg-corten-500/10 text-corten-600' : 'border-bronze-500 bg-bronze-500/10 text-bronze-600')}
+                      style={{ top: (schaduw.min - BEGIN) * PX_PER_MIN, height: Math.min(schaduw.duur, EINDE - schaduw.min) * PX_PER_MIN }}>
+                      <span className="px-1.5">{bots ? 'Niet beschikbaar' : uur(schaduw.min)}</span>
+                    </div>
+                  )
+                })()}
                 {blokkenVan(dag).map(({ k, s, e, c, n }) => (
                   <div key={k.id} draggable onDragStart={ev => sleepStart(ev, k)} onDragEnd={() => { zetSleep(null); zetSchaduw(null) }}
                     onClick={() => openKaart(k)}
@@ -402,6 +445,30 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
           )}
       </section>
 
+      {/* Dropped on a blocked moment anyway: explain who is away and offer to change the people (TS-08 L17). */}
+      <Modaal open={!!geblokkeerd} titel="Niet beschikbaar" onSluit={() => zetGeblokkeerd(null)}>
+        {geblokkeerd && (
+          <div className="space-y-4 text-sm">
+            <p className="text-inkt-body">
+              {geblokkeerd.k.titel}{geblokkeerd.k.project.dossierNummer ? ` · ${geblokkeerd.k.project.dossierNummer}` : ''} kan niet op{' '}
+              {new Intl.DateTimeFormat('nl-BE', { weekday: 'long', day: 'numeric', month: 'long' }).format(geblokkeerd.dag)} op dat uur:
+            </p>
+            <ul className="space-y-1.5">
+              {geblokkeerd.blokken.map((b, i) => (
+                <li key={i} className="flex items-center gap-2 rounded-control bg-corten-500/[.07] px-3 py-2 font-medium text-corten-600">
+                  <Ban size={14} strokeWidth={2} className="flex-none" />{blokTekst(b)}{b.a.aangevraagd ? ' (aangevraagd)' : ''}
+                </li>
+              ))}
+            </ul>
+            <p className="text-inkt-muted">Kies een ander moment, of pas aan wie op deze bon staat.</p>
+            <div className="flex justify-end gap-2">
+              <Knop type="button" variant="ghost" onClick={() => zetGeblokkeerd(null)}>Sluiten</Knop>
+              <Knop type="button" variant="primair" onClick={() => { const k = geblokkeerd.k; zetGeblokkeerd(null); openMensen(k) }}>Ploeg aanpassen</Knop>
+            </div>
+          </div>
+        )}
+      </Modaal>
+
       <Modaal open={!!mensKaart} titel="Stel ploeg samen" onSluit={() => zetMensKaart(null)}>
         {mensKaart && (
           <div className="space-y-4 text-sm">
@@ -439,35 +506,22 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
           <div className="space-y-4 text-sm">
             <div className="space-y-0.5">
               <div className="font-semibold text-inkt">{weergaveNaam(open.project.klant ?? undefined)}</div>
-              <div className="text-inkt-muted">{open.project.werfadres}</div>
-              {open.geplandStart && (
-                <div className="text-inkt-body">
-                  {new Intl.DateTimeFormat('nl-BE', { weekday: 'long', day: '2-digit', month: 'long' }).format(new Date(open.geplandStart))}
-                  {' · '}{uur(minVan(new Date(open.geplandStart)))} tot {open.geplandEind ? uur(minVan(new Date(open.geplandEind))) : ''}
-                </div>
-              )}
-              {schatTekst(open.geschatteUren) && <div className="text-inkt-muted">Geschatte werktijd: {schatTekst(open.geschatteUren)}</div>}
+              {/* Address on two lines; date, hours and estimate are in the fields below (Tom 10 dec, TS-08 L18). */}
+              {adresRegels(open.project.werfadres).map((r, i) => <div key={i} className="text-inkt-muted">{r}</div>)}
             </div>
-            <Selecteer label="Ploeg" value={open.ploegId ?? ''}
-              onChange={e => {
-                const ploegId = e.target.value || null
-                plan.mutate({ id: open.id, start: open.geplandStart ? new Date(open.geplandStart) : null, eind: open.geplandEind ? new Date(open.geplandEind) : null, ploegId })
-                zetOpen({ ...open, ploegId, ploeg: ploegen.find(p => p.id === ploegId)?.naam ?? null })
-              }}>
-              <option value="">Geen ploeg</option>
-              {ploegen.filter(p => p.isActief).map(p => <option key={p.id} value={p.id}>{p.naam}</option>)}
-            </Selecteer>
+            {/* No Ploeg field any more: people are added per job (Tom 10 dec, TS-08 L15). */}
             <div>
               <div className="mb-1 flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-inkt-muted">Techniekers en plaatsers</span>
                 <Knop type="button" variant="ghost" className="h-7 px-2 text-xs" onClick={() => { const k = open; zetOpen(null); openMensen(k) }}><UserPlus size={13} className="mr-1 inline" />Toevoegen</Knop>
               </div>
-              <div className="text-inkt-body">{open.mensen?.length ? open.mensen.map(m => m.naam).join(', ') : <span className="text-inkt-muted">Niemand manueel toegevoegd</span>}</div>
+              <div className="text-inkt-body">{open.mensen?.length ? open.mensen.map(m => m.naam).join(', ') : <span className="text-inkt-muted">Nog niemand toegevoegd</span>}</div>
             </div>
             {afwezigInPloeg(open).length > 0 && (
-              <Melding soort="fout">Afwezig in deze ploeg: {afwezigInPloeg(open).map(afwTekst).join(', ')}</Melding>
+              <Melding soort="fout">Afwezig: {afwezigInPloeg(open).map(afwTekst).join(', ')}</Melding>
             )}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {/* Day wider, start and end time narrower (Tom 10 dec, TS-08 L18). */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)]">
               <Invoer label="Dag" type="date" value={vorm.dag} onChange={e => zetVorm(v => ({ ...v, dag: e.target.value }))} />
               {/* Start- en einduur per kaart (Jef, Tom 8 dec): het einduur bepaalt de grootte van de kaart.
                   Een ander begin houdt het einduur zolang dat na het begin valt. */}
@@ -479,13 +533,10 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
                 {Array.from({ length: (EINDE - vorm.start) / STAP }, (_, i) => vorm.start + (i + 1) * STAP).map(m => <option key={m} value={m}>{uur(m)}</option>)}
               </Selecteer>
             </div>
-            <div className="flex flex-wrap justify-end gap-2 pt-2">
+            {/* Open dossier next to Opslaan; no Sluiten (the cross closes) and no Terug naar Te plannen:
+                drag the card onto Te plannen for that (Tom 10 dec, TS-08 L18). */}
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
               <Knop type="button" variant="ghost" onClick={() => navigeer({ to: '/dossiers/$projectId', params: { projectId: open.project.id } })}>Open dossier</Knop>
-              {open.geplandStart && (
-                <Knop type="button" variant="ghost" onClick={() => { plan.mutate({ id: open.id, start: null, eind: null, ploegId: open.ploegId ?? null }); zetOpen(null) }}>
-                  Terug naar Te plannen</Knop>
-              )}
-              <Knop type="button" variant="ghost" onClick={() => zetOpen(null)}>Sluiten</Knop>
               <Knop type="button" variant="primair" disabled={!vorm.dag || plan.isPending} onClick={bewaarVorm}>
                 {open.geplandStart ? 'Opslaan' : 'Inplannen'}</Knop>
             </div>

@@ -27,3 +27,8 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
     min-width: 640px;
   }
 }
+
+/* Planning: absence block fades in while dragging, the drop shadow shakes on a blocked moment (TS-08 L17). */
+@keyframes afwezigIn { from { opacity: 0; transform: scaleY(.96); } to { opacity: 1; transform: none; } }
+@keyframes afwezigSchud { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+@media (prefers-reduced-motion: reduce) { [class*="animate-[afwezig"] { animation: none !important; } }

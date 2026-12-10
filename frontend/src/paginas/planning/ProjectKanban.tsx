@@ -118,7 +118,7 @@ export default function ProjectKanban() {
                       <div key={i} className="truncate text-xs text-inkt-muted">{r}</div>
                     ))}
                     {/* Inschatting van de plaatsing (Tom 7 dec). */}
-                    {inschattingTekst(p.inschatting) && <div className="mt-0.5 truncate text-xs font-semibold text-bronze-600">{inschattingTekst(p.inschatting)}</div>}
+                    {/* No crew size or estimated time on the project card (Tom 10 dec, TS-08 L16). */}
                   </button>
                 ))}
                 {alle.length > kaarten.length && (

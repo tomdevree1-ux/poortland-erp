@@ -380,11 +380,29 @@ public class TijdController(PoortlandDbContext db, ClaimsContext claims) : Contr
             foreach (var a in lijst)
                 for (var d = a.Van < van ? van : a.Van; d <= (a.Tot > tot ? tot : a.Tot); d = d.AddDays(1))
                 {
-                    if (Tijdrekening.RoosterMinuten(Tijdrekening.RoosterOp(g, mw, d)) == 0 && a.Type != "ziekte") continue;
-                    afwezig.Add(new { medewerkerId = mw, naam = namen.GetValueOrDefault(mw), datum = d, a.Type, a.Deel, aangevraagd = a.Status == "aangevraagd" });
+                    var rooster = Tijdrekening.RoosterOp(g, mw, d);
+                    if (Tijdrekening.RoosterMinuten(rooster) == 0 && a.Type != "ziekte") continue;
+                    var (vanUur, totUur) = HalveDag(rooster, a.Deel);
+                    afwezig.Add(new { medewerkerId = mw, naam = namen.GetValueOrDefault(mw), datum = d, a.Type, a.Deel, aangevraagd = a.Status == "aangevraagd", vanUur, totUur });
                 }
         var feest = g.Feestdagen.Where(f => f.Key >= van && f.Key <= tot).Select(f => new { datum = f.Key, naam = f.Value.Naam, soort = f.Value.Soort });
         return Ok(new { afwezig, feestdagen = feest });
+    }
+
+    // Hours of a half day off, so the planning can block exactly that part (Tom 10 dec, TS-08 L17):
+    // the morning runs from the start of the roster to its middle, the afternoon from the middle
+    // to the end (rounded to a quarter). Without a roster: until or from 12:30. A full day: null.
+    static (string? van, string? tot) HalveDag(Tijdrekening.RoosterDag? r, string? deel)
+    {
+        if (deel is not ("vm" or "nm")) return (null, null);
+        static string Uur(int m) => $"{m / 60:00}:{m % 60:00}";
+        int begin = 0, einde = 24 * 60, midden = 12 * 60 + 30;
+        if (r is not null)
+        {
+            begin = Tijdrekening.Minuten(r.Begin); einde = Tijdrekening.Minuten(r.Einde);
+            midden = (int)Math.Round((begin + einde) / 2.0 / 15) * 15;
+        }
+        return deel == "vm" ? (Uur(begin), Uur(midden)) : (Uur(midden), Uur(einde));
     }
 
     // ---------- Instellingen (beheerder) ----------
