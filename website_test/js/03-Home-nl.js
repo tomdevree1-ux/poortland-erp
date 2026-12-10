@@ -124,7 +124,7 @@ function HomeNL({
       gap: 44,
       marginTop: 54
     }
-  }, [[1999, 'Sinds', '', true], [100, 'Eigen atelier', '%', false], [5000, 'Projecten', '+', false]].map(([n, l, suf, plat]) => /*#__PURE__*/React.createElement("div", {
+  }, [[1999, 'Sinds', '', true], [100, 'Eigen atelier', '%', false], [3000, 'Projecten', '+', false]].map(([n, l, suf, plat]) => /*#__PURE__*/React.createElement("div", {
     key: l
   }, /*#__PURE__*/React.createElement("div", {
     style: {
@@ -202,6 +202,7 @@ function HomeNL({
       marginBottom: 20
     }
   }, t('Over Poortland')), /*#__PURE__*/React.createElement("p", {
+    className: "pl-statement",
     style: {
       fontFamily: 'var(--font-display)',
       fontWeight: 400,
@@ -213,7 +214,6 @@ function HomeNL({
     }
   }, t('Poortland maakt toegangspoorten en overkappingen op maat voor woningen waar afwerking, veiligheid en uitstraling '), /*#__PURE__*/React.createElement("span", {
     style: {
-      fontStyle: 'italic',
       color: 'var(--accent)'
     }
   }, t('even belangrijk')), t(' zijn. Geen importproduct, maar Belgisch maatwerk dat past bij de woning, de omgeving en het dagelijks gebruik.'))))), /*#__PURE__*/React.createElement("section", {
@@ -294,25 +294,7 @@ function HomeNL({
       display: 'block',
       transition: 'transform 620ms var(--ease-out)'
     }
-  }), /*#__PURE__*/React.createElement("div", {
-    style: {
-      position: 'absolute',
-      inset: 0,
-      background: 'linear-gradient(180deg, rgba(15,22,15,0) 52%, rgba(15,22,15,0.55) 100%)'
-    }
-  }), /*#__PURE__*/React.createElement("span", {
-    style: {
-      position: 'absolute',
-      left: 14,
-      bottom: 12,
-      fontFamily: 'var(--font-label)',
-      fontSize: 10,
-      fontWeight: 600,
-      letterSpacing: '0.18em',
-      textTransform: 'uppercase',
-      color: 'rgba(236,227,210,0.86)'
-    }
-  }, t(naam))), /*#__PURE__*/React.createElement("div", {
+  })), /* Hallmark polish: the caption that repeated the title below is gone, with its shade. */ /*#__PURE__*/React.createElement("div", {
     style: {
       padding: '18px 18px 22px',
       background: 'var(--forest-850)',
@@ -402,7 +384,6 @@ function HomeNL({
     }
   }, t('Geen standaardpoort'), /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("span", {
     style: {
-      fontStyle: 'italic',
       color: 'var(--accent)'
     }
   }, t('maar maatwerk met karakter')), "."), /*#__PURE__*/React.createElement("p", {
@@ -434,7 +415,19 @@ function HomeNL({
       fontFamily: 'var(--font-display)',
       fontSize: 16
     }
-  }, "—"), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+  }, /* Hallmark polish: a short hairline instead of an em dash glyph as bullet. */ React.createElement("svg", {
+    width: 12,
+    height: 2,
+    viewBox: "0 0 12 2",
+    focusable: "false",
+    "aria-hidden": "true",
+    style: { display: 'inline-block', verticalAlign: 'middle' }
+  }, React.createElement("rect", {
+    width: 12,
+    height: 1,
+    y: 0.5,
+    fill: "currentColor"
+  }))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     style: {
       fontFamily: 'var(--font-sans)',
       fontSize: 15,
@@ -470,7 +463,8 @@ function HomeNL({
     }
   }, /*#__PURE__*/React.createElement("img", {
     className: "pl-zoom-img",
-    src: "media/staal-hout.jpg",
+    /* Hallmark polish: a real finished project instead of a third copy of the hero photo. */
+    src: "media/realisatie-hout-2.jpeg",
     alt: "Afgewerkte poort op maat van Poortland",
     style: {
       display: 'block',
@@ -484,7 +478,8 @@ function HomeNL({
       position: 'absolute',
       left: 22,
       bottom: 22,
-      background: 'rgba(15,22,15,0.62)',
+      /* Hallmark polish: a paper caption, never a dark box; the old dark text on dark was unreadable in the light theme. */
+      background: 'rgba(251,248,241,0.94)',
       borderLeft: '2px solid var(--accent)',
       padding: '14px 18px',
       maxWidth: 260
@@ -492,18 +487,16 @@ function HomeNL({
   }, /*#__PURE__*/React.createElement("div", {
     style: {
       fontFamily: 'var(--font-label)',
-      fontSize: 10,
+      fontSize: 13,
       fontWeight: 600,
-      letterSpacing: '0.18em',
-      textTransform: 'uppercase',
-      color: 'var(--bronze-300)',
+      color: 'var(--accent-label, var(--accent))',
       marginBottom: 5
     }
   }, "Poortland"), /*#__PURE__*/React.createElement("div", {
     style: {
       fontFamily: 'var(--font-display)',
       fontSize: 17,
-      color: 'var(--stone-200)',
+      color: 'var(--text-heading)',
       lineHeight: 1.3
     }
   }, t('Ontworpen, gemaakt en geplaatst door Poortland.'))))))), /*#__PURE__*/React.createElement("section", {
@@ -589,7 +582,7 @@ function HomeNL({
       color: 'var(--accent-label, var(--accent))',
       marginTop: 16
     }
-  }, t('Bekijk'), " →"))))), /*#__PURE__*/React.createElement("div", {
+  }, t('Bekijk')))))), /*#__PURE__*/React.createElement("div", {
     style: {
       marginTop: 26
     }
@@ -620,47 +613,27 @@ function HomeNL({
   }, WERKWIJZE.map(([n, wtitel, woms], i) => /*#__PURE__*/React.createElement(Reveal, {
     key: n,
     delay: i % 2 * 70
-  }, /*#__PURE__*/React.createElement("div", {
+  }, /* Hallmark polish: the step number is set in the display face, no bronze disc and no connector line. */ /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       gap: 28,
-      alignItems: 'flex-start'
+      alignItems: 'baseline',
+      borderTop: '1px solid var(--line-on-light)',
+      paddingTop: 22
     }
   }, /*#__PURE__*/React.createElement("div", {
     style: {
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      alignSelf: 'stretch'
-    }
-  }, /*#__PURE__*/React.createElement("div", {
-    style: {
-      flex: '0 0 auto',
-      width: 58,
-      height: 58,
-      borderRadius: '50%',
-      background: 'var(--accent)',
-      color: '#fff',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
+      flex: '0 0 64px',
       fontFamily: 'var(--font-display)',
-      fontSize: 25,
-      fontWeight: 500,
-      boxShadow: '0 2px 8px rgba(20,28,21,0.12)'
+      fontSize: 44,
+      lineHeight: 1,
+      fontWeight: 400,
+      color: 'var(--accent)',
+      fontVariantNumeric: 'lining-nums tabular-nums'
     }
-  }, n), i < WERKWIJZE.length - 1 ? /*#__PURE__*/React.createElement("div", {
+  }, n), /*#__PURE__*/React.createElement("div", {
     style: {
-      flex: '1 1 auto',
-      width: 2,
-      minHeight: 30,
-      background: 'var(--line-on-light)',
-      marginTop: 4
-    }
-  }) : null), /*#__PURE__*/React.createElement("div", {
-    style: {
-      paddingTop: 8,
-      paddingBottom: i < WERKWIJZE.length - 1 ? 40 : 0
+      paddingBottom: i < WERKWIJZE.length - 1 ? 30 : 0
     }
   }, /*#__PURE__*/React.createElement("h3", {
     style: {
@@ -892,7 +865,10 @@ function ProjectKaart({
       color: 'var(--text-muted)',
       marginTop: 6
     }
-  }, p.poorttype, " · ", p.span))));
+  }, p.poorttype, /* Hallmark polish: a thin rule instead of a middle dot. */ React.createElement("span", {
+    "aria-hidden": "true",
+    style: { display: 'inline-block', width: 1, height: '0.9em', background: 'currentColor', opacity: 0.35, margin: '0 10px', verticalAlign: '-0.1em' }
+  }), " ", p.span))));
 }
 Object.assign(window, {
   HomeNL,

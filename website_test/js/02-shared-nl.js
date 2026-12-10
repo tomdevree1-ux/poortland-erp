@@ -259,9 +259,8 @@ function Reveal({
     ref: ref,
     className: className,
     style: {
-      opacity: shown ? 1 : 0,
-      transform: shown ? 'none' : `translateY(${y}px)`,
-      transition: `opacity 620ms var(--ease-out) ${delay}ms, transform 620ms var(--ease-out) ${delay}ms`,
+      /* Hallmark polish: content is visible by default, no scroll reveal (Floor 7). */
+      opacity: 1,
       ...style
     }
   }, children);
@@ -369,7 +368,7 @@ function Monogram({
     }
   }), /*#__PURE__*/React.createElement("span", {
     style: {
-      fontFamily: 'var(--font-display)',
+      fontFamily: 'var(--font-logo)',
       fontWeight: 500,
       fontSize: size * 0.62,
       color: ink,
@@ -443,7 +442,20 @@ function TaalWisselaar({
       transition: 'transform var(--dur) var(--ease-out)',
       display: 'inline-block'
     }
-  }, "▾")), /*#__PURE__*/React.createElement("div", {
+  }, /* Hallmark polish: thin chevron instead of a solid triangle glyph. */ React.createElement("svg", {
+    width: 10,
+    height: 10,
+    viewBox: "0 0 10 10",
+    focusable: "false",
+    style: { display: 'block' }
+  }, React.createElement("path", {
+    d: "M2 3.5l3 3 3-3",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.5,
+    strokeLinecap: "round",
+    strokeLinejoin: "round"
+  })))), /*#__PURE__*/React.createElement("div", {
     role: "listbox",
     style: {
       position: 'absolute',
@@ -867,7 +879,20 @@ function DesktopNav({
       transform: open ? 'rotate(180deg)' : 'none',
       display: 'inline-block'
     }
-  }, "▾");
+  }, /* Hallmark polish: thin chevron instead of a solid triangle glyph. */ React.createElement("svg", {
+    width: 10,
+    height: 10,
+    viewBox: "0 0 10 10",
+    focusable: "false",
+    style: { display: 'block' }
+  }, React.createElement("path", {
+    d: "M2 3.5l3 3 3-3",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.5,
+    strokeLinecap: "round",
+    strokeLinejoin: "round"
+  })));
   const poortenActive = ['metalen', 'combinatie', 'houten'].indexOf(route) >= 0 || openMenu === 'poorten';
   const serviceActive = ['service', 'plaatsing', 'automatisering', 'onderhoud'].indexOf(route) >= 0 || openMenu === 'service';
   const overActive = ['atelier', 'garantie', 'faq', 'jobs'].indexOf(route) >= 0 || openMenu === 'over';
@@ -1061,25 +1086,21 @@ function DesktopNav({
       setOpenMenu(null);
     },
     style: {
+      /* Hallmark polish: one primary action in the header; Contact is a plain nav link. */
       background: 'none',
-      border: '1.5px solid var(--text-heading)',
-      borderRadius: 'var(--radius-sm)',
+      border: 'none',
       cursor: 'pointer',
-      padding: '11px 20px',
-      fontFamily: 'var(--font-label)',
-      fontSize: 12.5,
-      fontWeight: 600,
-      letterSpacing: '0.14em',
-      textTransform: 'uppercase',
+      padding: '11px 6px',
+      fontFamily: 'var(--font-sans)',
+      fontSize: 15,
+      fontWeight: 500,
       color: 'var(--text-heading)',
-      transition: 'background var(--dur) var(--ease-out), color var(--dur) var(--ease-out)'
+      transition: 'color var(--dur) var(--ease-out)'
     },
     onMouseEnter: e => {
-      e.currentTarget.style.background = 'var(--text-heading)';
-      e.currentTarget.style.color = 'var(--surface-paper)';
+      e.currentTarget.style.color = 'var(--accent)';
     },
     onMouseLeave: e => {
-      e.currentTarget.style.background = 'none';
       e.currentTarget.style.color = 'var(--text-heading)';
     }
   }, t('Contact')), /*#__PURE__*/React.createElement(TaalWisselaar, {
@@ -1269,7 +1290,19 @@ function ClaimBalk({
       fontSize: 18,
       lineHeight: 1
     }
-  }, "—"), /*#__PURE__*/React.createElement("span", {
+  }, /* Hallmark polish: a short hairline instead of an em dash glyph as bullet. */ React.createElement("svg", {
+    width: 12,
+    height: 2,
+    viewBox: "0 0 12 2",
+    focusable: "false",
+    "aria-hidden": "true",
+    style: { display: 'inline-block', verticalAlign: 'middle' }
+  }, React.createElement("rect", {
+    width: 12,
+    height: 1,
+    y: 0.5,
+    fill: "currentColor"
+  }))), /*#__PURE__*/React.createElement("span", {
     style: {
       fontFamily: 'var(--font-sans)',
       fontSize: 13.5,
@@ -2630,7 +2663,7 @@ function OfferteModal({
         fontFamily: 'var(--font-sans)',
         fontSize: 15.5,
         color: 'var(--text-body)',
-        transition: 'all var(--dur) var(--ease-out)'
+        transition: 'background-color var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out), color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out), transform var(--dur) var(--ease-out)'
       }
     }, /*#__PURE__*/React.createElement("span", {
       "aria-hidden": "true",
@@ -3101,7 +3134,20 @@ function OfferteModal({
         transition: 'transform 0.15s ease',
         flex: '0 0 auto'
       }
-    }, "▾")), modelLijstOpen ? /*#__PURE__*/React.createElement("div", {
+    }, /* Hallmark polish: thin chevron instead of a solid triangle glyph. */ React.createElement("svg", {
+    width: 10,
+    height: 10,
+    viewBox: "0 0 10 10",
+    focusable: "false",
+    style: { display: 'block' }
+  }, React.createElement("path", {
+    d: "M2 3.5l3 3 3-3",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.5,
+    strokeLinecap: "round",
+    strokeLinejoin: "round"
+  })))), modelLijstOpen ? /*#__PURE__*/React.createElement("div", {
       role: "listbox",
       style: {
         position: 'absolute',
@@ -4058,6 +4104,7 @@ function OfferteModal({
     }
   }, t('')), /*#__PURE__*/React.createElement("label", {
     style: {
+      position: 'relative',
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'space-between',
@@ -4093,7 +4140,12 @@ function OfferteModal({
     multiple: true,
     onChange: e => setFotos(e.target.files ? Array.prototype.slice.call(e.target.files, 0, 5) : []),
     style: {
-      display: 'none'
+      /* Hallmark polish: visually hidden but reachable by keyboard (was display: none). */
+      position: 'absolute',
+      width: 1,
+      height: 1,
+      opacity: 0,
+      overflow: 'hidden'
     }
   }))), service === 'poorten' ? Area({
     label: 'Heeft u nog extra informatie of wensen?',
@@ -4817,7 +4869,7 @@ function CategoriePagina({
       padding: '9px 18px',
       borderRadius: 999,
       cursor: 'pointer',
-      transition: 'all var(--dur) var(--ease-out)',
+      transition: 'background-color var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out), color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out), transform var(--dur) var(--ease-out)',
       background: modelFilterOpen ? 'rgba(138,106,60,0.08)' : 'transparent',
       color: modelFilterOpen ? 'var(--accent)' : 'var(--text-muted)',
       border: '1px solid ' + (modelFilterOpen ? 'var(--accent)' : 'var(--line-on-light)')
@@ -4830,7 +4882,20 @@ function CategoriePagina({
       transition: 'transform var(--dur) var(--ease-out)',
       transform: modelFilterOpen ? 'rotate(180deg)' : 'none'
     }
-  }, "▾"))), /*#__PURE__*/React.createElement("div", {
+  }, /* Hallmark polish: thin chevron instead of a solid triangle glyph. */ React.createElement("svg", {
+    width: 10,
+    height: 10,
+    viewBox: "0 0 10 10",
+    focusable: "false",
+    style: { display: 'block' }
+  }, React.createElement("path", {
+    d: "M2 3.5l3 3 3-3",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.5,
+    strokeLinecap: "round",
+    strokeLinejoin: "round"
+  }))))), /*#__PURE__*/React.createElement("div", {
     style: {
       overflow: 'hidden',
       maxHeight: modelFilterOpen ? 400 : 0,
@@ -4864,7 +4929,7 @@ function CategoriePagina({
         padding: '8px 14px',
         borderRadius: 999,
         cursor: 'pointer',
-        transition: 'all var(--dur) var(--ease-out)',
+        transition: 'background-color var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out), color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out), transform var(--dur) var(--ease-out)',
         background: actief ? 'var(--accent)' : 'transparent',
         color: actief ? '#fff' : 'var(--text-body)',
         border: '1px solid ' + (actief ? 'var(--accent)' : 'var(--line-on-light)')
@@ -5042,7 +5107,7 @@ function CategoriePagina({
       color: 'var(--accent-label, var(--accent))',
       marginTop: 16
     }
-  }, t('Ontdek deze stijl'), " →")))))))), d.aluminiumBlok && /*#__PURE__*/React.createElement(window.AluminiumMeccanoBlok, null), /*#__PURE__*/React.createElement("section", {
+  }, t('Ontdek deze stijl'))))))))), d.aluminiumBlok && /*#__PURE__*/React.createElement(window.AluminiumMeccanoBlok, null), /*#__PURE__*/React.createElement("section", {
     style: {
       background: 'var(--surface-paper)',
       padding: '20px 44px 90px',
@@ -5105,7 +5170,19 @@ function CategoriePagina({
       fontFamily: 'var(--font-display)',
       fontSize: 16
     }
-  }, "—"), /*#__PURE__*/React.createElement("span", {
+  }, /* Hallmark polish: a short hairline instead of an em dash glyph as bullet. */ React.createElement("svg", {
+    width: 12,
+    height: 2,
+    viewBox: "0 0 12 2",
+    focusable: "false",
+    "aria-hidden": "true",
+    style: { display: 'inline-block', verticalAlign: 'middle' }
+  }, React.createElement("rect", {
+    width: 12,
+    height: 1,
+    y: 0.5,
+    fill: "currentColor"
+  }))), /*#__PURE__*/React.createElement("span", {
     style: {
       fontFamily: 'var(--font-sans)',
       fontSize: 15.5,
@@ -5454,7 +5531,10 @@ function CategoriePagina({
       color: 'var(--text-on-dark-muted)',
       marginTop: 3
     }
-  }, d.testimonial && d.testimonial.gemeente, " · ", t(d.testimonial && d.testimonial.project)))))), /*#__PURE__*/React.createElement("section", {
+  }, d.testimonial && d.testimonial.gemeente, /* Hallmark polish: a thin rule instead of a middle dot. */ React.createElement("span", {
+    "aria-hidden": "true",
+    style: { display: 'inline-block', width: 1, height: '0.9em', background: 'currentColor', opacity: 0.35, margin: '0 10px', verticalAlign: '-0.1em' }
+  }), " ", t(d.testimonial && d.testimonial.project)))))), /*#__PURE__*/React.createElement("section", {
     style: {
       background: 'var(--surface-paper)',
       padding: '90px 44px'
@@ -7160,7 +7240,19 @@ function OverkappingenNL({
         color: 'var(--accent)',
         flex: '0 0 auto'
       }
-    }, "—"), /*#__PURE__*/React.createElement("span", null, t(li))))), s.slot && alinea(s.slot, 1, donker));
+    }, /* Hallmark polish: a short hairline instead of an em dash glyph as bullet. */ React.createElement("svg", {
+    width: 12,
+    height: 2,
+    viewBox: "0 0 12 2",
+    focusable: "false",
+    "aria-hidden": "true",
+    style: { display: 'inline-block', verticalAlign: 'middle' }
+  }, React.createElement("rect", {
+    width: 12,
+    height: 1,
+    y: 0.5,
+    fill: "currentColor"
+  }))), /*#__PURE__*/React.createElement("span", null, t(li))))), s.slot && alinea(s.slot, 1, donker));
     return /*#__PURE__*/React.createElement("section", {
       key: i,
       style: {
@@ -7984,7 +8076,7 @@ function VoorwaardenNL({
       color: '#fff',
       textDecoration: 'none'
     }
-  }, t('Download als pdf'), " ↓")))), /*#__PURE__*/React.createElement("section", {
+  }, t('Download als pdf'))))), /*#__PURE__*/React.createElement("section", {
     style: {
       background: 'var(--surface-paper)',
       padding: '20px 44px 90px'
@@ -8107,7 +8199,7 @@ function OverOnsNL({
     getal: '1999',
     label: 'Opgericht'
   }, {
-    teller: 5000,
+    teller: 3000,
     suffix: '+',
     label: 'Projecten gerealiseerd'
   }, {
@@ -10074,7 +10166,7 @@ function PoortAdviesModal() {
       border: '1.5px solid ' + (act ? groen : 'var(--line-on-light)'),
       background: act ? 'rgba(138,106,60,0.08)' : 'var(--surface-card)',
       color: 'var(--text-heading)',
-      transition: 'all var(--dur) var(--ease-out)'
+      transition: 'background-color var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out), color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out), transform var(--dur) var(--ease-out)'
     };
   };
   var status = {
@@ -10141,9 +10233,11 @@ function PoortAdviesModal() {
   }, /*#__PURE__*/React.createElement("div", {
     style: {
       height: '100%',
-      width: Math.round(stap / totaal * 100) + '%',
+      width: '100%',
+      transform: 'scaleX(' + stap / totaal + ')',
+      transformOrigin: 'left center',
       background: groen,
-      transition: 'width var(--dur) var(--ease-out)'
+      transition: 'transform var(--dur) var(--ease-out)'
     }
   })), /*#__PURE__*/React.createElement("div", {
     style: {

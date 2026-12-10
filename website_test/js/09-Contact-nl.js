@@ -409,7 +409,7 @@ function ContactNL({
         cursor: 'pointer',
         padding: '12px 18px',
         borderRadius: 'var(--radius-md)',
-        transition: 'all var(--dur) var(--ease-out)',
+        transition: 'background-color var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out), color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out), transform var(--dur) var(--ease-out)',
         background: aan ? 'rgba(138,106,60,0.08)' : '#fff',
         color: 'var(--text-body)',
         border: '1px solid ' + (aan ? 'var(--bronze-500)' : 'var(--line-on-light)')
@@ -464,7 +464,7 @@ function ContactNL({
       fontFamily: 'var(--font-sans)',
       fontSize: 15,
       fontWeight: 600,
-      transition: 'all var(--dur) var(--ease-out)',
+      transition: 'background-color var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out), color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out), transform var(--dur) var(--ease-out)',
       background: klantType === kt ? 'var(--accent)' : 'transparent',
       color: klantType === kt ? '#fff' : 'var(--stone-200)'
     }
@@ -598,6 +598,7 @@ function ContactNL({
     }
   }, t('')), /*#__PURE__*/React.createElement("label", {
     style: {
+      position: 'relative',
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'space-between',
@@ -634,10 +635,16 @@ function ContactNL({
     multiple: true,
     onChange: e => setBestand(e.target.files && e.target.files.length ? `${e.target.files.length} ${t('bestand(en) geselecteerd')}` : ''),
     style: {
-      display: 'none'
+      /* Hallmark polish: visually hidden but reachable by keyboard (was display: none). */
+      position: 'absolute',
+      width: 1,
+      height: 1,
+      opacity: 0,
+      overflow: 'hidden'
     }
   }))), /*#__PURE__*/React.createElement("label", {
     style: {
+      position: 'relative',
       display: 'flex',
       alignItems: 'flex-start',
       gap: 12,
@@ -662,7 +669,7 @@ function ContactNL({
       color: 'var(--forest-950)',
       fontSize: 12,
       fontWeight: 700,
-      transition: 'all var(--dur) var(--ease-out)'
+      transition: 'background-color var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out), color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out), transform var(--dur) var(--ease-out)'
     }
   }, akkoord ? '✓' : ''), /*#__PURE__*/React.createElement("input", {
     type: "checkbox",
@@ -670,7 +677,12 @@ function ContactNL({
     checked: akkoord,
     onChange: e => setAkkoord(e.target.checked),
     style: {
-      display: 'none'
+      /* Hallmark polish: visually hidden but reachable by keyboard (was display: none). */
+      position: 'absolute',
+      width: 1,
+      height: 1,
+      opacity: 0,
+      overflow: 'hidden'
     }
   }), /*#__PURE__*/React.createElement("span", {
     style: {

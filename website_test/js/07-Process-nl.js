@@ -54,7 +54,6 @@ function ProcessNL({
     }
   }, t("Van eerste advies tot"), " ", /*#__PURE__*/React.createElement("span", {
     style: {
-      fontStyle: 'italic',
       color: 'var(--accent)'
     }
   }, t("perfecte")), t(" plaatsing.")), /*#__PURE__*/React.createElement("p", {
