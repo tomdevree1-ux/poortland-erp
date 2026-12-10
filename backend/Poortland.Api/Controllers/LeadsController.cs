@@ -172,6 +172,7 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
     [VereistRol("verkoop")]
     public async Task<IActionResult> MaakContactpersoon(Guid id, ContactpersoonInvoer invoer)
     {
+        if (ContactpersoonControle.Fout(invoer) is { } cf) return BadRequest(cf);
         var bestaat = await db.Leads.AnyAsync(l => l.Id == id && l.VerwijderdOp == null);
         if (!bestaat) return NotFound();
         var persoon = new Contactpersoon
@@ -195,6 +196,7 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
     [VereistRol("verkoop")]
     public async Task<IActionResult> WijzigContactpersoon(Guid id, Guid persoonId, ContactpersoonInvoer invoer)
     {
+        if (ContactpersoonControle.Fout(invoer) is { } cf) return BadRequest(cf);
         var persoon = await db.Contactpersonen
             .FirstOrDefaultAsync(c => c.Id == persoonId && c.LeadId == id && c.VerwijderdOp == null);
         if (persoon is null) return NotFound();
@@ -250,6 +252,8 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
     [VereistRol("verkoop")]
     public async Task<IActionResult> Maak(LeadInvoer invoer)
     {
+        foreach (var cp in (invoer.Contactpersonen ?? []).Where(p => !string.IsNullOrWhiteSpace(p.Naam)))
+            if (ContactpersoonControle.Fout(cp) is { } cf) return BadRequest(cf);
         var lead = new Lead
         {
             Kanaal = invoer.Kanaal, Naam = invoer.Naam, Voornaam = invoer.Voornaam, Email = invoer.Email, Telefoon = invoer.Telefoon,

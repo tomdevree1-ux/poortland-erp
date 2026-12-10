@@ -210,7 +210,7 @@ export default function ContactHeader({ gegevens, links, bewerkbaar, onBewaar, o
 /* Uitklapbaar deel van de groene kop (Tom 10 dec, TS-06 L81): contactpersonen onder elkaar
    en wie de factuur krijgt per project. Niet op de lead: daar staat het kader Contactpersonen. */
 type KopInfo = {
-  contactpersonen: { id: string; voornaam?: string | null; naam: string; functie?: string | null; telefoon?: string | null; email?: string | null; ontvangtOfferte: boolean; bedrijfsnaam?: string | null }[]
+  contactpersonen: { id: string; voornaam?: string | null; naam: string; functie?: string | null; telefoon?: string | null; email?: string | null; ontvangtOfferte: boolean; bedrijfsnaam?: string | null; type?: string | null; btwNummer?: string | null; taal?: string | null; opmerking?: string | null }[]
   factuurAan: { projectId: string; project: string; naam?: string | null; partij: Partij }[]
   klant: Partij
 }
@@ -236,20 +236,8 @@ export function KopDetails({ klantId }: { klantId: string }) {
     <div className="grid gap-6 md:grid-cols-2">
       <div>
         <div className={kop}>Contactpersonen</div>
-        {data.contactpersonen.length === 0
-          ? <p className="text-sm text-[#CFC6AD]">Geen contactpersonen</p>
-          : <ul className="space-y-1.5 text-sm text-[#E7DFC9]">
-            {data.contactpersonen.map(c => (
-              <li key={c.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                <span className="font-semibold">{[c.voornaam, c.naam].filter(Boolean).join(' ')}</span>
-                {c.functie && <span className="text-[#CFC6AD]">{c.functie}</span>}
-                {c.telefoon && <a className={link} href={`tel:${c.telefoon.replace(/\s/g, '')}`}>{c.telefoon}</a>}
-                {c.email && <a className={link} href={`mailto:${c.email}`}>{c.email}</a>}
-                {c.ontvangtOfferte && <span className="rounded-chip bg-[#C9D3A4]/20 px-1.5 py-0.5 text-[11px] font-semibold text-[#C9D3A4]">Ontvangt offerte</span>}
-              </li>
-            ))}
-          </ul>}
-        <ContactpersonenPaneel kop basisPad={`/klanten/${klantId}`} personen={[]} onFout={zetFout}
+        <ContactpersonenPaneel kop basisPad={`/klanten/${klantId}`}
+          personen={data.contactpersonen.map(c => ({ ...c, voornaam: c.voornaam ?? undefined, functie: c.functie ?? undefined, telefoon: c.telefoon ?? undefined, email: c.email ?? undefined, bedrijfsnaam: c.bedrijfsnaam ?? undefined, type: c.type ?? undefined, btwNummer: c.btwNummer ?? undefined, taal: c.taal ?? undefined, opmerking: c.opmerking ?? undefined }))} onFout={zetFout}
           onVervers={() => { zetFout(undefined); void qc.invalidateQueries() }} />
         {fout && <p className="mt-1 text-xs text-[#E8A48A]">{fout}</p>}
       </div>

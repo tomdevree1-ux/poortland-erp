@@ -168,7 +168,7 @@ const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bew
                   <h4 className="text-sm font-semibold text-inkt">{i.hoofd ? (i.naam ? `Hoofdproject · ${i.naam}` : 'Hoofdproject') : i.naam}</h4>
                   {/* Geen samenvatting van product, model en maten naast de titel (Tom 10 dec, TS-05 L32). */}
                 </div>
-                {inhoud}
+                {inhoud ?? (!i.hoofd && <p className="mt-2 text-sm text-inkt-muted">Nog geen lijnen voor dit subproject.</p>)}
               </div>
             )
           })}

@@ -209,6 +209,13 @@ export default function OfferteEditor() {
       if (!r.omschrijving.trim() && (getal(r.eenheidsprijs) !== 0 || r.artikelId || getal(r.kortingWaarde) !== 0 || (r.detail ?? '').trim()))
         fouten[i] = 'Geef een omschrijving voor deze lijn, anders wordt ze niet bewaard.'
     })
+    // Een subproject zonder ingevulde lijn wordt niet stil bewaard (Tom 10 dec, TS-05 L43): melding met buzzer
+    // onder de eerste lijn van dat subproject.
+    groepen.filter(g => g.sleutel !== null).forEach(g => {
+      if (regels.some(r => groepVan(r) === g.sleutel && r.omschrijving.trim())) return
+      const i = regels.findIndex(r => groepVan(r) === g.sleutel)
+      if (i >= 0 && !fouten[i]) fouten[i] = `Subproject ${g.naam} heeft nog geen lijn. Vul een omschrijving in of haal het subproject weg.`
+    })
     zetRegelFouten(fouten)
     const eerste = Object.keys(fouten)[0]
     if (eerste !== undefined) {

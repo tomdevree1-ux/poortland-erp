@@ -149,32 +149,37 @@ export default function Leads() {
   }
 
   // Dezelfde snelknoppen in de lijst en op de kaarten.
-  const Acties = ({ lead }: { lead: Lead }) => (
-    <div className="flex items-center gap-0.5" onClick={e => e.stopPropagation()}>
+  // Op de kaarten staan ze in de groene kop (Tom 10 dec, TS-04 L28): lichte iconen, kaart wordt minder hoog.
+  const Acties = ({ lead, donker }: { lead: Lead; donker?: boolean }) => {
+    const k = (licht: string) => donker
+      ? 'inline-flex h-7 w-7 items-center justify-center rounded-control text-[#CFC6AD] transition hover:bg-white/10 ' + (licht.includes('corten') ? 'hover:text-[#E8A48A]' : 'hover:text-white')
+      : `${actieBtn} ${licht}`
+    return (
+    <div className="flex flex-none items-center gap-0.5" onClick={e => e.stopPropagation()}>
       {!lead.omgezetProjectId && lead.status !== 'verloren' && !lead.gearchiveerdOp && (
         <button type="button" title="Dossier aanmaken" aria-label="Dossier aanmaken"
           onClick={() => ga(lead.id, 'omzetten')}
-          className={`${actieBtn} hover:bg-bronze-500/10 hover:text-bronze-600`}><FolderPlus size={17} /></button>
+          className={k('hover:bg-bronze-500/10 hover:text-bronze-600')}><FolderPlus size={17} /></button>
       )}
       {lead.status !== 'verloren' && lead.status !== 'gewonnen' && !lead.gearchiveerdOp && (
         <button type="button" title="Verliezen" aria-label="Verliezen"
           onClick={() => ga(lead.id, 'verliezen')}
-          className={`${actieBtn} hover:bg-inkt/[.06] hover:text-inkt`}><TrendingDown size={17} /></button>
+          className={k('hover:bg-inkt/[.06] hover:text-inkt')}><TrendingDown size={17} /></button>
       )}
       {lead.gearchiveerdOp
         ? <button type="button" title="Herstellen" aria-label="Herstellen"
             onClick={() => ga(lead.id, 'herstellen')}
-            className={`${actieBtn} hover:bg-inkt/[.06] hover:text-inkt-body`}><RotateCcw size={17} /></button>
+            className={k('hover:bg-inkt/[.06] hover:text-inkt-body')}><RotateCcw size={17} /></button>
         : <button type="button" title="Archiveren" aria-label="Archiveren"
             onClick={() => ga(lead.id, 'archiveren')}
-            className={`${actieBtn} hover:bg-inkt/[.06] hover:text-inkt-body`}><Archive size={17} /></button>}
+            className={k('hover:bg-inkt/[.06] hover:text-inkt-body')}><Archive size={17} /></button>}
       {isBeheerder && (
         <button type="button" title="Verwijderen" aria-label="Verwijderen"
           onClick={() => zetTeVerwijderen(lead)}
-          className={`${actieBtn} hover:bg-corten-500/10 hover:text-corten-600`}><Trash2 size={17} /></button>
+          className={k('hover:bg-corten-500/10 hover:text-corten-600')}><Trash2 size={17} /></button>
       )}
     </div>
-  )
+  )}
 
   return (
     <>
@@ -239,10 +244,11 @@ export default function Leads() {
                       className={clsx('cursor-pointer overflow-hidden rounded-card border border-inkt/10 bg-vlak-surface shadow-sm transition hover:border-bronze-500/40',
                         sleept === lead.id && 'opacity-40')}>
                       {/* Kop in bosgroen, zoals de contactkop, zodat de kaarten opvallen (Tom 6 dec). */}
-                      <div className="flex items-start justify-between gap-2 bg-[#2A3329] px-3 py-2">
-                        <span className="text-sm font-semibold leading-snug text-[#F4EEE1]">
+                      <div className="flex items-center justify-between gap-2 bg-[#2A3329] py-1 pl-3 pr-1.5">
+                        <span className="min-w-0 truncate text-sm font-semibold leading-snug text-[#F4EEE1]">
                           {weergaveNaam(lead) || leeg(lead.email)}
                         </span>
+                        <Acties lead={lead} donker />
                       </div>
                       <div className="p-3">
                         {/* Enkel naam en adres op de kaart (Tom 7 dec). */}
@@ -250,15 +256,10 @@ export default function Leads() {
                           ? <p className="text-xs leading-snug text-inkt-body">
                               {lead.straat && <>{lead.straat}<br /></>}{[lead.postcode, lead.gemeente].filter(Boolean).join(' ')}</p>
                           : <p className="text-xs text-inkt-faint">Geen adres</p>}
-                        <div className="mt-2 flex items-center justify-between gap-2">
-                          <span className="text-2xs uppercase tracking-[0.12em] text-inkt-faint">
-                            {/* Kanaal en gemeente staan niet meer op de kaart (Tom 2026-12-06). */}
-                            {lead.statusManueel && lead.status !== 'verloren' && (
-                              <span title="Manueel in deze kolom gezet; ze volgt niet meer automatisch.">manueel</span>
-                            )}
-                          </span>
-                          <Acties lead={lead} />
-                        </div>
+                        {lead.statusManueel && lead.status !== 'verloren' && (
+                          <div className="mt-2 text-2xs uppercase tracking-[0.12em] text-inkt-faint"
+                            title="Manueel in deze kolom gezet; ze volgt niet meer automatisch.">manueel</div>
+                        )}
                       </div>
                     </article>
                   ))}

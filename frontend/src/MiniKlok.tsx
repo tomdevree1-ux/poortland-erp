@@ -7,7 +7,7 @@ import { api } from './lib/api'
 /* Klokken in miniatuur onderaan de zijbalk (Tom 9 dec, TS-18 L04): altijd zichtbaar, op elke pagina.
    Zelfde gegevens en dezelfde knoplogica als Mijn tijd (sleutel tijd-mijn), dus beide blijven gelijk. */
 
-type Stand = { ingeklokt: boolean; inPauze: boolean; pauzeSinds?: string | null; sinds?: string | null; laatsteUit?: string | null }
+type Stand = { dag?: { gewerktMin: number }; ingeklokt: boolean; inPauze: boolean; pauzeSinds?: string | null; sinds?: string | null; laatsteUit?: string | null }
 
 type Actie = 'in' | 'uit' | 'pauze'
 const uurNu = () => new Date().toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' })
@@ -36,16 +36,33 @@ export function useKlok(opSucces?: (r: { soort?: string; tijd?: string; gewerkt?
   })
 }
 
-/* Lopende klok met seconden (Tom 10 dec, TS-18 L08). Eigen component: enkel dit stukje tekent elke seconde opnieuw. */
-function Tik() {
-  const [nu, zetNu] = useState(new Date())
-  useEffect(() => { const t = setInterval(() => zetNu(new Date()), 1_000); return () => clearInterval(t) }, [])
-  return <div className="mb-1 font-display text-lg tabular-nums leading-tight text-inkt">{nu.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</div>
+/* Vandaag gewerkt, lopend met seconden (Tom 10 dec, TS-18 L13; vervangt het uur van L08).
+   De server geeft de gewerkte minuten tot het moment van ophalen; momenten liggen op de minuut, dus het lopende
+   stuk rekenen we exact vanaf het inkloktijdstip. Eigen component: enkel dit stukje tekent elke seconde opnieuw. */
+function Gewerkt({ stand, opgehaald }: { stand: Stand; opgehaald: number }) {
+  const [nu, zetNu] = useState(Date.now())
+  useEffect(() => {
+    if (!stand.ingeklokt) return
+    const t = setInterval(() => zetNu(Date.now()), 1_000); return () => clearInterval(t)
+  }, [stand.ingeklokt])
+  let sec = (stand.dag?.gewerktMin ?? 0) * 60
+  if (stand.ingeklokt && stand.sinds) {
+    const [u, m] = stand.sinds.split(':').map(Number)
+    const begin = new Date(opgehaald); begin.setHours(u, m, 0, 0)
+    const lopendBijOphalen = Math.max(0, Math.floor((opgehaald - begin.getTime()) / 60_000))
+    sec = Math.max(0, (stand.dag?.gewerktMin ?? 0) - lopendBijOphalen) * 60 + Math.max(0, Math.floor((Math.max(nu, opgehaald) - begin.getTime()) / 1000))
+  }
+  const h = Math.floor(sec / 3600), mm = String(Math.floor(sec / 60) % 60).padStart(2, '0'), ss = String(sec % 60).padStart(2, '0')
+  return (
+    <div className="mb-1 flex items-baseline gap-2">
+      <span className="font-display text-lg tabular-nums leading-tight text-inkt">{h}:{mm}:{ss}</span>
+      <span className="text-[11px] text-inkt-muted">gewerkt vandaag</span>
+    </div>
+  )
 }
 
-
 export default function MiniKlok() {
-  const { data } = useQuery({ queryKey: ['tijd-mijn'], queryFn: () => api.get<Stand>('/tijd/mijn'), refetchInterval: 60_000, retry: false })
+  const { data, dataUpdatedAt } = useQuery({ queryKey: ['tijd-mijn'], queryFn: () => api.get<Stand>('/tijd/mijn'), refetchInterval: 60_000, retry: false })
   const klok = useKlok()
   const naar = useNavigate()
   if (!data) return null
@@ -57,7 +74,7 @@ export default function MiniKlok() {
       onClick={() => naar({ to: '/tijd' })}
       onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) naar({ to: '/tijd' }) }}
       className="focusring cursor-pointer border-t border-inkt/10 px-5 py-3 transition hover:bg-bronze-500/[.06]">
-      <Tik />
+      <Gewerkt stand={data} opgehaald={dataUpdatedAt} />
       <div className="mb-2 flex items-center gap-2 text-xs">
         <span className={clsx('h-2 w-2 flex-none rounded-full', data.ingeklokt ? 'bg-olive-500' : data.inPauze ? 'bg-bronze-500' : 'bg-inkt/25')} />
         <span className="truncate text-inkt-muted">{status}</span>

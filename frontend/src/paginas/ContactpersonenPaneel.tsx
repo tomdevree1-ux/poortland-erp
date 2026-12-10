@@ -1,3 +1,4 @@
+import { Pencil } from 'lucide-react'
 import { useState } from 'react'
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
@@ -162,8 +163,26 @@ export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout, k
     </>
   )
   // In de groene kop (TS-06 L82): enkel de knop + Contactpersoon en het venster.
+  // De lijnen in de kop openen het venster om te bewerken (Tom 10 dec, TS-06 L83).
   if (kop) return (
     <>
+      {personen.length === 0
+        ? <p className="text-sm text-[#CFC6AD]">Geen contactpersonen</p>
+        : <ul className="-mx-2 space-y-0.5 text-sm text-[#E7DFC9]">
+          {personen.map(p => (
+            <li key={p.id}>
+              <button type="button" onClick={() => openBewerk(p)} title="Contactpersoon bewerken"
+                className="group flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-control px-2 py-1 text-left transition hover:bg-white/[.06]">
+                <span className="font-semibold">{[p.voornaam, p.naam].filter(Boolean).join(' ')}</span>
+                {p.functie && <span className="text-[#CFC6AD]">{p.functie}</span>}
+                {p.telefoon && <span>{p.telefoon}</span>}
+                {p.email ? <span>{p.email}</span> : <span className="text-[#E8A48A]">geen e-mail</span>}
+                {p.ontvangtOfferte && <span className="rounded-chip bg-[#C9D3A4]/20 px-1.5 py-0.5 text-[11px] font-semibold text-[#C9D3A4]">Ontvangt offerte</span>}
+                <Pencil size={13} aria-hidden="true" className="ml-auto text-[#CFC6AD] opacity-0 transition group-hover:opacity-100" />
+              </button>
+            </li>
+          ))}
+        </ul>}
       <button type="button" onClick={openNieuw}
         className="mt-2 rounded-control border border-dashed border-white/40 px-3 py-1 text-xs font-semibold text-[#E4D6B6] transition hover:border-white/70 hover:text-white">+ Contactpersoon</button>
       {venster}

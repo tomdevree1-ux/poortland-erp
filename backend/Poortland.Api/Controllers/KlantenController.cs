@@ -16,6 +16,17 @@ public record ContactpersoonInvoer(string Naam, string? Voornaam, string? Functi
     KlantType Type = KlantType.Particulier, string? Bedrijfsnaam = null, string? BtwNummer = null, bool OntvangtOfferte = false,
     string? Taal = null, string? Opmerking = null);
 
+// E-mail is verplicht bij elke contactpersoon (Tom 10 dec, TS-04 L27): de offerte en later de factuur
+// gaan naar de aangeduide persoon, dus zonder adres kan hij nooit de ontvanger zijn.
+public static class ContactpersoonControle
+{
+    static readonly System.Text.RegularExpressions.Regex Mail = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$");
+    public static object? Fout(ContactpersoonInvoer i) =>
+        string.IsNullOrWhiteSpace(i.Email) ? new { fout = "Vul een e-mailadres in voor deze contactpersoon.", veld = "email" }
+        : !Mail.IsMatch(i.Email.Trim()) ? new { fout = "Dit is geen geldig e-mailadres.", veld = "email" }
+        : null;
+}
+
 [ApiController]
 [Route("api/v1/klanten")]
 [Authorize]
@@ -57,7 +68,7 @@ public class KlantenController(PoortlandDbContext db, ClaimsContext claims, Supa
         if (klant is null) return NotFound();
         var personen = await db.Contactpersonen.AsNoTracking()
             .Where(c => c.KlantId == id && c.VerwijderdOp == null).OrderBy(c => c.AangemaaktOp)
-            .Select(c => new { c.Id, c.Voornaam, c.Naam, c.Functie, c.Telefoon, c.Email, c.OntvangtOfferte, c.Bedrijfsnaam })
+            .Select(c => new { c.Id, c.Voornaam, c.Naam, c.Functie, c.Telefoon, c.Email, c.OntvangtOfferte, c.Bedrijfsnaam, c.Type, c.BtwNummer, c.Taal, c.Opmerking })
             .ToListAsync();
         var projecten = await db.Projecten.AsNoTracking()
             .Where(p => p.KlantId == id && p.VerwijderdOp == null).OrderBy(p => p.Volgnummer).ThenBy(p => p.AangemaaktOp)
@@ -190,6 +201,7 @@ public class KlantenController(PoortlandDbContext db, ClaimsContext claims, Supa
     [VereistRol("verkoop")]
     public async Task<IActionResult> MaakContactpersoon(Guid id, ContactpersoonInvoer invoer)
     {
+        if (ContactpersoonControle.Fout(invoer) is { } cf) return BadRequest(cf);
         var persoon = new Contactpersoon
         {
             KlantId = id, Naam = invoer.Naam, Voornaam = invoer.Voornaam, Functie = invoer.Functie,
@@ -211,6 +223,7 @@ public class KlantenController(PoortlandDbContext db, ClaimsContext claims, Supa
     [VereistRol("verkoop")]
     public async Task<IActionResult> WijzigContactpersoon(Guid id, Guid persoonId, ContactpersoonInvoer invoer)
     {
+        if (ContactpersoonControle.Fout(invoer) is { } cf) return BadRequest(cf);
         var persoon = await db.Contactpersonen
             .FirstOrDefaultAsync(c => c.Id == persoonId && c.KlantId == id && c.VerwijderdOp == null);
         if (persoon is null) return NotFound();
