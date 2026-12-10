@@ -630,9 +630,11 @@ export function Modaal({ open, titel, children, onSluit, breed, extraBreed, donk
   }, [open, onSluit])
   if (!open) return null
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-forest-950/50 p-4" onClick={onSluit}>
+    // Vensters hangen vast aan de bovenkant: wordt de inhoud langer (bv. Particulier naar Bedrijf),
+    // dan groeit het venster naar onder en verspringt de bovenrand niet (Tom 10 dec, TS-04 L22).
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-forest-950/50 p-4 pt-[8vh]" onClick={onSluit}>
       <div ref={venster} role="dialog" aria-modal="true" aria-label={titel}
-        className={clsx('relative max-h-[90vh] w-full overflow-y-auto overflow-x-hidden rounded-card text-left bg-vlak-surface shadow-xl',
+        className={clsx('relative max-h-[86vh] w-full overflow-y-auto overflow-x-hidden rounded-card text-left bg-vlak-surface shadow-xl',
           // Bij een donkere kop geen lichte rand: die gaf een wit lijntje rond de balk (Tom 8 dec).
           donkereKop ? 'p-0' : 'border border-inkt/10 p-6', extraBreed ? 'max-w-5xl' : breed ? 'max-w-2xl' : 'max-w-lg')}
         onClick={e => e.stopPropagation()}>
