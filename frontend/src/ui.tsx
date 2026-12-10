@@ -66,8 +66,15 @@ export function VeldLabel({ children, optioneel, htmlFor }: { children: ReactNod
 
 /* Veldcontrole in de huisstijl (Tom 6 dec): nooit de ballon van de browser, wel een
    rode rand en een korte zin onder het veld. Het eerste foute veld krijgt de focus. */
+/* Telefoonnummer van elk land (Tom 10 dec, TS-04 L25): cijfers met spaties, punten, schuine strepen,
+   haakjes of streepjes, eventueel voorafgegaan door + of ++ (+32, ++32 of 0032). 8 tot 17 cijfers. */
+export const TELEFOON_PATROON = String.raw`(?=(?:\D*\d){8,17}\D*$)\+{0,2}[\d \(\)\.\/\-]+`
+const TELEFOON = /^\+{0,2}[\d ()./-]+$/
+export const geldigTelefoon = (t: string) => !t.trim() || (TELEFOON.test(t.trim()) && (t.match(/\d/g)?.length ?? 0) >= 8 && (t.match(/\d/g)?.length ?? 0) <= 17)
+export const TELEFOON_FOUT = 'Geef een geldig telefoonnummer, bijvoorbeeld +32 15 43 21 11 of 0496 12 34 56.'
 function meldingVan(el: HTMLInputElement | HTMLTextAreaElement): string {
   const v = el.validity
+  if (v.patternMismatch && el.type === 'tel') return TELEFOON_FOUT
   if (v.valueMissing) return 'Dit veld is verplicht.'
   if (v.typeMismatch && el.type === 'email') return 'Geef een geldig e-mailadres, bijvoorbeeld naam@voorbeeld.be.'
   if (v.typeMismatch || v.patternMismatch) return 'Dit formaat klopt niet.'
@@ -309,6 +316,9 @@ export function Invoer({ label, optioneel, fout, className, id, onInvalid, onInp
   if (rest.type === 'date')
     return <DatumVeld label={label} optioneel={optioneel} fout={fout} className={className} id={id} value={rest.value}
       onChange={rest.onChange} disabled={rest.disabled} required={rest.required} min={rest.min} max={rest.max} title={rest.title} />
+  // Telefoon en mobiel: altijd als telefoonveld met de controle van TELEFOON_PATROON (TS-04 L25).
+  if (rest.type === undefined && label && /^(telefoon|mobiel|gsm)/i.test(label)) rest = { ...rest, type: 'tel' }
+  if (rest.type === 'tel' && rest.pattern === undefined) rest = { ...rest, pattern: TELEFOON_PATROON, inputMode: 'tel', autoComplete: rest.autoComplete ?? 'tel' }
   // Label en veld gekoppeld: nodig voor schermlezers en de e2e-suite.
   const autoId = useId()
   const veldId = id ?? autoId

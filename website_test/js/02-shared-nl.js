@@ -91,7 +91,7 @@ window.plToonVeldfouten = function (form) {
   ongeldig.forEach(function (el) {
     var m = document.createElement('div');
     m.className = 'pl-veldfout';
-    m.textContent = el.validity.valueMissing ? 'Vul dit veld in.' : el.type === 'email' ? 'Vul een geldig emailadres in.' : 'Controleer dit veld.';
+    m.textContent = el.validity.valueMissing ? 'Vul dit veld in.' : el.type === 'email' ? 'Vul een geldig emailadres in.' : el.type === 'tel' ? t('Vul een geldig telefoonnummer in, bijvoorbeeld +32 15 43 21 11.') : 'Controleer dit veld.';
     m.style.cssText = 'font-family:var(--font-sans);font-size:13px;color:#C27A57;margin-top:6px';
     (el.parentElement || el).appendChild(m);
   });
@@ -183,6 +183,14 @@ window.plBtwStatus = function (b, donker) {
 };
 /* Voorkeurstaal van de klant (Tom 10 dec 2026, TS-04 L23): gaat mee naar het ERP en bepaalt de taal
    van de offerte en de mails. Standaard de taal waarin de bezoeker de site bekijkt. */
+/* Telefoonnummer van elk land (TS-04 L25): + of ++ vooraan (of 0032), cijfers met spaties, punten,
+   schuine strepen, haakjes of streepjes, 8 tot 17 cijfers. */
+window.PL_TELEFOON_PATROON = String.raw`(?=(?:\D*\d){8,17}\D*$)\+{0,2}[\d \(\)\.\/\-]+`;
+window.plGeldigTelefoon = function (t) {
+  var s = String(t || '').trim();
+  var n = (s.match(/\d/g) || []).length;
+  return !s || (/^\+{0,2}[\d ()./-]+$/.test(s) && n >= 8 && n <= 17);
+};
 window.plStandaardTaal = function () {
   return ({ NL: 'nl', FR: 'fr', EN: 'en' })[String(window.PL_TAAL || 'NL').toUpperCase()] || 'nl';
 };
@@ -3406,6 +3414,7 @@ function OfferteModal({
       if (!data[k] || !String(data[k]).trim()) e[k] = req[k];
     });
     if (data.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email)) e.email = 'Gelieve een geldig emailadres in te vullen.';
+    if (data.telefoon && !e.telefoon && !window.plGeldigTelefoon(data.telefoon)) e.telefoon = 'Gelieve een geldig telefoonnummer in te vullen, bijvoorbeeld +32 15 43 21 11.';
     if (data.klantType === 'bedrijf' && !e.btwNummer && plBtw.ongeldig) e.btwNummer = 'Dit btw nummer is niet gekend in VIES. Kijk het nummer na.';
     setErrors(e);
     if (Object.keys(e).length > 0) {

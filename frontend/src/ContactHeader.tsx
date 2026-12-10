@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { Knop, useEscAnnuleer } from './ui'
+import { geldigTelefoon, Knop, TELEFOON_FOUT, useEscAnnuleer } from './ui'
 import { api } from './lib/api'
 import { useBtwControle, usePostcodeGemeente, vulAan } from './Opzoeken'
 import { ContactpersonenPaneel } from './paginas/ContactpersonenPaneel'
@@ -93,7 +93,11 @@ export default function ContactHeader({ gegevens, links, bewerkbaar, onBewaar, o
   useEffect(() => { if (!open) zetVorm(gegevens) }, [sleutel])
   const annuleer = () => { zetVorm(gegevens); zetOpen(false) }
   useEscAnnuleer(open, annuleer, JSON.stringify(vorm) !== JSON.stringify(gegevens)) // Esc = Annuleren, met vraag bij wijzigingen
+  const [telFout, zetTelFout] = useState<string>()
   const bewaar = () => {
+    // Telefoon en mobiel controleren voor het bewaren (TS-04 L25).
+    if (!geldigTelefoon(vorm.telefoon) || !geldigTelefoon(vorm.mobiel)) { zetTelFout(TELEFOON_FOUT); return }
+    zetTelFout(undefined)
     zetBezig(true)
     onBewaar(vorm).then(() => {
       zetOpen(false); zetBewaard(true); window.setTimeout(() => zetBewaard(false), 2500)
@@ -197,6 +201,7 @@ export default function ContactHeader({ gegevens, links, bewerkbaar, onBewaar, o
           {uit && <div className="mt-2 border-t border-white/10 pt-4">{uitklap}</div>}
         </>
       )}
+      {open && telFout && <div className="mt-3 text-[13px] font-semibold text-[#E8A48A]">● {telFout}</div>}
       {bewaard && <div className="mt-3 text-right text-[13px] font-semibold text-[#E4D6B6]">✓ Opgeslagen</div>}
     </section>
   )

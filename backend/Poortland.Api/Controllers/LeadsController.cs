@@ -364,6 +364,9 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
             return BadRequest(new { fout = "Verificatie mislukt. Probeer opnieuw." });
         if (!invoer.PrivacyAkkoord)
             return BadRequest(new { fout = "Ga akkoord met de verwerking van je gegevens." });
+        // Telefoonnummer van elk land: + of ++ vooraan mag, enkel cijfers en scheidingstekens, 8 tot 17 cijfers (TS-04 L25).
+        if (!string.IsNullOrWhiteSpace(invoer.Telefoon) && !TelefoonNummer.Geldig(invoer.Telefoon))
+            return BadRequest(new { fout = "Geef een geldig telefoonnummer, bijvoorbeeld +32 15 43 21 11." });
         if (invoer.Fotos is { Count: > 5 })
             return BadRequest(new { fout = "Maximaal 5 foto's per aanvraag." });
 
@@ -561,3 +564,14 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
 }
 
 public record OfferteOntvangerInvoer(Guid? ContactpersoonId);
+
+static class TelefoonNummer
+{
+    static readonly System.Text.RegularExpressions.Regex Vorm = new(@"^\+{0,2}[0-9 ()./-]+$");
+    public static bool Geldig(string t)
+    {
+        var s = t.Trim();
+        var cijfers = s.Count(char.IsDigit);
+        return Vorm.IsMatch(s) && cijfers is >= 8 and <= 17;
+    }
+}

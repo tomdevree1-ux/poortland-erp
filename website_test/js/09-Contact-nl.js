@@ -134,10 +134,13 @@ function ContactNL({
         if (!VELDNAMEN[veld.name] || veld.checkValidity()) return;
         if (veld.validity.valueMissing) leeg.push(t(VELDNAMEN[veld.name]));
         else if (veld.name === 'email') emailFout = true;
+        else if (veld.name === 'telefoon') redenen.push(t('Het telefoonnummer is niet geldig.'));
       });
       if (leeg.length) redenen.push(t('Vul nog in') + ': ' + leeg.join(', ') + '.');
       if (emailFout) redenen.push(t('Het emailadres is nog niet volledig.'));
     }
+    // Type aanvraag is verplicht (Tom 10 dec, TS-04 L25).
+    if (!types.length) redenen.unshift(t('Kies minstens één type aanvraag.'));
     if (!akkoord) redenen.push(t('Vink het akkoord met het privacybeleid aan.'));
     setWaarom(redenen);
   };
@@ -308,6 +311,10 @@ function ContactNL({
       e.preventDefault();
       if (!akkoord || bezig) return;
       if (window.plToonVeldfouten ? !window.plToonVeldfouten(e.currentTarget) : !e.currentTarget.reportValidity()) return;
+      if (!types.length) {
+        setFout(t('Kies minstens één type aanvraag.'));
+        return;
+      }
       if (klantType === 'bedrijf' && plBtw.ongeldig) {
         setFout(t('Dit btw nummer is niet gekend in VIES. Kijk het nummer na.'));
         if (window.plSchudVeld) window.plSchudVeld('btwNummer');
@@ -519,6 +526,7 @@ function ContactNL({
     autoComplete: "tel",
     dark: true,
     type: "tel",
+    pattern: window.PL_TELEFOON_PATROON,
     placeholder: "",
     required: true
   })), /*#__PURE__*/React.createElement(CoInput, {
