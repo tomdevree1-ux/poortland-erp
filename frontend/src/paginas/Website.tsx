@@ -16,7 +16,7 @@ export default function Website() {
   const [tab, zetTab] = useState<'fotos' | 'popup' | 'koopjes' | 'vacatures'>('fotos')
   return (
     <>
-      <PaginaKop eyebrow="Websitebeheer · CR-01" titel="Website" />
+      <PaginaKop titel="Website" />
       <div className="mb-5 flex gap-1 border-b border-inkt/10">
         {([['fotos', 'Foto’s'], ['popup', 'Popup'], ['koopjes', 'Koopjes'], ['vacatures', 'Vacatures']] as const).map(([sleutel, tekst]) => (
           <button key={sleutel} onClick={() => zetTab(sleutel)}

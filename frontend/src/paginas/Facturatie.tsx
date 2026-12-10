@@ -47,7 +47,7 @@ export default function Facturatie() {
 
   return (
     <>
-      <PaginaKop eyebrow="Boekhouding · facturatie" titel="Facturatie" />
+      <PaginaKop titel="Facturatie" />
 
       <Paneel titel="Factuurklare dossiers" className="mb-4">
         {klaar && klaar.length === 0 ? (

@@ -17,7 +17,7 @@ export default function Werkschema() {
   })
   return (
     <>
-      <PaginaKop eyebrow="Persoonlijk · opvolging" titel="Werkschema" />
+      <PaginaKop titel="Werkschema" />
       {(mijnPlanning ?? []).length > 0 && (
         <div className="mb-6">
           <Paneel titel="Mijn planning">

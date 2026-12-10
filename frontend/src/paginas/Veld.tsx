@@ -217,7 +217,7 @@ export default function Veld() {
 
   return (
     <>
-      <PaginaKop eyebrow="Veld · werkbonnen" titel="Veld" />
+      <PaginaKop titel="Werkbonnen" />
       {fout && <div className="mb-4"><Melding soort="fout">{fout}</Melding></div>}
 
       {!bon ? (

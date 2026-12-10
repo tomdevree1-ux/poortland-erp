@@ -30,7 +30,7 @@ export default function Dossiers() {
   })
   return (
     <>
-      <PaginaKop eyebrow="Operations · overzicht" titel="Dossiers" />
+      <PaginaKop titel="Dossiers" />
       <div className="mb-4 flex gap-3">
         <Invoer placeholder="Zoek dossier, nummer, klant of adres…" value={invoer} onChange={e => zetInvoer(e.target.value)} className="flex-1" />
         {isFetching && term && <span className="self-center text-xs text-inkt-faint">zoeken…</span>}

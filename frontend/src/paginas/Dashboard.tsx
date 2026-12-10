@@ -51,7 +51,7 @@ export default function Dashboard() {
 
   return (
     <>
-      <PaginaKop eyebrow="Operations · overzicht" titel="Dashboard"
+      <PaginaKop titel="Dashboard"
         actie={<Link to="/leads"><Knop variant="primair">Nieuwe lead ↗</Knop></Link>} />
       <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
         <Kerncijfer label="Open leads" waarde={data?.openLeads ?? '—'} />

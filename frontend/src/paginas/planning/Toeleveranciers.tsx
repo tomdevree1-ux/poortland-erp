@@ -128,7 +128,7 @@ export function ToeleveranciersBeheer({ open, onSluit, soort: begin, inline }: {
 export function ToeleveranciersPagina() {
   return (
     <>
-      <PaginaKop eyebrow="Beheer" titel="Toeleveranciers" />
+      <PaginaKop titel="Toeleveranciers" />
       <div className="max-w-4xl"><ToeleveranciersBeheer inline open onSluit={() => {}} /></div>
     </>
   )

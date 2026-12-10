@@ -93,7 +93,7 @@ export default function Fotoberichten() {
 
   return (
     <>
-      <PaginaKop eyebrow="Binnengekomen" titel="Fotoberichten"
+      <PaginaKop titel="Fotoberichten"
         actie={
           <Knop variant="secundair" onClick={() => navigator.clipboard?.writeText(fotoUrl)}>
             Kopieer de fotolink

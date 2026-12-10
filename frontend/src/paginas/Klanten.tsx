@@ -17,7 +17,7 @@ export default function Klanten() {
   })
   return (
     <>
-      <PaginaKop eyebrow="Verkoop · klanten" titel="Klanten" />
+      <PaginaKop titel="Klanten" />
       <div className="mb-4 flex gap-3">
         <Invoer placeholder="Zoek naam, gemeente of email…" value={invoer} onChange={e => zetInvoer(e.target.value)} className="flex-1" />
         {isFetching && term && <span className="self-center text-xs text-inkt-faint">zoeken…</span>}

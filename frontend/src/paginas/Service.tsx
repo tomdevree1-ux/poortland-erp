@@ -60,7 +60,7 @@ export default function Service() {
 
   return (
     <>
-      <PaginaKop eyebrow="Nazorg · meldingen" titel="Service"
+      <PaginaKop titel="Service"
         actie={magMelden
           ? <Knop variant="primair" onClick={() => { zetFout(''); zetNieuwOpen(true) }}>Nieuwe melding</Knop>
           : undefined} />

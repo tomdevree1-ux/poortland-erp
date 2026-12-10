@@ -18,7 +18,7 @@ const navItems = [
   { naar: '/dossiers', label: 'Dossiers', icoon: FolderOpen },
   // { naar: '/werkschema', label: 'Werkschema', icoon: ListTodo }, // verborgen, mogelijk later terug
   { naar: '/planning', label: 'Planning', icoon: CalendarDays },
-  { naar: '/veld', label: 'Veld', icoon: HardHat },
+  { naar: '/veld', label: 'Werkbonnen', icoon: HardHat }, // was Veld (Tom 10 dec, TS-09 L04); /veld stays so links keep working
   { naar: '/service', label: 'Service', icoon: Wrench },
   { naar: '/tijd', label: 'Tijdsregistratie', icoon: Clock },
   { naar: '/facturatie', label: 'Facturatie', icoon: Receipt, rollen: ['boekhouding', 'verkoop', 'beheerder'] },
