@@ -49,6 +49,10 @@ public class Werkbonregel : BasisEntiteit
     public string? ArtikelCode { get; set; }
     // Uit welke regel van het globaal overzicht deze regel komt (migratie 0051).
     public Guid? ProjectregelId { get; set; }
+    // Ticked off in the field (0116, TS-09 L01): the same for every job type.
+    public bool Uitgevoerd { get; set; }
+    public DateTimeOffset? UitgevoerdOp { get; set; }
+    public Guid? UitgevoerdDoor { get; set; }
 }
 
 public class Werkbonfoto : BasisEntiteit

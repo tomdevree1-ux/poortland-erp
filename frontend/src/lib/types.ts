@@ -116,6 +116,13 @@ export interface WerkbonRegelRij {
   artikelId?: string; artikelCode?: string
   // Hoofdproject of subproject van de lijn (Tom 7 dec): een bon van het hele project groepeert hierop.
   groep?: string; projectregelId?: string | null
+  // A line of the job itself (from the Opdracht) with its tick (TS-09 L01).
+  opdracht?: boolean; uitgevoerd?: boolean; uitgevoerdOp?: string | null
+}
+export interface WerkbonMateriaal {
+  id: string; rubriek: string; artikelCode?: string | null; omschrijving: string; aantal: number; groep: string
+  model?: string | null; materiaal?: string | null; breedteMm?: number | null; hoogteMm?: number | null; diepteMm?: number | null
+  ralCode?: string | null; lakklasse?: string | null; voorbehandeling?: string | null; commentaar?: string | null
 }
 export interface WerkbonFotoRij {
   id: string; moment: 'voor' | 'na'; bestandsnaam: string; gpsLat?: number; gpsLon?: number
@@ -144,7 +151,10 @@ export interface WerkbonRij {
   uitvoeringsdatum?: string; urenBegin?: string; urenEinde?: string; opmerkingen?: string
   getekendOp?: string; handtekeningUrl?: string; plaatser: string
   inschatting?: Inschatting | null
-  project?: { id: string; nummer?: number; werfadres: string; klant: { naam: string; voornaam?: string; bedrijfsnaam?: string } }
+  project?: { id: string; nummer?: number; werfadres: string; naam?: string | null; volgnummer?: number; klant: { naam: string; voornaam?: string; bedrijfsnaam?: string } }
+  geplandStart?: string | null; geplandEind?: string | null
+  mensen?: { id: string; naam: string }[]
+  materiaal?: WerkbonMateriaal[]
   regels: WerkbonRegelRij[]
   fotos: WerkbonFotoRij[]
 }

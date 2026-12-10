@@ -78,24 +78,51 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
         var hoofdNaam = w.Project?.Naam is { Length: > 0 } pn ? pn : "Hoofdproject";
         string GroepVan(Werkbonregel r) => r.ProjectregelId is { } pid && subVan.GetValueOrDefault(pid) is { } sid && subNamen.TryGetValue(sid, out var sn) ? sn.Naam : hoofdNaam;
         int VolgordeVan(Werkbonregel r) => r.ProjectregelId is { } pid && subVan.GetValueOrDefault(pid) is { } sid && subNamen.TryGetValue(sid, out var sn) ? sn.Volgnummer + 1 : 0;
+        // Lines that came from the dossier are the job itself (opdracht); lines added in the field are
+        // reports (TS-09 L01): the same approach for placement, repair, maintenance and automation.
+        // People on the job and the planned moment, for the head of the job (TS-09 L01).
+        var mensIds = await db.WerkbonMedewerkers.AsNoTracking().Where(x => x.WerkbonId == w.Id).Select(x => x.MedewerkerId).ToListAsync();
+        var mensen = await db.Medewerkers.AsNoTracking().Where(m => mensIds.Contains(m.Id))
+            .OrderBy(m => m.Voornaam).Select(m => new { m.Id, naam = (m.Voornaam + " " + m.Naam).Trim() }).ToListAsync();
+        // What goes along: the article lines of this kind of work with their product sheet, per (sub)project.
+        var werksoort = w.Type switch { WerkbonType.Herstelling => "herstelling", WerkbonType.Onderhoud => "onderhoud", _ => "plaatsing" };
+        var materiaalRegels = await db.Projectregels.AsNoTracking()
+            .Where(r => r.ProjectId == w.ProjectId && r.VerwijderdOp == null && r.Rubriek != "opdracht" && r.Werksoort == werksoort
+                && !bronIds.Contains(r.Id)
+                && (w.Type != WerkbonType.Automatisatie || r.Rubriek == "automatisering")
+                && (w.SubprojectId == null || r.SubprojectId == w.SubprojectId))
+            .OrderBy(r => r.Rubriek).ThenBy(r => r.Volgnummer).ToListAsync();
+        var matSubIds = materiaalRegels.Where(r => r.SubprojectId != null).Select(r => r.SubprojectId!.Value).Except(subNamen.Keys).Distinct().ToList();
+        if (matSubIds.Count > 0)
+            foreach (var x in await db.Subprojecten.AsNoTracking().Where(x => matSubIds.Contains(x.Id)).ToListAsync())
+                subNamen[x.Id] = new { x.Naam, x.Volgnummer };
+        var materiaal = materiaalRegels
+            .OrderBy(r => r.SubprojectId is { } sid && subNamen.TryGetValue(sid, out var sn) ? sn.Volgnummer + 1 : 0)
+            .Select(r => new
+            {
+                r.Id, r.Rubriek, r.ArtikelCode, r.Omschrijving, r.Aantal,
+                groep = r.SubprojectId is { } sid && subNamen.TryGetValue(sid, out var sn) ? sn.Naam : hoofdNaam,
+                r.Model, r.Materiaal, r.BreedteMm, r.HoogteMm, r.DiepteMm, r.RalCode, r.Lakklasse, r.Voorbehandeling, r.Commentaar
+            }).ToList();
         string? handtekeningUrl = null;
         if (w.KlanthandtekeningPad is not null)
             try { handtekeningUrl = await opslag.SignedUrl(Bucket, w.KlanthandtekeningPad, 600); } catch { }
         return new
         {
             w.Id, w.ProjectId, w.PlaatserId, w.Type, w.PlaatsingNummer, w.Status, w.Uitvoeringsdatum, w.UrenBegin, w.UrenEinde,
-            w.Opmerkingen, w.GetekendOp, handtekeningUrl, inschatting,
+            w.Opmerkingen, w.GetekendOp, handtekeningUrl, inschatting, w.GeplandStart, w.GeplandEind, mensen, materiaal,
             plaatser = plaatsers.GetValueOrDefault(w.PlaatserId, "—"),
             w.AangemaaktOp,
             auteur = w.AangemaaktDoor is { } door ? plaatsers.GetValueOrDefault(door, "—") : "—",
             project = w.Project is null ? null : new
             {
-                w.Project.Id, w.Project.Nummer, w.Project.Werfadres,
+                w.Project.Id, w.Project.Nummer, w.Project.Werfadres, w.Project.Naam, w.Project.Volgnummer,
                 klant = new { w.Project.Klant!.Naam, w.Project.Klant.Voornaam, w.Project.Klant.Bedrijfsnaam }
             },
             regels = w.Regels.Where(r => r.VerwijderdOp == null).OrderBy(VolgordeVan).ThenBy(r => r.AangemaaktOp)
                 .Select(r => new { r.Id, r.Soort, r.Omschrijving, r.Aantal, r.Eenheid,
-                    r.AfwijkingVanStuklijst, r.ArtikelId, r.ArtikelCode, r.ProjectregelId, groep = GroepVan(r) }),
+                    r.AfwijkingVanStuklijst, r.ArtikelId, r.ArtikelCode, r.ProjectregelId, groep = GroepVan(r),
+                    opdracht = r.ProjectregelId != null, r.Uitgevoerd, r.UitgevoerdOp }),
             fotos
         };
     }
@@ -135,13 +162,23 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
     public async Task<IActionResult> Mijn()
     {
         var mijnId = claims.MedewerkerId!.Value;
+        // Field staff see the jobs they are on; planning and the administrator see every open job
+        // (Tom 10 dec, TS-09 L01). Placement and automation only from Plaatsing plannen on (TS-08 L20).
+        var alles = claims.Heeft("planning", "beheerder");
+        var mijnBonnen = db.WerkbonMedewerkers.Where(x => x.MedewerkerId == mijnId).Select(x => x.WerkbonId);
         var bonnen = await db.Werkbonnen.AsNoTracking()
             .Include(w => w.Project!).ThenInclude(p => p.Klant)
             .Include(w => w.Regels).Include(w => w.Fotos)
-            .Where(w => w.PlaatserId == mijnId && w.VerwijderdOp == null
-                && w.Status != WerkbonStatus.VerwerktInFacturatie)
-            .OrderBy(w => w.Status).ThenBy(w => w.Uitvoeringsdatum)
-            .Take(50)
+            .Where(w => w.VerwijderdOp == null && w.Status != WerkbonStatus.VerwerktInFacturatie
+                && (alles || mijnBonnen.Contains(w.Id) || w.PlaatserId == mijnId)
+                // No automation jobs in the field list, and a job without lines is no job (Tom 10 dec, TS-09 L02).
+                && w.Type != WerkbonType.Automatisatie
+                && w.Regels.Any(r => r.VerwijderdOp == null)
+                && ((w.Type != WerkbonType.Plaatsing && w.Type != WerkbonType.Automatisatie)
+                    || w.Project!.Status == OrderStatus.PlaatsingPlannen || w.Project.Status == OrderStatus.PlaatsingGepland
+                    || w.Project.Status == OrderStatus.Geplaatst || w.Project.Status == OrderStatus.Afgesloten))
+            .OrderBy(w => w.Status).ThenBy(w => w.GeplandStart == null).ThenBy(w => w.GeplandStart).ThenBy(w => w.Uitvoeringsdatum)
+            .Take(80)
             .ToListAsync();
         var namen = await LaadPlaatsers(bonnen);
         var lijst = await ProjectiesNaElkaar(bonnen, namen);
@@ -252,6 +289,25 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
         db.Werkbonregels.Add(regel);
         await db.SaveChangesAsync();
         return Ok(regel);
+    }
+
+    // Tick a job line off in the field (TS-09 L01). Not any more once the customer has signed.
+    public record UitgevoerdInvoer(bool Uitgevoerd);
+    [HttpPut("werkbonregels/{id:guid}/uitgevoerd")]
+    [VereistRol("montage", "planning")]
+    public async Task<IActionResult> ZetUitgevoerd(Guid id, UitgevoerdInvoer invoer)
+    {
+        var regel = await db.Werkbonregels.FirstOrDefaultAsync(r => r.Id == id && r.VerwijderdOp == null);
+        if (regel is null) return NotFound();
+        var bon = await db.Werkbonnen.AsNoTracking().FirstOrDefaultAsync(w => w.Id == regel.WerkbonId && w.VerwijderdOp == null);
+        if (bon is null) return NotFound();
+        if (bon.Status is WerkbonStatus.KlantGetekend or WerkbonStatus.VerwerktInFacturatie)
+            return Conflict(new { fout = "Deze bon is getekend en wijzigt niet meer." });
+        regel.Uitgevoerd = invoer.Uitgevoerd;
+        regel.UitgevoerdOp = invoer.Uitgevoerd ? DateTimeOffset.UtcNow : null;
+        regel.UitgevoerdDoor = invoer.Uitgevoerd ? claims.MedewerkerId : null;
+        await db.SaveChangesAsync();
+        return Ok(new { regel.Id, regel.Uitgevoerd });
     }
 
     [HttpDelete("werkbonregels/{id:guid}")]
