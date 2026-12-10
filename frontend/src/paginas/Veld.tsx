@@ -180,10 +180,13 @@ export default function Veld() {
   })
   const afronden = useMutation({
     mutationFn: () => api.post(`/werkbonnen/${bon!.id}/afronden`, {}),
-    onSuccess: () => { ververs(); zetFotoVraag(false) }, onError: f => { zetFotoVraag(false); bijFout(f) }
+    onSuccess: () => { ververs(); zetFotoVraag(false); zetToonOpen(false) },
+    // Open lines: unlock the job block and mark the lines that still need a tick or a reason (Tom 10 dec, TS-09 L19).
+    onError: f => { zetFotoVraag(false); bijFout(f); zetSlot(x => ({ ...x, opdracht: false })); zetToonOpen(true) }
   })
   // No photos is allowed but asked once (Tom 10 dec, TS-09 L09).
   const [fotoVraag, zetFotoVraag] = useState(false)
+  const [toonOpen, zetToonOpen] = useState(false)
   const rondAf = () => bon!.fotos.length === 0 ? zetFotoVraag(true) : afronden.mutate()
   // Customer mode: the customer signs, the fitter signs and validates; the pdf goes to the customer (TS-09 L09).
   const [klantModus, zetKlantModus] = useState(false)
@@ -235,11 +238,11 @@ export default function Veld() {
   const open = (b: Blok) => bewerkbaar && !slot[b]
   const ontgrendel = (b: Blok) => bewerkbaar && slot[b] && <PotloodKnop label="Ontgrendelen" onClick={() => zetSlot(x => ({ ...x, [b]: false }))} />
   // Opslaan in the bar: leave the field you are in (a report line saves on leaving) and save hours and remarks now.
-  function bewaarAlles() {
+  function bewaarAlles(vergrendel = true) {
     (document.activeElement as HTMLElement | null)?.blur?.()
     if (bon && JSON.stringify(urenVorm) !== basis.current) autosave.mutate(urenVorm)
     else zetBewaard('ok')
-    zetSlot({ opdracht: true, uren: true, meld: true })
+    if (vergrendel) zetSlot({ opdracht: true, uren: true, meld: true })
   }
   function openBon(b: WerkbonRij) {
     zetOpenId(b.id)
@@ -374,7 +377,8 @@ export default function Veld() {
                       {g.items.map(r => (
                         <li key={r.id} className={clsx('rounded-control border px-3 py-2 text-sm transition-colors',
                           r.uitgevoerd ? 'border-olive-500/30 bg-olive-500/[.07]'
-                            : r.nietUitgevoerdReden ? 'border-bronze-500/30 bg-bronze-500/[.06]' : 'border-inkt/[.07] bg-vlak-surface')}>
+                            : r.nietUitgevoerdReden ? 'border-bronze-500/30 bg-bronze-500/[.06]'
+                            : toonOpen ? 'border-corten-500 bg-corten-500/[.06]' : 'border-inkt/[.07] bg-vlak-surface')}>
                           <div className="flex items-center gap-3">
                             <Selectievak checked={!!r.uitgevoerd} disabled={!open('opdracht')} onChange={v => { if (open('opdracht')) vink.mutate({ id: r.id, uitgevoerd: v }) }}>
                               <span className={clsx(r.uitgevoerd && 'text-inkt-muted line-through decoration-inkt/30')}>{r.omschrijving}</span>
@@ -515,12 +519,12 @@ export default function Veld() {
             </span>
             <div className="ml-auto flex items-center gap-2">
               <Knop variant="neutraal" onClick={() => api.download(`/werkbonnen/${bon.id}/pdf`).catch(bijFout)}>PDF</Knop>
-              {bewerkbaar && <Knop variant="secundair" onClick={bewaarAlles} disabled={autosave.isPending}>Opslaan</Knop>}
+              {bewerkbaar && <Knop variant="secundair" onClick={() => bewaarAlles()} disabled={autosave.isPending}>Opslaan</Knop>}
               {bon.status === 'open' && (
-                <Knop variant="primair" onClick={() => { bewaarAlles(); rondAf() }} disabled={afronden.isPending}>Werken afronden</Knop>
+                <Knop variant="primair" onClick={() => { bewaarAlles(false); rondAf() }} disabled={afronden.isPending}>Werken afronden</Knop>
               )}
               {bon.status === 'uitgevoerd' && (
-                <Knop variant="primair" onClick={() => { bewaarAlles(); zetModusFout(undefined); zetKlantModus(true) }}>Klant laten tekenen</Knop>
+                <Knop variant="primair" onClick={() => { bewaarAlles(false); zetModusFout(undefined); zetKlantModus(true) }}>Klant laten tekenen</Knop>
               )}
               {bon.status === 'klantGetekend' && !bon.gevalideerd && (
                 <Knop variant="primair" onClick={() => valideer.mutate()} disabled={valideer.isPending}>{valideer.isPending ? 'Bezig…' : 'Valideren en versturen'}</Knop>

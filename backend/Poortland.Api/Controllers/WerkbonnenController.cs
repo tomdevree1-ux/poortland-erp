@@ -393,8 +393,8 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
         var open = await db.Werkbonregels.CountAsync(r => r.WerkbonId == id && r.VerwijderdOp == null && r.ProjectregelId != null
             && !r.Uitgevoerd && (r.NietUitgevoerdReden == null || r.NietUitgevoerdReden == ""));
         if (open > 0)
-            return BadRequest(new { fout = open == 1 ? "Eén lijn is nog niet afgevinkt. Vink ze af of geef een reden waarom ze niet uitgevoerd is."
-                : $"{open} lijnen zijn nog niet afgevinkt. Vink ze af of geef een reden waarom ze niet uitgevoerd zijn." });
+            return BadRequest(new { fout = open == 1 ? "Eén lijn in Opdracht is nog niet afgevinkt (rood omrand). Vink ze af, of tik rechts op Niet uitgevoerd en geef een reden."
+                : $"{open} lijnen in Opdracht zijn nog niet afgevinkt (rood omrand). Vink ze af, of tik rechts op Niet uitgevoerd en geef een reden." });
         bon.Status = WerkbonStatus.Uitgevoerd;
         await db.SaveChangesAsync();
         return Ok(new { bon.Id, bon.Status });
