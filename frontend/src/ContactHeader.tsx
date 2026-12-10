@@ -249,7 +249,6 @@ export function KopDetails({ klantId }: { klantId: string }) {
               </li>
             ))}
           </ul>}
-        {!data.contactpersonen.some(c => c.ontvangtOfferte) && <p className="mt-2 text-xs text-[#A99E7E]">De offerte gaat naar de hoofdcontact.</p>}
         <ContactpersonenPaneel kop basisPad={`/klanten/${klantId}`} personen={[]} onFout={zetFout}
           onVervers={() => { zetFout(undefined); void qc.invalidateQueries() }} />
         {fout && <p className="mt-1 text-xs text-[#E8A48A]">{fout}</p>}

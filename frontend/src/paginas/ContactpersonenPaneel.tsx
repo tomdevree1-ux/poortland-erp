@@ -217,9 +217,6 @@ export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout, k
               ))}
             </tbody>
           </table>
-          {!personen.some(p => p.ontvangtOfferte) && (
-            <p className="mt-2 text-xs text-inkt-muted">Niemand aangevinkt: de offerte gaat naar de hoofdcontact.</p>
-          )}
         </div>
       )}
 
