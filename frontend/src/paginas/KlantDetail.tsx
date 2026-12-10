@@ -4,9 +4,10 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { api } from '../lib/api'
 import { datum, leeg, persoon as volledigeNaam, weergaveNaam } from '../lib/formaat'
 import type { Klant } from '../lib/types'
-import ContactHeader, { contactUit, klantBody, KopChip } from '../ContactHeader'
+import ContactHeader, { contactUit, klantBody, KopChip, KopDetails } from '../ContactHeader'
 import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, Selecteer, Selectievak } from '../ui'
 import { ContactpersonenPaneel, type ContactpersoonRij } from './ContactpersonenPaneel'
+import { BtwInvoer, PostcodeInvoer, vulAan } from '../Opzoeken'
 
 interface KlantDossier {
   klant: Klant & { contactpersonen: ContactpersoonRij[] }
@@ -91,7 +92,7 @@ export default function KlantDetail() {
         </div>
       </Modaal>
       {/* Dezelfde contactkop als op de lead en het dossier (SSOT). */}
-      <ContactHeader gegevens={contactUit(klant)} bewerkbaar
+      <ContactHeader gegevens={contactUit(klant)} bewerkbaar uitklap={<KopDetails klantId={klantId} />}
         onBewaar={async g => {
           try {
             await api.patch(`/klanten/${klantId}`, klantBody(g, klant.communicatietaal))
@@ -192,12 +193,12 @@ export default function KlantDetail() {
             {klantVorm.type === 'bedrijf' && (
               <div className="grid grid-cols-2 gap-4">
                 <Invoer label="Bedrijfsnaam" value={klantVorm.bedrijfsnaam} onChange={e => zetKlantVorm({ ...klantVorm, bedrijfsnaam: e.target.value })} required />
-                <Invoer label="Btw nummer" value={klantVorm.btwNummer} onChange={e => zetKlantVorm({ ...klantVorm, btwNummer: e.target.value })} required />
+                <BtwInvoer value={klantVorm.btwNummer} onChange={e => zetKlantVorm({ ...klantVorm, btwNummer: e.target.value })} onGevonden={(r, o) => zetKlantVorm(v => v && vulAan(v, r, o))} required />
               </div>
             )}
             <div className="grid grid-cols-3 gap-4">
               <Invoer label="Straat" value={klantVorm.straat} onChange={e => zetKlantVorm({ ...klantVorm, straat: e.target.value })} required />
-              <Invoer label="Postcode" optioneel value={klantVorm.postcode} onChange={e => zetKlantVorm({ ...klantVorm, postcode: e.target.value })} />
+              <PostcodeInvoer optioneel value={klantVorm.postcode} onChange={e => zetKlantVorm({ ...klantVorm, postcode: e.target.value })} gemeente={klantVorm.gemeente} onGemeente={g => zetKlantVorm(v => v && { ...v, gemeente: g })} straat={klantVorm.straat} onStraat={st => zetKlantVorm(v => v && { ...v, straat: st })} />
               <Invoer label="Gemeente" optioneel value={klantVorm.gemeente} onChange={e => zetKlantVorm({ ...klantVorm, gemeente: e.target.value })} />
             </div>
             <div className="grid grid-cols-2 gap-4">

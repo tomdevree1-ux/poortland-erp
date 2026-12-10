@@ -181,12 +181,13 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
             Type = invoer.Type,
             Bedrijfsnaam = invoer.Type == KlantType.Bedrijf ? invoer.Bedrijfsnaam : null,
             BtwNummer = invoer.Type == KlantType.Bedrijf ? invoer.BtwNummer : null,
-            OntvangtOfferte = invoer.OntvangtOfferte,
+            OntvangtOfferte = false, // via OfferteOntvanger: precies één ontvanger (TS-04 L20)
             Taal = invoer.Taal is "nl" or "fr" or "en" ? invoer.Taal : null, Opmerking = invoer.Opmerking,
             AangemaaktDoor = claims.MedewerkerId
         };
         db.Contactpersonen.Add(persoon);
         await db.SaveChangesAsync();
+        if (invoer.OntvangtOfferte) await OfferteOntvanger.Zet(db, null, id, persoon.Id);
         return Ok(persoon);
     }
 
@@ -202,10 +203,23 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
         persoon.Type = invoer.Type;
         persoon.Bedrijfsnaam = invoer.Type == KlantType.Bedrijf ? invoer.Bedrijfsnaam : null;
         persoon.BtwNummer = invoer.Type == KlantType.Bedrijf ? invoer.BtwNummer : null;
-        persoon.OntvangtOfferte = invoer.OntvangtOfferte;
+        var wasOntvanger = persoon.OntvangtOfferte;
+        if (!invoer.OntvangtOfferte) persoon.OntvangtOfferte = false;
         persoon.Taal = invoer.Taal is "nl" or "fr" or "en" ? invoer.Taal : null; persoon.Opmerking = invoer.Opmerking;
         await db.SaveChangesAsync();
+        if (invoer.OntvangtOfferte && !wasOntvanger) await OfferteOntvanger.Zet(db, null, id, persoon.Id);
         return Ok(persoon);
+    }
+
+    // Wie ontvangt de offerte (TS-04 L20): contactpersoonId null = de hoofdcontact. Na omzetting geldt het ook voor de klant.
+    [HttpPut("{id:guid}/offerte-ontvanger")]
+    [VereistRol("verkoop")]
+    public async Task<IActionResult> ZetOfferteOntvanger(Guid id, OfferteOntvangerInvoer invoer)
+    {
+        var lead = await db.Leads.AsNoTracking().FirstOrDefaultAsync(l => l.Id == id && l.VerwijderdOp == null);
+        if (lead is null) return NotFound();
+        await OfferteOntvanger.Zet(db, lead.KlantId, id, invoer.ContactpersoonId);
+        return NoContent();
     }
 
     // Maak klant (Tom 8 dec, 0101): eigen klantfiche voor deze contactpersoon; blijft contactpersoon.
@@ -269,7 +283,8 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
                     Type = p.Type,
                     Bedrijfsnaam = p.Type == KlantType.Bedrijf ? p.Bedrijfsnaam : null,
                     BtwNummer = p.Type == KlantType.Bedrijf ? p.BtwNummer : null,
-                    OntvangtOfferte = p.OntvangtOfferte,
+                    // Precies één ontvanger (TS-04 L20): enkel de eerste aangevinkte telt.
+                    OntvangtOfferte = p.OntvangtOfferte && ReferenceEquals(p, personen.First(x => x.OntvangtOfferte)),
                     AangemaaktDoor = claims.MedewerkerId
                 });
             }
@@ -538,3 +553,5 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
     [VereistRol("verkoop")]
     public async Task<IActionResult> Heractiveer(Guid id) => Ok(await service.Heractiveer(id));
 }
+
+public record OfferteOntvangerInvoer(Guid? ContactpersoonId);

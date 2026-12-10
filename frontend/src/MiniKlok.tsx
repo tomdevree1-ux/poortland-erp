@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { useNavigate } from '@tanstack/react-router'
 import { clsx } from 'clsx'
 import { api } from './lib/api'
 
@@ -34,14 +36,28 @@ export function useKlok(opSucces?: (r: { soort?: string; tijd?: string; gewerkt?
   })
 }
 
+/* Lopende klok met seconden (Tom 10 dec, TS-18 L08). Eigen component: enkel dit stukje tekent elke seconde opnieuw. */
+function Tik() {
+  const [nu, zetNu] = useState(new Date())
+  useEffect(() => { const t = setInterval(() => zetNu(new Date()), 1_000); return () => clearInterval(t) }, [])
+  return <div className="mb-1 font-display text-lg tabular-nums leading-tight text-inkt">{nu.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</div>
+}
+
+
 export default function MiniKlok() {
   const { data } = useQuery({ queryKey: ['tijd-mijn'], queryFn: () => api.get<Stand>('/tijd/mijn'), refetchInterval: 60_000, retry: false })
   const klok = useKlok()
+  const naar = useNavigate()
   if (!data) return null
   const status = data.ingeklokt ? `Aan het werk sinds ${data.sinds}` : data.inPauze ? `Pauze sinds ${data.pauzeSinds}` : data.laatsteUit ? `Uitgeklokt om ${data.laatsteUit}` : 'Niet ingeklokt'
   const knop = 'focusring h-8 flex-1 rounded-control px-2 text-xs font-semibold transition disabled:opacity-60'
   return (
-    <div className="border-t border-inkt/10 px-5 py-3">
+    // Het hele kader opent Tijdsregistratie; de knoppen blijven klokken (Tom 10 dec, TS-18 L10).
+    <div role="link" tabIndex={0} title="Tijdsregistratie openen"
+      onClick={() => naar({ to: '/tijd' })}
+      onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) naar({ to: '/tijd' }) }}
+      className="focusring cursor-pointer border-t border-inkt/10 px-5 py-3 transition hover:bg-bronze-500/[.06]">
+      <Tik />
       <div className="mb-2 flex items-center gap-2 text-xs">
         <span className={clsx('h-2 w-2 flex-none rounded-full', data.ingeklokt ? 'bg-olive-500' : data.inPauze ? 'bg-bronze-500' : 'bg-inkt/25')} />
         <span className="truncate text-inkt-muted">{status}</span>
@@ -49,13 +65,13 @@ export default function MiniKlok() {
       <div className="flex gap-1.5">
         {data.ingeklokt ? (
           <>
-            <button type="button" disabled={klok.isPending} onClick={() => klok.mutate('pauze')}
+            <button type="button" disabled={klok.isPending} onClick={e => { e.stopPropagation(); klok.mutate('pauze') }}
               className={clsx(knop, 'border border-bronze-500/50 text-bronze-600 hover:bg-bronze-500/10')}>Pauze</button>
-            <button type="button" disabled={klok.isPending} onClick={() => klok.mutate('uit')}
+            <button type="button" disabled={klok.isPending} onClick={e => { e.stopPropagation(); klok.mutate('uit') }}
               className={clsx(knop, 'bg-corten-500 text-stone2-50 hover:bg-corten-600')}>Uitklokken</button>
           </>
         ) : (
-          <button type="button" disabled={klok.isPending} onClick={() => klok.mutate('in')}
+          <button type="button" disabled={klok.isPending} onClick={e => { e.stopPropagation(); klok.mutate('in') }}
             className={clsx(knop, 'bg-bronze-500 text-stone2-50 hover:bg-bronze-600')}>{data.inPauze ? 'Pauze stoppen' : 'Inklokken'}</button>
         )}
       </div>

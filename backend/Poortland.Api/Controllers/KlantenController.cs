@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Poortland.Api.Adapters;
 using Poortland.Api.Auth;
 using Poortland.Api.Data;
+using Poortland.Api.Domein;
 
 namespace Poortland.Api.Controllers;
 
@@ -46,6 +47,39 @@ public class KlantenController(PoortlandDbContext db, ClaimsContext claims, Supa
         k.Id, k.Type, k.Naam, k.Voornaam, k.Bedrijfsnaam, k.BtwNummer,
         k.Straat, k.Postcode, k.Gemeente, k.Email, k.Telefoon, k.Communicatietaal
     };
+
+    // Uitklapbaar deel van de groene contactkop (Tom 10 dec, TS-06 L81): contactpersonen en wie
+    // de factuur krijgt per project (project.factuur_aan: eindklant of opdrachtgever).
+    [HttpGet("{id:guid}/kop")]
+    public async Task<IActionResult> Kop(Guid id)
+    {
+        var klant = await db.Klanten.AsNoTracking().FirstOrDefaultAsync(k => k.Id == id && k.VerwijderdOp == null);
+        if (klant is null) return NotFound();
+        var personen = await db.Contactpersonen.AsNoTracking()
+            .Where(c => c.KlantId == id && c.VerwijderdOp == null).OrderBy(c => c.AangemaaktOp)
+            .Select(c => new { c.Id, c.Voornaam, c.Naam, c.Functie, c.Telefoon, c.Email, c.OntvangtOfferte, c.Bedrijfsnaam })
+            .ToListAsync();
+        var projecten = await db.Projecten.AsNoTracking()
+            .Where(p => p.KlantId == id && p.VerwijderdOp == null).OrderBy(p => p.Volgnummer).ThenBy(p => p.AangemaaktOp)
+            .Select(p => new { p.Id, p.Naam, p.Volgnummer, p.FactuurAan, p.OpdrachtgeverKlantId }).ToListAsync();
+        var ogIds = projecten.Where(p => p.FactuurAan == "opdrachtgever" && p.OpdrachtgeverKlantId != null)
+            .Select(p => p.OpdrachtgeverKlantId!.Value).Distinct().ToList();
+        var opdrachtgevers = await db.Klanten.AsNoTracking().Where(k => ogIds.Contains(k.Id) && k.VerwijderdOp == null).ToListAsync();
+        object Partij(Klant k, string soort) => new
+        {
+            soort, k.Id, naam = k.Type == KlantType.Bedrijf && !string.IsNullOrWhiteSpace(k.Bedrijfsnaam) ? k.Bedrijfsnaam
+                : string.Join(" ", new[] { k.Voornaam, k.Naam }.Where(x => !string.IsNullOrWhiteSpace(x))),
+            email = string.IsNullOrWhiteSpace(k.FacturatieEmail) ? k.Email : k.FacturatieEmail,
+            btwNummer = k.Type == KlantType.Bedrijf ? k.BtwNummer : null
+        };
+        var factuurAan = projecten.Select((p, i) =>
+        {
+            var og = p.FactuurAan == "opdrachtgever" ? opdrachtgevers.FirstOrDefault(k => k.Id == p.OpdrachtgeverKlantId) : null;
+            return new { projectId = p.Id, project = $"Project {(p.Volgnummer > 0 ? p.Volgnummer : i + 1)}", p.Naam,
+                partij = og is not null ? Partij(og, "opdrachtgever") : Partij(klant, "eindklant") };
+        }).ToList();
+        return Ok(new { contactpersonen = personen, factuurAan, klant = Partij(klant, "eindklant") });
+    }
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Detail(Guid id)
@@ -163,12 +197,13 @@ public class KlantenController(PoortlandDbContext db, ClaimsContext claims, Supa
             Type = invoer.Type,
             Bedrijfsnaam = invoer.Type == KlantType.Bedrijf ? invoer.Bedrijfsnaam : null,
             BtwNummer = invoer.Type == KlantType.Bedrijf ? invoer.BtwNummer : null,
-            OntvangtOfferte = invoer.OntvangtOfferte,
+            OntvangtOfferte = false, // via OfferteOntvanger: precies één ontvanger (TS-04 L20)
             Taal = invoer.Taal is "nl" or "fr" or "en" ? invoer.Taal : null, Opmerking = invoer.Opmerking,
             AangemaaktDoor = claims.MedewerkerId
         };
         db.Contactpersonen.Add(persoon);
         await db.SaveChangesAsync();
+        if (invoer.OntvangtOfferte) await OfferteOntvanger.Zet(db, id, null, persoon.Id);
         return Ok(persoon);
     }
 
@@ -184,10 +219,22 @@ public class KlantenController(PoortlandDbContext db, ClaimsContext claims, Supa
         persoon.Type = invoer.Type;
         persoon.Bedrijfsnaam = invoer.Type == KlantType.Bedrijf ? invoer.Bedrijfsnaam : null;
         persoon.BtwNummer = invoer.Type == KlantType.Bedrijf ? invoer.BtwNummer : null;
-        persoon.OntvangtOfferte = invoer.OntvangtOfferte;
+        var wasOntvanger = persoon.OntvangtOfferte;
+        if (!invoer.OntvangtOfferte) persoon.OntvangtOfferte = false;
         persoon.Taal = invoer.Taal is "nl" or "fr" or "en" ? invoer.Taal : null; persoon.Opmerking = invoer.Opmerking;
         await db.SaveChangesAsync();
+        if (invoer.OntvangtOfferte && !wasOntvanger) await OfferteOntvanger.Zet(db, id, null, persoon.Id);
         return Ok(persoon);
+    }
+
+    // Wie ontvangt de offerte (TS-04 L20): contactpersoonId null = de klant zelf (hoofdcontact).
+    [HttpPut("{id:guid}/offerte-ontvanger")]
+    [VereistRol("verkoop", "planning", "boekhouding")]
+    public async Task<IActionResult> ZetOfferteOntvanger(Guid id, OfferteOntvangerInvoer invoer)
+    {
+        if (!await db.Klanten.AnyAsync(k => k.Id == id && k.VerwijderdOp == null)) return NotFound();
+        await OfferteOntvanger.Zet(db, id, null, invoer.ContactpersoonId);
+        return NoContent();
     }
 
     // Maak klant (Tom 8 dec, 0101): eigen klantfiche voor deze contactpersoon; blijft contactpersoon.

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
 import { api } from '../lib/api'
 import { useKlok } from '../MiniKlok'
-import { Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, Selecteer, TekstVak, VuilbakKnop } from '../ui'
+import { Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, Schakelaar, Selecteer, Selectievak, Td, TekstVak, Th, TijdVeld, VeldLabel, VuilbakKnop } from '../ui'
 
 /* Tijdsregistratie (TS-18, Tom 9 dec). Eén menu-item met tabbladen: Mijn tijd (de klokknop), Mijn overzicht,
    Mijn afwezigheid, en voor planning en beheerder Team, voor de beheerder Goedkeuren en Instellingen.
@@ -89,7 +89,7 @@ function MijnTijd() {
   const [fout, zetFout] = useState<string>()
   const [corrigeer, zetCorrigeer] = useState<string | null>(null)
   const [nu, zetNu] = useState(new Date())
-  useEffect(() => { const t = setInterval(() => zetNu(new Date()), 15_000); return () => clearInterval(t) }, [])
+  useEffect(() => { const t = setInterval(() => zetNu(new Date()), 1_000); return () => clearInterval(t) }, [])
   const klok = useKlok(r => {
     if (!r.dubbel) zetMelding(r.pauze ? `Pauze gestart om ${r.tijd}` : r.soort === 'in' ? `Ingeklokt om ${r.tijd}` : `Uitgeklokt om ${r.tijd}${r.gewerkt != null ? ` · vandaag ${duur(r.gewerkt)} gewerkt` : ''}`)
     zetFout(undefined)
@@ -114,7 +114,7 @@ function MijnTijd() {
       <Paneel>
         <div className="flex flex-col items-center gap-3 py-4 text-center">
           <div className="text-sm capitalize text-inkt-muted">{datumLang(data.vandaag)}</div>
-          <div className="font-display text-5xl text-inkt">{nu.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' })}</div>
+          <div className="font-display text-5xl tabular-nums text-inkt">{nu.toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</div>
           <div className={clsx('text-sm font-semibold', data.ingeklokt ? 'text-olive-600' : data.inPauze ? 'text-bronze-600' : 'text-inkt-muted')}>{status}</div>
           <button type="button" disabled={klok.isPending} onClick={() => klok.mutate(data.ingeklokt ? 'uit' : 'in')}
             className={clsx('focusring mt-2 h-14 w-full max-w-sm rounded-card text-lg font-semibold text-stone2-50 shadow-sm transition disabled:opacity-60',
@@ -562,6 +562,14 @@ const roosterMin = (d: { begin: string; einde: string; pauze?: number | string }
   return Math.max(0, eh * 60 + em - bh * 60 - bm - (Number(d.pauze) || 0))
 }
 
+
+const feestDatum = (iso: string) => new Date(iso + 'T12:00').toLocaleDateString('nl-BE', { weekday: 'short', day: 'numeric', month: 'long' })
+const etiket = 'inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-semibold'
+type RoosterVorm = { id?: string; naam: string; type: string; dagen: { begin: string; einde: string; pauze: string }[] }
+
+/* Instellingen in de platformopmaak (Tom 10 dec, TS-18 L09): roosters als kaarten met een weekstrook,
+   medewerkers in een platformtabel met dropdowns en datumkiezers in de huisstijl, een rooster
+   per dag aan of uit met een selectievak en tijdkiezers. */
 function Instellingen() {
   const qc = useQueryClient()
   const [jaar, zetJaar] = useState(new Date().getFullYear())
@@ -569,7 +577,7 @@ function Instellingen() {
   const ververs = () => qc.invalidateQueries({ queryKey: ['tijd-instellingen'] })
   const [fout, zetFout] = useState<string>()
   const faal = (f: unknown) => zetFout((f as Error).message)
-  const [rooster, zetRooster] = useState<{ id?: string; naam: string; type: string; dagen: { begin: string; einde: string; pauze: string }[] } | null>(null)
+  const [rooster, zetRooster] = useState<RoosterVorm | null>(null)
   const bewaarRooster = useMutation({
     mutationFn: () => {
       const body = { naam: rooster!.naam, type: rooster!.type, dagen: rooster!.dagen.map(d => d.begin && d.einde ? { begin: d.begin, einde: d.einde, pauze: Number(d.pauze) || 0 } : null) }
@@ -584,106 +592,186 @@ function Instellingen() {
   const [koppel, zetKoppel] = useState<Record<string, { roosterId: string; vanaf: string; start: string; verlof: string }>>({})
   if (!data) return <p className="text-sm text-inkt-muted">Laden…</p>
   const vorm = (m: Inst['medewerkers'][number]) => koppel[m.id] ?? { roosterId: m.roosterId ?? '', vanaf: '', start: m.tijdStart ?? '', verlof: m.verlofDagen != null ? String(m.verlofDagen) : '' }
+  const nieuwRooster = () => zetRooster({ naam: '', type: 'vast', dagen: WEEKDAGEN.map((_, i) => i < 5 ? { begin: '08:00', einde: '16:30', pauze: '30' } : { begin: '', einde: '', pauze: '' }) })
+  const weekMin = (dagen: ({ begin: string; einde: string; pauze?: number | string } | null)[]) => dagen.reduce((s, d) => s + roosterMin(d), 0)
+  const zetDag = (i: number, x: Partial<RoosterVorm['dagen'][number]>) => rooster && zetRooster({ ...rooster, dagen: rooster.dagen.map((d, j) => j === i ? { ...d, ...x } : d) })
+  const werkdag = (d: RoosterVorm['dagen'][number]) => !!(d.begin || d.einde)
+  const schakelDag = (i: number, aan: boolean) => {
+    if (!rooster) return
+    if (!aan) return zetDag(i, { begin: '', einde: '', pauze: '' })
+    // Een dag aanzetten neemt de uren van de vorige werkdag over, anders een gewone werkdag.
+    const vorige = [...rooster.dagen.slice(0, i)].reverse().find(werkdag) ?? rooster.dagen.find(werkdag)
+    zetDag(i, vorige ? { ...vorige } : { begin: '08:00', einde: '16:30', pauze: '30' })
+  }
   return (
     <div className="space-y-5">
       {fout && <Melding soort="fout" onSluit={() => zetFout(undefined)}>{fout}</Melding>}
-      <Paneel titel="Roosters" actie={<Knop variant="secundair" className="h-8 px-3 text-xs" onClick={() => zetRooster({ naam: '', type: 'vast', dagen: WEEKDAGEN.map(() => ({ begin: '', einde: '', pauze: '' })) })}>+ Rooster</Knop>}>
-        <ul className="space-y-2 text-sm">
-          {data.roosters.map(r => (
-            <li key={r.id} className="flex items-center justify-between gap-3 rounded-control border border-inkt/[.07] px-3 py-2">
-              <div><span className="font-semibold text-inkt">{r.naam}</span> <span className="text-xs text-inkt-muted">{r.type === 'glijdend' ? 'glijdend' : 'vast'} · {duur(r.dagen.reduce((s, d) => s + roosterMin(d), 0))} per week</span>
-                <div className="text-xs text-inkt-muted">{r.dagen.map((d, i) => d ? `${WEEKDAGEN[i].slice(0, 2)} ${d.begin}-${d.einde}${d.pauze ? ` (${d.pauze}′ pauze)` : ''}` : null).filter(Boolean).join(' · ')}</div></div>
-              <PotloodKnop label="Wijzigen" onClick={() => zetRooster({ id: r.id, naam: r.naam, type: r.type, dagen: r.dagen.map(d => d ? { begin: d.begin, einde: d.einde, pauze: d.pauze ? String(d.pauze) : '' } : { begin: '', einde: '', pauze: '' }) })} />
-            </li>
-          ))}
-        </ul>
+
+      <Paneel titel="Roosters" actie={<Knop variant="secundair" className="h-8 px-3 text-xs" onClick={nieuwRooster}>+ Rooster</Knop>}>
+        {data.roosters.length === 0
+          ? <p className="py-6 text-center text-sm text-inkt-muted">Nog geen roosters. Maak er een aan en koppel het hieronder aan een medewerker.</p>
+          : <ul className="grid gap-3 xl:grid-cols-2">
+            {data.roosters.map(r => {
+              const werk = r.dagen.filter(Boolean).length
+              return (
+                <li key={r.id} className="rounded-control border border-inkt/[.07] bg-vlak-raised/40 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate font-semibold text-inkt">{r.naam}</span>
+                        <span className={clsx(etiket, r.type === 'glijdend' ? 'bg-olive-500/[.18] text-olive-600' : 'bg-inkt/[.08] text-stone2-700')}>{r.type === 'glijdend' ? 'Glijdend' : 'Vast'}</span>
+                      </div>
+                      <div className="mt-0.5 text-xs text-inkt-muted">{werk} {werk === 1 ? 'werkdag' : 'werkdagen'} · <span className="cijfers font-semibold text-inkt">{duur(weekMin(r.dagen))}</span> per week</div>
+                    </div>
+                    <PotloodKnop label="Wijzigen" onClick={() => zetRooster({ id: r.id, naam: r.naam, type: r.type, dagen: r.dagen.map(d => d ? { begin: d.begin, einde: d.einde, pauze: d.pauze ? String(d.pauze) : '' } : { begin: '', einde: '', pauze: '' }) })} />
+                  </div>
+                  {/* De werkdagen onder elkaar (Tom 10 dec, TS-18 L11); vrije dagen staan er niet bij. */}
+                  <ul className="mt-3 divide-y divide-inkt/[.06] rounded-control border border-inkt/[.07] bg-vlak-surface text-sm">
+                    {r.dagen.map((d, i) => d && (
+                      <li key={i} className="grid grid-cols-[110px_1fr_auto] items-center gap-3 px-3 py-1.5">
+                        <span className="font-semibold text-inkt">{WEEKDAGEN[i]}</span>
+                        <span className="cijfers text-inkt-body">{d.begin} tot {d.einde}
+                          {d.pauze ? <span className="text-inkt-muted"> · {d.pauze} min pauze</span> : null}</span>
+                        <span className="cijfers font-semibold text-inkt">{duur(roosterMin(d))}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              )
+            })}
+          </ul>}
       </Paneel>
 
       <Paneel titel="Medewerkers" actie={
-        <Selecteer klein value={String(jaar)} onChange={e => zetJaar(Number(e.target.value))}>
-          {[jaar - 1, jaar, jaar + 1].map(j => <option key={j} value={j}>Vakantie {j}</option>)}
+        <Selecteer klein className="w-40" value={String(jaar)} onChange={e => zetJaar(Number(e.target.value))}>
+          {[jaar - 1, jaar, jaar + 1].map(j => <option key={j} value={j}>{`Vakantie ${j}`}</option>)}
         </Selecteer>}>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead><tr className="border-b border-inkt/15 text-left text-[11px] uppercase tracking-[0.12em] text-inkt-muted">
-              {['Medewerker', 'Rooster', 'Nieuw rooster vanaf', 'Saldo telt vanaf', `Vakantiedagen ${data.jaar}`, ''].map(h => <th key={h} className="py-2 pr-3 font-semibold">{h}</th>)}
+          <table className="w-full border-separate border-spacing-0">
+            <thead><tr>
+              <Th>Medewerker</Th><Th>Rooster</Th><Th rechts>Vakantiedagen {data.jaar}</Th><Th />
             </tr></thead>
             <tbody>{data.medewerkers.map(m => {
               const v = vorm(m)
               const zet = (x: Partial<typeof v>) => zetKoppel({ ...koppel, [m.id]: { ...v, ...x } })
+              const huidig = data.roosters.find(r => r.id === m.roosterId)
+              const gewijzigd = !!koppel[m.id]
               return (
-                <tr key={m.id} className="border-b border-inkt/[.07]">
-                  <td className="py-2 pr-3 font-semibold">{m.naam}
-                    {m.volgendVanaf && <span className="block text-xs font-normal text-inkt-muted">vanaf {new Date(m.volgendVanaf + 'T12:00').toLocaleDateString('nl-BE')}: {data.roosters.find(r => r.id === m.volgendRoosterId)?.naam}</span>}</td>
-                  <td className="py-2 pr-3"><select className="rounded-control border border-inkt/15 bg-white px-2 py-1" value={v.roosterId} onChange={e => zet({ roosterId: e.target.value })}>
-                    <option value="">Geen</option>{data.roosters.map(r => <option key={r.id} value={r.id}>{r.naam}</option>)}</select></td>
-                  <td className="py-2 pr-3"><input type="date" className="rounded-control border border-inkt/15 bg-white px-2 py-1" value={v.vanaf} onChange={e => zet({ vanaf: e.target.value })} /></td>
-                  <td className="py-2 pr-3"><input type="date" className="rounded-control border border-inkt/15 bg-white px-2 py-1" value={v.start} onChange={e => zet({ start: e.target.value })} /></td>
-                  <td className="py-2 pr-3"><input inputMode="decimal" className="w-20 rounded-control border border-inkt/15 bg-white px-2 py-1" value={v.verlof} onChange={e => zet({ verlof: e.target.value })} /></td>
-                  <td className="py-2 text-right">{koppel[m.id] && (
-                    <Knop variant="primair" className="h-7 px-2 text-xs" disabled={wijzigMw.isPending} onClick={() => wijzigMw.mutate({ id: m.id, body: {
-                      roosterId: v.roosterId && (v.roosterId !== m.roosterId || v.vanaf) ? v.roosterId : null, geldigVanaf: v.vanaf || null,
-                      tijdStart: v.start || null, jaar: v.verlof !== '' ? data.jaar : null, verlofDagen: v.verlof !== '' ? Number(v.verlof.replace(',', '.')) : null } },
-                      { onSuccess: () => { const k = { ...koppel }; delete k[m.id]; zetKoppel(k) } })}>Opslaan</Knop>)}</td>
+                <tr key={m.id} className={clsx(gewijzigd && 'bg-bronze-500/[.05]')}>
+                  <Td className="min-w-[180px]">
+                    <div className="font-semibold text-inkt">{m.naam}</div>
+                    <div className="text-xs text-inkt-muted">{huidig ? <>{huidig.naam} · <span className="cijfers">{duur(weekMin(huidig.dagen))}</span> per week</> : 'Nog geen rooster'}</div>
+                    {m.volgendVanaf && <div className="mt-0.5 text-xs text-bronze-600">Vanaf {new Date(m.volgendVanaf + 'T12:00').toLocaleDateString('nl-BE')}: {data.roosters.find(r => r.id === m.volgendRoosterId)?.naam}</div>}
+                  </Td>
+                  <Td className="min-w-[190px]">
+                    <Selecteer value={v.roosterId} onChange={e => zet({ roosterId: e.target.value })}>
+                      <option value="">Geen rooster</option>{data.roosters.map(r => <option key={r.id} value={r.id}>{r.naam}</option>)}
+                    </Selecteer>
+                  </Td>
+                  <Td rechts><Invoer inputMode="decimal" placeholder="0" className="ml-auto w-24 [&_input]:text-right" value={v.verlof} onChange={e => zet({ verlof: e.target.value })} /></Td>
+                  <Td rechts className="min-w-[180px] whitespace-nowrap">{gewijzigd && (
+                    <div className="flex justify-end gap-1.5">
+                      <Knop variant="ghost" className="h-10 px-3 text-sm" onClick={() => { const k = { ...koppel }; delete k[m.id]; zetKoppel(k) }}>Annuleren</Knop>
+                      <Knop variant="primair" className="h-10 px-3 text-sm" disabled={wijzigMw.isPending} onClick={() => wijzigMw.mutate({ id: m.id, body: {
+                        // Een ander rooster geldt vanaf vandaag; het saldo telt vanaf het eerste rooster (Tom 10 dec, TS-18 L12).
+                        roosterId: v.roosterId && v.roosterId !== m.roosterId ? v.roosterId : null, geldigVanaf: null,
+                        tijdStart: null, jaar: v.verlof !== '' ? data.jaar : null, verlofDagen: v.verlof !== '' ? Number(v.verlof.replace(',', '.')) : null } },
+                        { onSuccess: () => { const k = { ...koppel }; delete k[m.id]; zetKoppel(k) } })}>Opslaan</Knop>
+                    </div>)}</Td>
                 </tr>
               )
             })}</tbody>
           </table>
         </div>
-        <p className="mt-2 text-xs text-inkt-muted">Een ander rooster geldt vanaf de gekozen datum (leeg = vandaag), nooit met terugwerkende kracht. Het saldo telt vanaf de startdatum.</p>
       </Paneel>
 
       <Paneel titel={`Feestdagen ${data.jaar}`}>
-        <div className="grid gap-4 md:grid-cols-2">
-          <div>
-            <div className="mb-1 text-xs font-bold uppercase tracking-[0.12em] text-inkt-muted">Wettelijk (automatisch)</div>
-            <ul className="space-y-0.5 text-sm">{data.wettelijk.map(f => <li key={f.datum}>{new Date(f.datum + 'T12:00').toLocaleDateString('nl-BE', { weekday: 'short', day: 'numeric', month: 'long' })} · {f.naam}</li>)}</ul>
-          </div>
-          <div>
-            <div className="mb-1 text-xs font-bold uppercase tracking-[0.12em] text-inkt-muted">Eigen dagen</div>
-            <ul className="mb-3 space-y-1 text-sm">{data.eigen.map(f => (
-              <li key={f.id} className="flex items-center justify-between gap-2">{new Date(f.datum + 'T12:00').toLocaleDateString('nl-BE', { weekday: 'short', day: 'numeric', month: 'long' })} · {f.naam}
-                <span className="text-xs text-inkt-muted">{f.soort === 'feestdag' ? 'feestdag' : 'collectieve vakantie'}</span><VuilbakKnop onClick={() => weg.mutate(f.id)} /></li>
-            ))}</ul>
-            <form className="grid grid-cols-2 gap-2" onSubmit={e => { e.preventDefault(); maakFeest.mutate() }}>
-              <Invoer type="date" value={feest.datum} onChange={e => zetFeest({ ...feest, datum: e.target.value })} />
-              <Invoer placeholder="Naam, bv. brugdag" value={feest.naam} onChange={e => zetFeest({ ...feest, naam: e.target.value })} />
-              <Selecteer value={feest.soort} onChange={e => zetFeest({ ...feest, soort: e.target.value })}>
+        <div className="grid gap-6 lg:grid-cols-2">
+          <section>
+            <div className="mb-2 flex items-baseline justify-between">
+              <h3 className="text-sm font-semibold text-inkt">Wettelijke feestdagen</h3>
+              <span className="text-xs text-inkt-muted">automatisch</span>
+            </div>
+            <ul className="divide-y divide-inkt/[.06] rounded-control border border-inkt/[.07]">
+              {data.wettelijk.map(f => (
+                <li key={f.datum} className="flex items-center gap-3 px-3 py-2 text-sm">
+                  <span className="cijfers w-36 flex-none capitalize text-inkt-muted">{feestDatum(f.datum)}</span>
+                  <span className="text-inkt">{f.naam}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section>
+            <h3 className="mb-2 text-sm font-semibold text-inkt">Eigen dagen</h3>
+            {data.eigen.length === 0
+              ? <p className="mb-4 rounded-control border border-dashed border-inkt/15 px-3 py-4 text-center text-sm text-inkt-muted">Nog geen brugdagen of collectieve vakantie.</p>
+              : <ul className="mb-4 divide-y divide-inkt/[.06] rounded-control border border-inkt/[.07]">
+                {data.eigen.map(f => (
+                  <li key={f.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+                    <span className="cijfers w-36 flex-none capitalize text-inkt-muted">{feestDatum(f.datum)}</span>
+                    <span className="min-w-0 flex-1 truncate text-inkt">{f.naam}</span>
+                    <span className={clsx(etiket, f.soort === 'feestdag' ? 'bg-bronze-500/[.16] text-bronze-600' : 'bg-olive-500/[.18] text-olive-600')}>{f.soort === 'feestdag' ? 'Feestdag' : 'Collectieve vakantie'}</span>
+                    <VuilbakKnop onClick={() => weg.mutate(f.id)} />
+                  </li>
+                ))}
+              </ul>}
+            <form className="grid gap-3 rounded-control bg-vlak-raised/50 p-4 sm:grid-cols-2" onSubmit={e => { e.preventDefault(); maakFeest.mutate() }}>
+              <Invoer label="Datum" type="date" value={feest.datum} onChange={e => zetFeest({ ...feest, datum: e.target.value })} />
+              <Invoer label="Naam" placeholder="bv. brugdag" value={feest.naam} onChange={e => zetFeest({ ...feest, naam: e.target.value })} />
+              <Selecteer label="Soort" value={feest.soort} onChange={e => zetFeest({ ...feest, soort: e.target.value })}>
                 <option value="feestdag">Feestdag (roostertijd 0)</option><option value="collectieve_vakantie">Collectieve vakantie (van de teller)</option>
               </Selecteer>
-              <Knop type="submit" variant="secundair" disabled={!feest.datum || !feest.naam.trim()}>Toevoegen</Knop>
+              <div className="flex items-end"><Knop type="submit" variant="secundair" className="w-full" disabled={!feest.datum || !feest.naam.trim() || maakFeest.isPending}>Toevoegen</Knop></div>
             </form>
-          </div>
+          </section>
         </div>
       </Paneel>
 
-      <Modaal open={!!rooster} titel={rooster?.id ? 'Rooster wijzigen' : 'Nieuw rooster'} onSluit={() => zetRooster(null)}>
+      <Modaal open={!!rooster} breed titel={rooster?.id ? 'Rooster wijzigen' : 'Nieuw rooster'} onSluit={() => zetRooster(null)}>
         {rooster && (
-          <form className="space-y-3" onSubmit={e => { e.preventDefault(); bewaarRooster.mutate() }}>
-            <div className="grid grid-cols-2 gap-3">
-              <Invoer label="Naam" value={rooster.naam} onChange={e => zetRooster({ ...rooster, naam: e.target.value })} />
-              <Selecteer label="Type" value={rooster.type} onChange={e => zetRooster({ ...rooster, type: e.target.value })}>
-                <option value="vast">Vast</option><option value="glijdend">Glijdend (begin en einde zijn richttijden)</option>
-              </Selecteer>
+          <form className="space-y-5" onSubmit={e => { e.preventDefault(); bewaarRooster.mutate() }}>
+            <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
+              <Invoer label="Naam" required placeholder="bv. Voltijds 38 uur" value={rooster.naam} onChange={e => zetRooster({ ...rooster, naam: e.target.value })} />
+              <div>
+                <VeldLabel>Type</VeldLabel>
+                <Schakelaar label="Type rooster" waarde={rooster.type as 'vast' | 'glijdend'} onKies={t => zetRooster({ ...rooster, type: t })}
+                  opties={[{ waarde: 'vast', label: 'Vast' }, { waarde: 'glijdend', label: 'Glijdend' }]} />
+              </div>
             </div>
-            <table className="w-full text-sm"><thead><tr className="text-left text-[11px] uppercase tracking-[0.12em] text-inkt-muted">
-              <th></th><th className="pr-2 font-semibold">Begin</th><th className="pr-2 font-semibold">Einde</th><th className="pr-2 font-semibold">Pauze (min)</th><th className="font-semibold">Uren</th></tr></thead>
-            <tbody>{WEEKDAGEN.map((w, i) => (
-              <tr key={w}>
-                <td className="py-1 pr-3">{w}</td>
-                <td className="py-1 pr-2"><input type="time" className="rounded-control border border-inkt/15 bg-white px-2 py-1" value={rooster.dagen[i].begin}
-                  onChange={e => zetRooster({ ...rooster, dagen: rooster.dagen.map((d, j) => j === i ? { ...d, begin: e.target.value } : d) })} /></td>
-                <td className="py-1 pr-2"><input type="time" className="rounded-control border border-inkt/15 bg-white px-2 py-1" value={rooster.dagen[i].einde}
-                  onChange={e => zetRooster({ ...rooster, dagen: rooster.dagen.map((d, j) => j === i ? { ...d, einde: e.target.value } : d) })} /></td>
-                <td className="py-1 pr-2"><input inputMode="numeric" placeholder="0" title="Onbetaalde pauze in minuten" className="w-16 rounded-control border border-inkt/15 bg-white px-2 py-1" value={rooster.dagen[i].pauze}
-                  onChange={e => zetRooster({ ...rooster, dagen: rooster.dagen.map((d, j) => j === i ? { ...d, pauze: e.target.value.replace(/[^0-9]/g, '') } : d) })} /></td>
-                <td className="py-1 font-mono text-inkt-muted">{roosterMin(rooster.dagen[i]) ? duur(roosterMin(rooster.dagen[i])) : 'vrij'}</td>
-              </tr>
-            ))}</tbody></table>
-            <p className="text-xs text-inkt-muted">Roostertijd = einde min begin min de onbetaalde pauze (0 = doorbetaalde pauze, bv. buitendienst). Week: {duur(rooster.dagen.reduce((s, d) => s + roosterMin(d), 0))}. Een rooster in gebruik wijzig je niet: maak een nieuw en koppel het met een datum.</p>
-            <div className="flex justify-end gap-2">
+            {rooster.type === 'glijdend' && <p className="-mt-2 text-xs text-inkt-muted">Begin en einde zijn richttijden: enkel het aantal uren per dag telt.</p>}
+            <table className="w-full border-separate border-spacing-0">
+              <thead><tr><Th>Dag</Th><Th>Begin</Th><Th>Einde</Th><Th>Pauze</Th><Th rechts>Uren</Th></tr></thead>
+              <tbody>{WEEKDAGEN.map((w, i) => {
+                const d = rooster.dagen[i], aan = werkdag(d)
+                return (
+                  <tr key={w} className={clsx(!aan && 'text-inkt-faint')}>
+                    <Td className="w-36"><Selectievak checked={aan} onChange={x => schakelDag(i, x)}><span className={clsx(aan ? 'font-semibold text-inkt' : 'text-inkt-muted')}>{w}</span></Selectievak></Td>
+                    {aan ? <>
+                      <Td><TijdVeld klein value={d.begin} onChange={e => zetDag(i, { begin: e.target.value })} /></Td>
+                      <Td><TijdVeld klein value={d.einde} onChange={e => zetDag(i, { einde: e.target.value })} /></Td>
+                      <Td>
+                        <div className="flex h-8 w-24 items-center rounded-control border border-inkt/15 bg-vlak-surface focus-within:border-bronze-500 focus-within:ring-2 focus-within:ring-bronze-500/25">
+                          <input inputMode="numeric" placeholder="0" title="Onbetaalde pauze in minuten" value={d.pauze}
+                            onChange={e => zetDag(i, { pauze: e.target.value.replace(/[^0-9]/g, '') })}
+                            className="cijfers h-full w-full min-w-0 bg-transparent px-3 text-right text-sm text-inkt outline-none placeholder:text-inkt-faint" />
+                          <span className="pr-3 text-xs text-inkt-muted">min</span>
+                        </div>
+                      </Td>
+                      <Td rechts className="font-semibold text-inkt">{duur(roosterMin(d))}</Td>
+                    </> : <Td className="text-sm italic" ><span className="sr-only">{w} </span>vrij</Td>}
+                    {!aan && <><Td /><Td /><Td rechts>–</Td></>}
+                  </tr>
+                )
+              })}</tbody>
+              <tfoot><tr>
+                <td colSpan={4} className="px-3 pt-3 text-sm font-semibold text-inkt">Totaal per week</td>
+                <td className="cijfers px-3 pt-3 text-right font-display text-lg font-semibold text-inkt">{duur(weekMin(rooster.dagen))}</td>
+              </tr></tfoot>
+            </table>
+            <p className="text-xs text-inkt-muted">Uren = einde min begin min de onbetaalde pauze (0 = doorbetaalde pauze, bv. buitendienst). Een rooster in gebruik wijzig je niet: maak een nieuw en koppel het met een datum.</p>
+            <div className="flex justify-end gap-2 border-t border-inkt/[.07] pt-4">
               <Knop type="button" variant="ghost" onClick={() => zetRooster(null)}>Annuleren</Knop>
-              <Knop type="submit" variant="primair" disabled={bewaarRooster.isPending}>Opslaan</Knop>
+              <Knop type="submit" variant="primair" disabled={bewaarRooster.isPending || !rooster.naam.trim()}>Opslaan</Knop>
             </div>
           </form>
         )}

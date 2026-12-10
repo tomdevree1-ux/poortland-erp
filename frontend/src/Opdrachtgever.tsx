@@ -7,6 +7,7 @@ import { weergaveNaam } from './lib/formaat'
 import ContactHeader, { contactUit, klantBody, KopChip } from './ContactHeader'
 import type { Klant } from './lib/types'
 import { Invoer, Knop, Melding, Modaal, Selecteer } from './ui'
+import { BtwInvoer, vulAan } from './Opzoeken'
 
 /* Opdrachtgever (aannemer, architect, syndicus) die bestelt voor de eindklant
    (migratie 0064 op het dossier, 0067 op de lead). Gedeeld door dossier en lead:
@@ -83,7 +84,7 @@ export function OpdrachtgeverKiezer({ open, uitsluitenId, onKies, onSluit }: {
             <div className="grid grid-cols-2 gap-3">
               <Invoer label="Firmanaam" value={nieuw.bedrijfsnaam} onChange={e => zetNieuw({ ...nieuw, bedrijfsnaam: e.target.value })} required autoFocus />
               {/* Een firma heeft altijd een btw-nummer (databankregel klant_bedrijf_btw). */}
-              <Invoer label="Btw nummer" required placeholder="BE0123456789" value={nieuw.btwNummer} onChange={e => zetNieuw({ ...nieuw, btwNummer: e.target.value })} />
+              <BtwInvoer required placeholder="BE0123456789" value={nieuw.btwNummer} onChange={e => zetNieuw({ ...nieuw, btwNummer: e.target.value })} onGevonden={(r, o) => zetNieuw(v => v && vulAan(v, r, o))} />
             </div>
           )}
           <div className="grid grid-cols-2 gap-3">

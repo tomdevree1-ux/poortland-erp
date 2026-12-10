@@ -14,6 +14,7 @@ import FotoPaneel from './lead/FotoPaneel'
 import WizardPaneel from './lead/WizardPaneel'
 import OffertesPaneel from './lead/OffertesPaneel'
 import ContactHeader, { contactUit, klantBody, KopChip, type ContactGegevens } from '../ContactHeader'
+import { BtwInvoer, PostcodeInvoer, vulAan } from '../Opzoeken'
 
 const typeTekst = Object.fromEntries(typeAanvraagOpties)
 const timingTekst = Object.fromEntries(timingOpties)
@@ -50,6 +51,10 @@ export default function LeadDetail() {
     staleTime: 5 * 60 * 1000
   })
   const isBeheerder = mij?.rollen.includes('beheerder') ?? false
+  const hoofdOntvanger = useMutation({
+    mutationFn: () => api.put(`/leads/${leadId}/offerte-ontvanger`, { contactpersoonId: null }),
+    onSuccess: () => { void qc.invalidateQueries() }, onError: f => zetFout((f as Error).message)
+  })
   const ververs = () => { zetFout(undefined); qc.invalidateQueries({ queryKey: ['lead', leadId] }) }
   // Bewerkbaar zolang de lead op het bord loopt: niet gewonnen, niet verloren, niet gearchiveerd.
   const bewerkbaar = !!lead && lead.status !== 'gewonnen' && lead.status !== 'verloren' && !lead.gearchiveerdOp
@@ -252,6 +257,10 @@ export default function LeadDetail() {
       <div className="space-y-6">
         <ContactHeader gegevens={contactUit(bronKlant ?? lead)} bewerkbaar={!lead.gearchiveerdOp}
           onBewaar={bewaarContact}
+          // Hoofdcontact ontvangt de offerte zolang geen contactpersoon aangevinkt is (TS-04 L20).
+          // Uitvinken kan hier niet: vink dan een contactpersoon aan.
+          ontvanger={{ aan: !(lead.contactpersonen ?? []).some(c => c.ontvangtOfferte), bezig: hoofdOntvanger.isPending,
+            onZet: aan => { if (aan) hoofdOntvanger.mutate() } }}
           links={<>
             <KopChip>{statusTekst[lead.status] ?? lead.status}</KopChip>
             {lead.statusManueel && lead.status !== 'verloren' && (
@@ -364,11 +373,11 @@ export default function LeadDetail() {
               )}
             </div>
             {vorm.klantType === 'bedrijf' && (
-              <Invoer label="Btw nummer" value={vorm.btwNummer} onChange={e => zetVorm({ ...vorm, btwNummer: e.target.value })} required />
+              <BtwInvoer value={vorm.btwNummer} onChange={e => zetVorm({ ...vorm, btwNummer: e.target.value })} onGevonden={(r, o) => zetVorm(v => v && vulAan(v, r, o))} required />
             )}
             <Invoer label="Straat en huisnummer" value={vorm.straat} onChange={e => zetVorm({ ...vorm, straat: e.target.value })} required />
             <div className="grid grid-cols-2 gap-4">
-              <Invoer label="Postcode" optioneel value={vorm.postcode} onChange={e => zetVorm({ ...vorm, postcode: e.target.value })} />
+              <PostcodeInvoer optioneel value={vorm.postcode} onChange={e => zetVorm({ ...vorm, postcode: e.target.value })} gemeente={vorm.gemeente} onGemeente={g => zetVorm(v => v && { ...v, gemeente: g })} straat={vorm.straat} onStraat={st => zetVorm(v => v && { ...v, straat: st })} />
               <Invoer label="Gemeente" optioneel value={vorm.gemeente} onChange={e => zetVorm({ ...vorm, gemeente: e.target.value })} />
             </div>
             <Invoer label="Opvolgdatum (ten laatste)" optioneel type="date" value={vorm.opvolgdatum}
@@ -446,7 +455,7 @@ export default function LeadDetail() {
               {nieuweKlant.type === 'bedrijf' && (
                 <div className="grid grid-cols-2 gap-4">
                   <Invoer label="Bedrijfsnaam" value={nieuweKlant.bedrijfsnaam} onChange={e => zetNieuweKlant({ ...nieuweKlant, bedrijfsnaam: e.target.value })} required />
-                  <Invoer label="Btw nummer" value={nieuweKlant.btwNummer} onChange={e => zetNieuweKlant({ ...nieuweKlant, btwNummer: e.target.value })} required />
+                  <BtwInvoer value={nieuweKlant.btwNummer} onChange={e => zetNieuweKlant({ ...nieuweKlant, btwNummer: e.target.value })} onGevonden={(r, o) => zetNieuweKlant(v => v && vulAan(v, r, o))} required />
                 </div>
               )}
               <div className="grid grid-cols-2 gap-4">
@@ -455,7 +464,7 @@ export default function LeadDetail() {
               </div>
               <Invoer label="Straat en huisnummer" value={nieuweKlant.straat} onChange={e => zetNieuweKlant({ ...nieuweKlant, straat: e.target.value })} required />
               <div className="grid grid-cols-2 gap-4">
-                <Invoer label="Postcode" optioneel value={nieuweKlant.postcode} onChange={e => zetNieuweKlant({ ...nieuweKlant, postcode: e.target.value })} />
+                <PostcodeInvoer optioneel value={nieuweKlant.postcode} onChange={e => zetNieuweKlant({ ...nieuweKlant, postcode: e.target.value })} gemeente={nieuweKlant.gemeente} onGemeente={g => zetNieuweKlant(v => v && { ...v, gemeente: g })} straat={nieuweKlant.straat} onStraat={st => zetNieuweKlant(v => v && { ...v, straat: st })} />
                 <Invoer label="Stad of gemeente" optioneel value={nieuweKlant.gemeente} onChange={e => zetNieuweKlant({ ...nieuweKlant, gemeente: e.target.value })} />
               </div>
               <div className="grid grid-cols-2 gap-4">
@@ -472,7 +481,7 @@ export default function LeadDetail() {
               <div className="space-y-3 rounded-control bg-vlak-raised p-4">
                 <Invoer label="Straat en huisnummer" value={werf.straat} onChange={e => zetWerf({ ...werf, straat: e.target.value })} required />
                 <div className="grid grid-cols-2 gap-4">
-                  <Invoer label="Postcode" value={werf.postcode} onChange={e => zetWerf({ ...werf, postcode: e.target.value })} required />
+                  <PostcodeInvoer value={werf.postcode} onChange={e => zetWerf({ ...werf, postcode: e.target.value })} gemeente={werf.gemeente} onGemeente={g => zetWerf(v => v && { ...v, gemeente: g })} straat={werf.straat} onStraat={st => zetWerf(v => v && { ...v, straat: st })} required />
                   <Invoer label="Stad of gemeente" value={werf.gemeente} onChange={e => zetWerf({ ...werf, gemeente: e.target.value })} required />
                 </div>
               </div>

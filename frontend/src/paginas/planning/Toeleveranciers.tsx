@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 import { Invoer, Knop, Melding, Modaal, PotloodKnop, Selecteer, Selectievak } from '../../ui'
+import { BtwInvoer } from '../../Opzoeken'
 
 /* Toeleveranciers (Tom 8 dec, 0103): verzinkerijen voor de voorbehandeling en lakkerijen voor
    het lakwerk. Per lijn te kiezen in de productfiche; Jef beheert de lijst in de planning
@@ -84,7 +85,9 @@ export function ToeleveranciersBeheer({ open, onSluit, soort: begin }: { open: b
                 <Invoer label="Adres" optioneel maxLength={200} value={vorm.adres} onChange={e => zetVorm({ ...vorm, adres: e.target.value })} />
                 <Invoer label="Telefoon" optioneel maxLength={40} value={vorm.telefoon} onChange={e => zetVorm({ ...vorm, telefoon: e.target.value })} />
                 <Invoer label="E-mail" optioneel type="email" maxLength={200} value={vorm.email} onChange={e => zetVorm({ ...vorm, email: e.target.value })} />
-                <Invoer label="Btw-nummer" optioneel maxLength={30} value={vorm.btwNummer} onChange={e => zetVorm({ ...vorm, btwNummer: e.target.value })} />
+                <BtwInvoer optioneel maxLength={30} value={vorm.btwNummer} onChange={e => zetVorm({ ...vorm, btwNummer: e.target.value })} onGevonden={(r, o) => zetVorm(v => v && {
+                  ...v, naam: r.naam && (o || !v.naam.trim()) ? r.naam : v.naam,
+                  adres: r.straat && (o || !v.adres.trim()) ? [r.straat, [r.postcode, r.gemeente].filter(Boolean).join(' ')].filter(Boolean).join(', ') : v.adres })} />
                 <div className="flex items-end pb-2">
                   <Selectievak checked={vorm.isActief} onChange={v => zetVorm({ ...vorm, isActief: v })}>Actief</Selectievak>
                 </div>

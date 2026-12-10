@@ -1,6 +1,6 @@
 import { Children, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CalendarDays, ChevronLeft, ChevronRight, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, Clock, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { clsx } from 'clsx'
 import { buzz } from './lib/veldfout'
 export { buzz, meldVeldFout } from './lib/veldfout'
@@ -206,8 +206,106 @@ export function DatumVeld({ label, optioneel, value, onChange, disabled, require
   )
 }
 
+/* Tijdkiezer in de huisstijl (Tom 10 dec, TS-18 L09): vervangt het tijdveld van de browser.
+   Typen mag (8, 830, 8:30 of 8.30 wordt 08:30); de lijst toont de kwartieren. Waarde uu:mm,
+   onChange met e.target.value, zodat elke Invoer type="time" hem zonder aanpassing gebruikt. */
+export const normTijd = (t: string): string | null => {
+  const s = t.trim().replace(/[.,hu]/g, ':')
+  if (!s) return ''
+  let h: number, m: number
+  const d = /^(\d{1,2}):(\d{1,2})$/.exec(s)
+  if (d) { h = Number(d[1]); m = Number(d[2]) }
+  else if (/^\d{1,4}$/.test(s)) { h = Number(s.length <= 2 ? s : s.slice(0, -2)); m = s.length <= 2 ? 0 : Number(s.slice(-2)) }
+  else return null
+  if (h > 23 || m > 59) return null
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+}
+const KWARTIEREN = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, '0')}:${String((i % 4) * 15).padStart(2, '0')}`)
+export function TijdVeld({ label, optioneel, value, onChange, disabled, required, className, id, fout, title, klein, ...extra }: {
+  label?: string; optioneel?: boolean; value?: string | number | readonly string[]; disabled?: boolean; required?: boolean
+  className?: string; id?: string; fout?: string; title?: string; klein?: boolean; 'data-veld'?: string
+  onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void
+}) {
+  const autoId = useId()
+  const veldId = id ?? autoId
+  const waarde = typeof value === 'string' ? value : ''
+  const [tekst, zetTekst] = useState(waarde)
+  const [open, zetOpen] = useState(false)
+  const [eigenFout, zetEigenFout] = useState<string>()
+  useEffect(() => { zetTekst(waarde) }, [waarde])
+  const veld = useRef<HTMLDivElement>(null)
+  const paneel = useRef<HTMLDivElement>(null)
+  const zend = (v: string) => onChange?.({ target: { value: v }, currentTarget: { value: v } } as unknown as React.ChangeEvent<HTMLInputElement>)
+  const kies = (v: string) => { zetTekst(v); zetEigenFout(undefined); if (v !== waarde) zend(v); zetOpen(false) }
+  const bevestig = () => {
+    const n = normTijd(tekst)
+    if (n === null) { zetEigenFout('Geef een uur als uu:mm, bijvoorbeeld 08:30.'); return }
+    zetEigenFout(undefined); zetTekst(n)
+    if (n !== waarde) zend(n)
+  }
+  useEffect(() => {
+    if (!open) return
+    // Open de lijst bij het gekozen uur (of het dichtste kwartier), anders bij 08:00.
+    const t = normTijd(tekst) || waarde || '08:00'
+    const [h, m] = t.split(':').map(Number)
+    const doel = KWARTIEREN[Math.min(95, h * 4 + Math.round(m / 15))]
+    requestAnimationFrame(() => paneel.current?.querySelector(`[data-tijd="${doel}"]`)?.scrollIntoView({ block: 'center' }))
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  const melding = fout ?? eigenFout
+  return (
+    <div className={className}>
+      {label && <VeldLabel optioneel={optioneel} htmlFor={veldId}>{label}</VeldLabel>}
+      <div ref={veld} className={clsx('flex items-center rounded-control border bg-vlak-surface transition',
+        'focus-within:border-bronze-500 focus-within:ring-2 focus-within:ring-bronze-500/25',
+        klein ? 'h-8 text-sm' : 'h-10 text-[15px]', melding ? 'border-corten-500 bg-corten-500/[.04]' : 'border-inkt/15',
+        disabled && 'cursor-not-allowed opacity-40')}>
+        <input id={veldId} data-veld={extra['data-veld']} disabled={disabled} required={required} title={title}
+          inputMode="numeric" autoComplete="off" placeholder="uu:mm" value={tekst} aria-invalid={!!melding || undefined}
+          role="combobox" aria-expanded={open} aria-haspopup="listbox"
+          onChange={e => {
+            zetTekst(e.target.value)
+            const n = normTijd(e.target.value)
+            if (n && /^\d{1,2}[:.]\d{2}$/.test(e.target.value.trim())) { zetEigenFout(undefined); zend(n) }
+          }}
+          onFocus={() => zetOpen(true)} onClick={() => zetOpen(true)}
+          onBlur={() => { bevestig(); zetOpen(false) }}
+          onInvalid={e => { e.preventDefault(); zetEigenFout('Dit veld is verplicht.'); buzz(e.currentTarget) }}
+          onKeyDown={e => {
+            if (e.key === 'Enter') { e.preventDefault(); bevestig(); zetOpen(false) }
+            else if (e.key === 'Escape' && open) { zetOpen(false) }
+            else if (e.key === 'ArrowDown' && !open) zetOpen(true)
+          }}
+          className="cijfers h-full w-full min-w-0 bg-transparent px-3 text-inkt outline-none placeholder:text-inkt-faint" />
+        <Clock size={15} aria-hidden="true" className="mr-3 flex-none text-bronze-600" />
+      </div>
+      {melding && <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-corten-600"><span aria-hidden="true">●</span>{melding}</p>}
+      <Zwevend anker={veld} open={open} paneel={paneel} breedte={Math.max(112, veld.current?.offsetWidth ?? 0)} maxHoogte={240}>
+        {/* mousedown niet doorlaten: zo blijft het veld de focus houden tot je kiest. */}
+        <ul role="listbox" onMouseDown={e => e.preventDefault()}>
+          {KWARTIEREN.map(t => {
+            const gekozen = t === waarde
+            return (
+              <li key={t}>
+                <button type="button" role="option" aria-selected={gekozen} data-tijd={t} tabIndex={-1} onClick={() => kies(t)}
+                  className={clsx('cijfers flex w-full items-center justify-between px-3 py-1.5 text-left text-sm hover:bg-bronze-500/10',
+                    gekozen ? 'font-semibold text-bronze-600' : 'text-inkt-body')}>
+                  {t}{gekozen && <span aria-hidden="true">✓</span>}
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      </Zwevend>
+    </div>
+  )
+}
+
 export function Invoer({ label, optioneel, fout, className, id, onInvalid, onInput, ...rest }:
   InputHTMLAttributes<HTMLInputElement> & { label?: string; optioneel?: boolean; fout?: string }) {
+  if (rest.type === 'time')
+    return <TijdVeld label={label} optioneel={optioneel} fout={fout} className={className} id={id} value={rest.value}
+      onChange={rest.onChange} disabled={rest.disabled} required={rest.required} title={rest.title}
+      data-veld={(rest as Record<string, unknown>)['data-veld'] as string | undefined} />
   if (rest.type === 'date')
     return <DatumVeld label={label} optioneel={optioneel} fout={fout} className={className} id={id} value={rest.value}
       onChange={rest.onChange} disabled={rest.disabled} required={rest.required} min={rest.min} max={rest.max} title={rest.title} />
@@ -304,7 +402,7 @@ export function Selecteer({ label, optioneel, children, className, value, onChan
   Children.forEach(children, kind => {
     if (isValidElement(kind) && kind.type === 'option') {
       const p = kind.props as { value?: string | number; children?: ReactNode }
-      opties.push({ waarde: String(p.value ?? ''), tekst: String(p.children ?? '') })
+      opties.push({ waarde: String(p.value ?? ''), tekst: Children.toArray(p.children).join('') })
     }
   })
   useEffect(() => {

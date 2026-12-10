@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { clsx } from 'clsx'
 import { api } from '../lib/api'
 import { datum, euro, leeg, weergaveNaam } from '../lib/formaat'
-import ContactHeader, { contactUit, klantBody, KopChip } from '../ContactHeader'
+import ContactHeader, { contactUit, klantBody, KopChip, KopDetails } from '../ContactHeader'
 import type { ContactpersoonRij } from './ContactpersonenPaneel'
 import { ProjectMenu } from './dossier/ProjectActies'
 import type { Klant, MedewerkerKeuze, Offerte, Signature, Onderdeel, OnderdeelStatus, PlanningsItemRij, ProductieData, WerkbonRij } from '../lib/types'
@@ -19,6 +19,7 @@ import GlobaalOverzichtTab from './dossier/GlobaalOverzichtTab'
 import type { LsbType } from './dossier/lsb'
 import VoorstelDetail from './facturatie/VoorstelDetail'
 import { soortTekst } from './facturatie/gedeeld'
+import { BtwInvoer, PostcodeInvoer, vulAan } from '../Opzoeken'
 
 interface ProjectKort { id: string; nummer?: number; naam?: string; volgnummer: number; werfadres: string; status: string; vergrendeld?: boolean
   subprojecten?: { id: string; naam: string }[] }
@@ -215,7 +216,7 @@ export default function DossierDetail() {
         </div>
       </Modaal>
       {/* Dezelfde contactkop als op de lead en de klantfiche; bewerken past de klant overal aan (SSOT). */}
-      <ContactHeader gegevens={contactUit(project.klant)} bewerkbaar
+      <ContactHeader gegevens={contactUit(project.klant)} bewerkbaar uitklap={<KopDetails klantId={project.klant.id} />}
         onBewaar={async g => {
           try {
             await api.patch(`/klanten/${project.klant.id}`, klantBody(g, project.klant.communicatietaal))
@@ -605,7 +606,7 @@ export default function DossierDetail() {
             {klantVorm.type === 'bedrijf' && (
               <div className="grid grid-cols-2 gap-4">
                 <Invoer label="Bedrijfsnaam" value={klantVorm.bedrijfsnaam} onChange={e => zetKlantVorm({ ...klantVorm, bedrijfsnaam: e.target.value })} required />
-                <Invoer label="Btw nummer" value={klantVorm.btwNummer} onChange={e => zetKlantVorm({ ...klantVorm, btwNummer: e.target.value })} required />
+                <BtwInvoer value={klantVorm.btwNummer} onChange={e => zetKlantVorm({ ...klantVorm, btwNummer: e.target.value })} onGevonden={(r, o) => zetKlantVorm(v => v && vulAan(v, r, o))} required />
               </div>
             )}
             <div className="grid grid-cols-2 gap-4">
@@ -614,7 +615,7 @@ export default function DossierDetail() {
             </div>
             <Invoer label="Straat en huisnummer" optioneel value={klantVorm.straat} onChange={e => zetKlantVorm({ ...klantVorm, straat: e.target.value })} />
             <div className="grid grid-cols-2 gap-4">
-              <Invoer label="Postcode" optioneel value={klantVorm.postcode} onChange={e => zetKlantVorm({ ...klantVorm, postcode: e.target.value })} />
+              <PostcodeInvoer optioneel value={klantVorm.postcode} onChange={e => zetKlantVorm({ ...klantVorm, postcode: e.target.value })} gemeente={klantVorm.gemeente} onGemeente={g => zetKlantVorm(v => v && { ...v, gemeente: g })} straat={klantVorm.straat} onStraat={st => zetKlantVorm(v => v && { ...v, straat: st })} />
               <Invoer label="Stad of gemeente" optioneel value={klantVorm.gemeente} onChange={e => zetKlantVorm({ ...klantVorm, gemeente: e.target.value })} />
             </div>
             <div className="grid grid-cols-2 gap-4">

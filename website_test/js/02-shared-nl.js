@@ -111,6 +111,88 @@ window.plToonVeldfouten = function (form) {
 };
 
 /* ---- Reveal: zachte fade en lichte verschuiving bij het in beeld komen ---- */
+/* ===== Opzoekingen voor de formulieren (Tom 10 dec 2026, TS-04 L19).
+   Postcode: enkel België (vier cijfers) en Nederland (1234 AB): de gemeente vult zich in.
+   Btw: controle in VIES met naam en adres van het bedrijf. Beide via de api van het platform;
+   een storing blokkeert nooit het formulier. */
+function plApiBasis() {
+  var e = (window.POORTLAND_ERP || {}).leadEndpoint || '/api/v1/leads/webformulier';
+  return e.replace(/\/leads\/webformulier.*$/, '');
+}
+window.plUsePostcode = function (postcode, gemeente, zetGemeente) {
+  const [opties, setOpties] = React.useState([]);
+  const auto = React.useRef(null);
+  const huidig = React.useRef({ gemeente: gemeente, zet: zetGemeente });
+  huidig.current = { gemeente: gemeente, zet: zetGemeente };
+  React.useEffect(() => {
+    var c = String(postcode || '').trim().toUpperCase();
+    if (!/^\d{4}$/.test(c) && !/^\d{4}\s?[A-Z]{2}$/.test(c)) { setOpties([]); return; }
+    var weg = false;
+    var tm = setTimeout(function () {
+      fetch(plApiBasis() + '/opzoeken/postcode?code=' + encodeURIComponent(c.replace(/\s/g, '')))
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (r) {
+          if (weg || !r || !r.gemeenten || !r.gemeenten.length) { if (!weg) setOpties([]); return; }
+          setOpties(r.gemeenten);
+          var g = String(huidig.current.gemeente || '').trim();
+          if (!g || g === auto.current) { auto.current = r.gemeenten[0]; huidig.current.zet(r.gemeenten[0]); }
+        })
+        .catch(function () { if (!weg) setOpties([]); });
+    }, 300);
+    return function () { weg = true; clearTimeout(tm); };
+  }, [postcode]);
+  return { opties: opties, kies: function (g) { auto.current = g; huidig.current.zet(g); } };
+};
+window.plUseBtw = function (nummer, onGeldig) {
+  const [res, setRes] = React.useState(null);
+  const [bezig, setBezig] = React.useState(false);
+  const terug = React.useRef(onGeldig);
+  terug.current = onGeldig;
+  React.useEffect(() => {
+    var s = String(nummer || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+    if (s.replace(/^[A-Z]{2}/, '').length < 9) { setRes(null); return; }
+    var weg = false;
+    var tm = setTimeout(function () {
+      setBezig(true);
+      fetch(plApiBasis() + '/opzoeken/btw?nummer=' + encodeURIComponent(s))
+        .then(function (r) { return r.ok ? r.json() : { status: 'niet_bereikbaar' }; })
+        .catch(function () { return { status: 'niet_bereikbaar' }; })
+        .then(function (r) {
+          if (weg) return;
+          setRes(r); setBezig(false);
+          if (r && r.status === 'geldig' && terug.current) terug.current(r);
+        });
+    }, 450);
+    return function () { weg = true; clearTimeout(tm); setBezig(false); };
+  }, [nummer]);
+  return { res: res, bezig: bezig, ongeldig: !!res && (res.status === 'ongeldig' || res.status === 'ongeldig_formaat') };
+};
+/* Statusregel onder het btw veld en keuzeknoppen onder de postcode, voor licht en donker. */
+window.plBtwStatus = function (b, donker) {
+  if (!b.bezig && !b.res) return null;
+  var r = b.res || {};
+  var tekst = b.bezig ? t('Btw nummer controleren…')
+    : r.status === 'geldig' ? '✓ ' + t('Gekend in VIES') + (r.naam ? ' · ' + r.naam : '')
+    : r.status === 'ongeldig' ? t('Dit btw nummer is niet gekend in VIES. Kijk het nummer na.')
+    : r.status === 'ongeldig_formaat' ? t('Dit is geen geldig btw nummer, bijvoorbeeld BE 0123.456.789.')
+    : t('Het btw nummer kon nu niet gecontroleerd worden.');
+  var kleur = r.status === 'geldig' ? (donker ? '#C9D3A4' : 'var(--olive-600, #5E6B3A)')
+    : (r.status === 'ongeldig' || r.status === 'ongeldig_formaat') ? 'var(--accent-rust)' : (donker ? 'var(--text-on-dark-muted)' : 'var(--text-body)');
+  return React.createElement('div', { role: b.res && b.res.status !== 'geldig' ? 'alert' : undefined,
+    style: { fontFamily: 'var(--font-sans)', fontSize: 13, lineHeight: 1.5, color: kleur, marginTop: donker ? -14 : -8, marginBottom: donker ? 0 : 16 } }, tekst);
+};
+window.plGemeenteKeuze = function (pc, gekozen, donker) {
+  if (!pc.opties || pc.opties.length < 2) return null;
+  return React.createElement('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginTop: donker ? -14 : -8, marginBottom: donker ? 0 : 16 } },
+    pc.opties.map(function (o) {
+      var aan = String(gekozen || '').toLowerCase() === o.toLowerCase();
+      return React.createElement('button', { type: 'button', key: o, onClick: function () { pc.kies(o); },
+        style: { fontFamily: 'var(--font-sans)', fontSize: 13, cursor: 'pointer', padding: '4px 12px', borderRadius: 999,
+          border: '1px solid ' + (aan ? 'var(--accent)' : (donker ? 'var(--line-on-dark)' : 'var(--line-on-light)')),
+          background: aan ? 'var(--accent)' : 'transparent', color: aan ? '#fff' : (donker ? 'var(--stone-200)' : 'var(--text-body)') } }, o);
+    }));
+};
+
 function Reveal({
   children,
   delay = 0,
@@ -2332,6 +2414,18 @@ function OfferteModal({
     if (v === undefined || v === null) delete n[k];else n[k] = v;
     return n;
   });
+  // Gemeente uit de postcode en btw via VIES (TS-04 L19).
+  const plPc = window.plUsePostcode(data.postcode, data.stad, g => set('stad', g));
+  const plBtw = window.plUseBtw(data.klantType === 'bedrijf' ? data.btwNummer : '', r => setData(d => {
+    const n = Object.assign({}, d);
+    if (r.naam && !String(d.bedrijfsnaam || '').trim()) n.bedrijfsnaam = r.naam;
+    if (!String(d.adres || '').trim() && !String(d.postcode || '').trim() && !String(d.stad || '').trim()) {
+      if (r.straat) n.adres = r.straat;
+      if (r.postcode) n.postcode = r.postcode;
+      if (r.gemeente) n.stad = r.gemeente;
+    }
+    return n;
+  }));
   const kies = s => {
     setService(s);
     setStep(2);
@@ -3293,6 +3387,7 @@ function OfferteModal({
       if (!data[k] || !String(data[k]).trim()) e[k] = req[k];
     });
     if (data.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email)) e.email = 'Gelieve een geldig emailadres in te vullen.';
+    if (data.klantType === 'bedrijf' && !e.btwNummer && plBtw.ongeldig) e.btwNummer = 'Dit btw nummer is niet gekend in VIES. Kijk het nummer na.';
     setErrors(e);
     if (Object.keys(e).length > 0) {
       // Naast de melding per veld ook een duidelijke balk, zodat een ontbrekend
@@ -3857,7 +3952,7 @@ function OfferteModal({
     name: 'btwNummer',
     required: true,
     placeholder: 'BE 0123 456 789'
-  })) : null, /*#__PURE__*/React.createElement("div", {
+  })) : null, data.klantType === 'bedrijf' && !errors.btwNummer ? window.plBtwStatus(plBtw, false) : null, /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'grid',
       gridTemplateColumns: '1fr 1fr',
@@ -3905,7 +4000,7 @@ function OfferteModal({
     name: 'stad',
     required: true,
     placeholder: ''
-  })), /*#__PURE__*/React.createElement("div", {
+  })), window.plGemeenteKeuze(plPc, data.stad, false), /*#__PURE__*/React.createElement("div", {
     style: {
       marginBottom: 4
     }

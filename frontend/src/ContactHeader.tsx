@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
 import { Knop, useEscAnnuleer } from './ui'
 import { api } from './lib/api'
+import { useBtwControle, usePostcodeGemeente, vulAan } from './Opzoeken'
 import type { Klant } from './lib/types'
 
 /* De donkere kop met de contactgegevens, dezelfde op de lead, het dossier en de
@@ -63,14 +64,24 @@ export function KopChip({ children }: { children: ReactNode }) {
   return <span className="inline-flex items-center rounded-chip bg-[#D6C194]/20 px-2.5 py-0.5 text-xs font-semibold text-[#E4D6B6]">{children}</span>
 }
 
-export default function ContactHeader({ gegevens, links, bewerkbaar, onBewaar }: {
+export default function ContactHeader({ gegevens, links, bewerkbaar, onBewaar, ontvanger, uitklap }: {
   gegevens: ContactGegevens; links?: ReactNode; bewerkbaar: boolean
   onBewaar: (g: ContactGegevens) => Promise<unknown>
+  // Lead (TS-04 L20): vinkje "Ontvangt de offerte" voor de hoofdcontact, meteen bewaard.
+  ontvanger?: { aan: boolean; onZet: (aan: boolean) => void; bezig?: boolean }
+  // Andere schermen (TS-06 L81): uitklapbaar deel met contactpersonen en Factuur aan.
+  uitklap?: ReactNode
 }) {
   const [open, zetOpen] = useState(false)
+  const [uit, zetUit] = useState(() => { try { return localStorage.getItem('pl.contactkop.open') === '1' } catch { return false } })
+  const wisselUit = () => zetUit(v => { try { localStorage.setItem('pl.contactkop.open', v ? '0' : '1') } catch { /* privé venster */ } return !v })
   const [vorm, zetVorm] = useState(gegevens)
   const [bewaard, zetBewaard] = useState(false)
   const [bezig, zetBezig] = useState(false)
+  // Gemeente uit de postcode en btw via VIES, enkel tijdens het bewerken (TS-04 L19).
+  const pc = usePostcodeGemeente(vorm.postcode, { gemeente: vorm.gemeente, onGemeente: g => zetVorm(v => ({ ...v, gemeente: g })),
+    straat: vorm.straat, onStraat: st => zetVorm(v => ({ ...v, straat: st })), actief: open })
+  const btw = useBtwControle(vorm.btwNummer, r => zetVorm(v => vulAan(v, r)), open && !!gegevens.bedrijf)
   const sleutel = JSON.stringify(gegevens)
   // Enkel herladen als je niet aan het bewerken bent, zodat een herladen bij
   // terugkeren naar het venster je wijzigingen niet wist.
@@ -86,13 +97,24 @@ export default function ContactHeader({ gegevens, links, bewerkbaar, onBewaar }:
   const invoerCls = clsx('w-full rounded-lg px-2.5 py-2 text-sm font-medium outline-none transition',
     open ? 'border border-bronze-300 bg-white text-inkt focus:border-bronze-500'
       : 'border border-transparent bg-white/[.07] text-[#F2ECDC]')
-  const veld = (label: string, sleutelNaam: 'voornaam' | 'naam' | 'telefoon' | 'email' | 'straat' | 'postcode' | 'gemeente' | 'bedrijfsnaam' | 'btwNummer' | 'mobiel' | 'facturatieEmail') => (
+  const veld = (label: string, sleutelNaam: 'voornaam' | 'naam' | 'telefoon' | 'email' | 'straat' | 'postcode' | 'gemeente' | 'bedrijfsnaam' | 'btwNummer' | 'mobiel' | 'facturatieEmail', onder?: ReactNode) => (
     <div key={sleutelNaam}>
       <div className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#A99E7E]">{label}</div>
       <input value={vorm[sleutelNaam]} readOnly={!open}
         onChange={e => zetVorm({ ...vorm, [sleutelNaam]: e.target.value })} className={invoerCls} />
+      {open && onder}
     </div>
   )
+  const pcKeuze = pc.opties.length > 1 && (
+    <div className="mt-1 flex flex-wrap gap-1">{pc.opties.map(o => (
+      <button key={o} type="button" onClick={() => pc.kies(o)}
+        className={clsx('rounded-full px-2 py-0.5 text-[11px] font-semibold', vorm.gemeente.toLowerCase() === o.toLowerCase() ? 'bg-[#B8935A] text-[#1B2219]' : 'bg-white/10 text-[#E4D6B6] hover:bg-white/20')}>{o}</button>
+    ))}</div>)
+  const btwStatus = (btw.bezig || btw.r) && (
+    <div className={clsx('mt-1 text-[11px] font-semibold', btw.r?.status === 'geldig' ? 'text-[#C9D3A4]' : btw.r?.status?.startsWith('ongeldig') ? 'text-[#E8A48A]' : 'text-[#A99E7E]')}>
+      {btw.bezig ? 'VIES controleren…' : btw.r?.status === 'geldig' ? `✓ Gekend in VIES${btw.r.naam ? ` · ${btw.r.naam}` : ''}`
+        : btw.r?.status === 'ongeldig' ? '● Niet gekend in VIES' : btw.r?.status === 'ongeldig_formaat' ? '● Geen geldig btw nummer' : 'VIES niet bereikbaar'}
+    </div>)
   return (
     <section className="mb-6 rounded-card border border-[#222A21] bg-[#2A3329] p-5 shadow-sm">
       <div className="mb-4 flex items-start justify-between gap-3">
@@ -116,13 +138,13 @@ export default function ContactHeader({ gegevens, links, bewerkbaar, onBewaar }:
         {veld('Telefoon', 'telefoon')}
         {veld('Email', 'email')}
         {veld('Straat en nummer', 'straat')}
-        {veld('Postcode', 'postcode')}
+        {veld('Postcode', 'postcode', pcKeuze)}
         {veld('Gemeente', 'gemeente')}
         {gegevens.bedrijf && veld('Bedrijfsnaam', 'bedrijfsnaam')}
         {gegevens.uitgebreid && veld('Mobiel', 'mobiel')}
         {/* Facturatie email enkel tonen als ze ingevuld is of tijdens het bewerken (Tom 8 dec). */}
         {gegevens.uitgebreid && (open || !!gegevens.facturatieEmail) && veld('Facturatie email', 'facturatieEmail')}
-        {gegevens.bedrijf && veld('Btw nummer', 'btwNummer')}
+        {gegevens.bedrijf && veld('Btw nummer', 'btwNummer', btwStatus)}
         {/* Enkel bij een bedrijf: een particulier is nooit btw-plichtig (Tom 6 dec). */}
         {gegevens.uitgebreid && gegevens.bedrijf && (
           <label className="flex items-end gap-2 pb-2 text-sm text-[#E7DFC9]">
@@ -131,9 +153,88 @@ export default function ContactHeader({ gegevens, links, bewerkbaar, onBewaar }:
             Btw-plichtig
           </label>
         )}
+        {ontvanger && (
+          <label className="flex cursor-pointer items-end gap-2.5 pb-2 text-sm text-[#E7DFC9]">
+            <span aria-hidden="true" className={clsx('flex h-[18px] w-[18px] flex-none items-center justify-center rounded-[6px] border text-[11px] font-bold transition',
+              ontvanger.aan ? 'border-[#B8935A] bg-[#B8935A] text-[#1B2219]' : 'border-white/30 text-transparent')}>✓</span>
+            <input type="checkbox" className="sr-only" checked={ontvanger.aan} disabled={ontvanger.bezig}
+              onChange={e => ontvanger.onZet(e.target.checked)} />
+            Ontvangt de offerte
+          </label>
+        )}
       </div>
+      {uitklap && (
+        <>
+          <div className="mt-3 flex justify-end">
+            <button type="button" onClick={wisselUit} aria-expanded={uit}
+              aria-label={uit ? 'Contactpersonen en facturatie verbergen' : 'Contactpersonen en facturatie tonen'}
+              title={uit ? 'Verbergen' : 'Contactpersonen en Factuur aan tonen'}
+              className="flex h-8 w-8 items-center justify-center rounded-control text-[#E4D6B6] transition hover:bg-white/10">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"
+                className={clsx('transition-transform', uit && 'rotate-180')}><path d="M6 9l6 6 6-6" /></svg>
+            </button>
+          </div>
+          {uit && <div className="mt-2 border-t border-white/10 pt-4">{uitklap}</div>}
+        </>
+      )}
       {bewaard && <div className="mt-3 text-right text-[13px] font-semibold text-[#E4D6B6]">✓ Opgeslagen</div>}
     </section>
+  )
+}
+
+/* Uitklapbaar deel van de groene kop (Tom 10 dec, TS-06 L81): contactpersonen onder elkaar
+   en wie de factuur krijgt per project. Niet op de lead: daar staat het kader Contactpersonen. */
+type KopInfo = {
+  contactpersonen: { id: string; voornaam?: string | null; naam: string; functie?: string | null; telefoon?: string | null; email?: string | null; ontvangtOfferte: boolean; bedrijfsnaam?: string | null }[]
+  factuurAan: { projectId: string; project: string; naam?: string | null; partij: Partij }[]
+  klant: Partij
+}
+type Partij = { soort: 'eindklant' | 'opdrachtgever'; id: string; naam: string; email?: string | null; btwNummer?: string | null }
+export function KopDetails({ klantId }: { klantId: string }) {
+  const { data } = useQuery({ queryKey: ['klant-kop', klantId], queryFn: () => api.get<KopInfo>(`/klanten/${klantId}/kop`) })
+  if (!data) return <p className="text-sm text-[#A99E7E]">Laden…</p>
+  const kop = 'mb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#A99E7E]'
+  const link = 'hover:text-[#E4D6B6] hover:underline'
+  const partij = (p: Partij) => (
+    <span className="text-[#E7DFC9]">
+      <span className="font-semibold">{p.naam}</span>
+      <span className="ml-1.5 rounded-chip bg-white/10 px-1.5 py-0.5 text-[11px] font-semibold text-[#E4D6B6]">{p.soort === 'opdrachtgever' ? 'Opdrachtgever' : 'Eindklant'}</span>
+      {p.email && <> · <a className={link} href={`mailto:${p.email}`}>{p.email}</a></>}
+      {p.btwNummer && <span className="text-[#CFC6AD]"> · {p.btwNummer}</span>}
+    </span>
+  )
+  // Eén regel per project, of één regel als alle projecten naar dezelfde partij gaan.
+  const zelfde = data.factuurAan.length > 0 && data.factuurAan.every(f => f.partij.id === data.factuurAan[0].partij.id)
+  return (
+    <div className="grid gap-6 md:grid-cols-2">
+      <div>
+        <div className={kop}>Contactpersonen</div>
+        {data.contactpersonen.length === 0
+          ? <p className="text-sm text-[#CFC6AD]">Geen contactpersonen</p>
+          : <ul className="space-y-1.5 text-sm text-[#E7DFC9]">
+            {data.contactpersonen.map(c => (
+              <li key={c.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="font-semibold">{[c.voornaam, c.naam].filter(Boolean).join(' ')}</span>
+                {c.functie && <span className="text-[#CFC6AD]">{c.functie}</span>}
+                {c.telefoon && <a className={link} href={`tel:${c.telefoon.replace(/\s/g, '')}`}>{c.telefoon}</a>}
+                {c.email && <a className={link} href={`mailto:${c.email}`}>{c.email}</a>}
+                {c.ontvangtOfferte && <span className="rounded-chip bg-[#C9D3A4]/20 px-1.5 py-0.5 text-[11px] font-semibold text-[#C9D3A4]">Ontvangt offerte</span>}
+              </li>
+            ))}
+          </ul>}
+        {!data.contactpersonen.some(c => c.ontvangtOfferte) && <p className="mt-2 text-xs text-[#A99E7E]">De offerte gaat naar de hoofdcontact.</p>}
+      </div>
+      <div>
+        <div className={kop}>Factuur aan</div>
+        <div className="space-y-1.5 text-sm">
+          {data.factuurAan.length === 0 || zelfde
+            ? <div>{partij(data.factuurAan[0]?.partij ?? data.klant)}</div>
+            : data.factuurAan.map(f => (
+              <div key={f.projectId}><span className="mr-2 text-[#A99E7E]">{f.naam ? `${f.project} · ${f.naam}` : f.project}:</span>{partij(f.partij)}</div>
+            ))}
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -163,6 +264,7 @@ export function KlantKop({ klantId, projectId, links }: { klantId?: string; proj
   return (
     <ContactHeader gegevens={contactUit(klant)} bewerkbaar={magBewerken}
       onBewaar={async g => { await bewaarNaarBron({ klant }, g); await qc.invalidateQueries() }}
+      uitklap={<KopDetails klantId={klant.id} />}
       links={<>{links}<span>{klant.type === 'bedrijf' ? 'Bedrijf' : 'Particulier'}</span></>} />
   )
 }

@@ -1,16 +1,17 @@
 import { useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { clsx } from 'clsx'
 import { api } from '../lib/api'
 import { persoon as volledigeNaam } from '../lib/formaat'
-import { Invoer, Knop, Modaal, Paneel, Selecteer, Selectievak } from '../ui'
+import { Invoer, Knop, Modaal, Paneel, PotloodKnop, Selecteer, Selectievak, Td, Th, VuilbakKnop } from '../ui'
+import { BtwInvoer, vulAan } from '../Opzoeken'
 
 // Gedeeld paneel voor contactpersonen, gebruikt op de klantfiche en de leadfiche
 // (feedback 2026-08-06). Zelfde venster en velden op beide plaatsen; het basisPad
 // bepaalt tegen welke fiche de API-aanroepen lopen. Een contactpersoon heeft een
 // eigen klanttype (particulier of bedrijf) en kan aangeduid worden als ontvanger
-// van de offerte (een of meerdere personen).
+// van de offerte: precies één persoon, of de hoofdcontact als niemand aangeduid is (TS-04 L20).
 
 export interface ContactpersoonRij {
   id: string; naam: string; voornaam?: string; functie?: string; email?: string; telefoon?: string
@@ -26,6 +27,9 @@ export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout }:
   basisPad: string; personen: ContactpersoonRij[]; onVervers: () => void; onFout: (m: string) => void
 }) {
   const [open, zetOpen] = useState(false)
+  const qc = useQueryClient()
+  // Ook de uitklapbare contactkop (klant-kop) volgt meteen (TS-06 L81).
+  const klaar = () => { onVervers(); void qc.invalidateQueries({ queryKey: ['klant-kop'] }) }
   const [bewerkId, zetBewerkId] = useState<string>()
   const leeg = { type: 'particulier', naam: '', voornaam: '', functie: '', functieAnders: '',
     email: '', telefoon: '', bedrijfsnaam: '', btwNummer: '', ontvangtOfferte: false, taal: '', opmerking: '' }
@@ -61,7 +65,7 @@ export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout }:
         ? api.patch(`${basisPad}/contactpersonen/${bewerkId}`, body)
         : api.post(`${basisPad}/contactpersonen`, body)
     },
-    onSuccess: () => { onVervers(); zetOpen(false) },
+    onSuccess: () => { klaar(); zetOpen(false) },
     onError: f => onFout((f as Error).message)
   })
   const navigeer = useNavigate()
@@ -71,9 +75,14 @@ export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout }:
     onSuccess: r => { onVervers(); navigeer({ to: '/klanten/$klantId', params: { klantId: r.klantId } }) },
     onError: f => onFout((f as Error).message)
   })
+  // Precies één ontvanger (TS-04 L20): null = de hoofdcontact.
+  const zetOntvanger = useMutation({
+    mutationFn: (contactpersoonId: string | null) => api.put(`${basisPad}/offerte-ontvanger`, { contactpersoonId }),
+    onSuccess: klaar, onError: f => onFout((f as Error).message)
+  })
   const verwijder = useMutation({
     mutationFn: (id: string) => api.del(`${basisPad}/contactpersonen/${id}`),
-    onSuccess: onVervers, onError: f => onFout((f as Error).message)
+    onSuccess: klaar, onError: f => onFout((f as Error).message)
   })
 
   return (
@@ -84,34 +93,50 @@ export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout }:
           Nog geen contactpersonen.
         </p>
       ) : (
-        <ul className="space-y-2 text-sm">
-          {personen.map(p => (
-            <li key={p.id}
-              className="flex cursor-pointer items-start justify-between gap-3 rounded-control border border-inkt/[.07] bg-vlak-surface px-3 py-2 transition hover:bg-bronze-500/[.08]"
-              onClick={() => openBewerk(p)}>
-              <div>
-                <div className="font-semibold">{volledigeNaam(p.voornaam, p.naam)}
-                  {p.type === 'bedrijf' && <span className="ml-2 rounded-chip bg-inkt/[.08] px-1.5 py-0.5 text-xs font-semibold text-inkt-muted">{p.bedrijfsnaam || 'Bedrijf'}</span>}
-                  {p.functie && <span className="ml-2 rounded-chip bg-bronze-500/15 px-1.5 py-0.5 text-xs font-semibold text-bronze-600">{p.functie}</span>}
-                  {p.ontvangtOfferte && <span className="ml-2 rounded-chip bg-olive-500/15 px-1.5 py-0.5 text-xs font-semibold text-olive-600">Ontvangt offerte</span>}
-                </div>
-                <div className="text-inkt-muted">{[p.telefoon, p.email, p.taal?.toUpperCase()].filter(Boolean).join(' · ') || '—'}</div>
-                {p.opmerking && <div className="text-xs text-inkt-faint">{p.opmerking}</div>}
-              </div>
-              <span className="flex flex-none items-center gap-3">
-                {p.eigenKlantId ? (
-                  <button type="button" className="focusring text-xs font-semibold text-bronze-600 hover:underline"
-                    onClick={e => { e.stopPropagation(); navigeer({ to: '/klanten/$klantId', params: { klantId: p.eigenKlantId! } }) }}>Klantfiche ↗</button>
-                ) : (
-                  <Knop variant="secundair" className="h-7 px-2.5 text-xs" disabled={maakKlant.isPending}
-                    onClick={e => { e.stopPropagation(); maakKlant.mutate(p.id) }}>Maak klant</Knop>
-                )}
-                <button className="focusring text-corten-600" aria-label="Verwijderen"
-                  onClick={e => { e.stopPropagation(); verwijder.mutate(p.id) }}>×</button>
-              </span>
-            </li>
-          ))}
-        </ul>
+        /* Alle personen onder elkaar in één oogopslag (Tom 10 dec, TS-04 L20): naam, functie,
+           telefoon, e-mail en wie de offerte ontvangt. Het vinkje werkt als een keuzerondje. */
+        <div className="overflow-x-auto">
+          <table className="w-full border-separate border-spacing-0">
+            <thead><tr><Th>Naam</Th><Th>Functie</Th><Th>Telefoon</Th><Th>E-mail</Th><Th midden>Ontvangt offerte</Th><Th /></tr></thead>
+            <tbody>
+              {personen.map(p => (
+                <tr key={p.id}>
+                  <Td>
+                    <span className="font-semibold text-inkt">{volledigeNaam(p.voornaam, p.naam)}</span>
+                    {p.type === 'bedrijf' && <span className="ml-2 rounded-chip bg-inkt/[.08] px-1.5 py-0.5 text-xs font-semibold text-inkt-muted">{p.bedrijfsnaam || 'Bedrijf'}</span>}
+                    {p.opmerking && <div className="text-xs text-inkt-faint">{p.opmerking}</div>}
+                  </Td>
+                  <Td>{p.functie ? <span className="rounded-chip bg-bronze-500/15 px-1.5 py-0.5 text-xs font-semibold text-bronze-600">{p.functie}</span> : <span className="text-inkt-faint">—</span>}</Td>
+                  <Td>{p.telefoon ? <a className="hover:text-bronze-600 hover:underline" href={`tel:${p.telefoon.replace(/\s/g, '')}`}>{p.telefoon}</a> : <span className="text-inkt-faint">—</span>}</Td>
+                  <Td>{p.email ? <a className="hover:text-bronze-600 hover:underline" href={`mailto:${p.email}`}>{p.email}</a> : <span className="text-inkt-faint">—</span>}</Td>
+                  <Td className="text-center">
+                    <span className="inline-flex justify-center">
+                      <Selectievak checked={!!p.ontvangtOfferte} onChange={aan => zetOntvanger.mutate(aan ? p.id : null)}>
+                        <span className="sr-only">{volledigeNaam(p.voornaam, p.naam)} ontvangt de offerte</span>
+                      </Selectievak>
+                    </span>
+                  </Td>
+                  <Td className="whitespace-nowrap text-right">
+                    <span className="inline-flex items-center gap-2">
+                      {p.eigenKlantId ? (
+                        <button type="button" className="focusring text-xs font-semibold text-bronze-600 hover:underline"
+                          onClick={() => navigeer({ to: '/klanten/$klantId', params: { klantId: p.eigenKlantId! } })}>Klantfiche ↗</button>
+                      ) : (
+                        <Knop variant="secundair" className="h-7 px-2.5 text-xs" disabled={maakKlant.isPending}
+                          onClick={() => maakKlant.mutate(p.id)}>Maak klant</Knop>
+                      )}
+                      <PotloodKnop label="Bewerken" onClick={() => openBewerk(p)} />
+                      <VuilbakKnop onClick={() => verwijder.mutate(p.id)} />
+                    </span>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!personen.some(p => p.ontvangtOfferte) && (
+            <p className="mt-2 text-xs text-inkt-muted">Niemand aangevinkt: de offerte gaat naar de hoofdcontact.</p>
+          )}
+        </div>
       )}
 
       <Modaal open={open} titel={bewerkId ? 'Contactpersoon bewerken' : 'Contactpersoon toevoegen'}
@@ -129,7 +154,7 @@ export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout }:
           {vorm.type === 'bedrijf' && (
             <div className="grid grid-cols-2 gap-4">
               <Invoer label="Bedrijfsnaam" value={vorm.bedrijfsnaam} onChange={e => zetVorm({ ...vorm, bedrijfsnaam: e.target.value })} required />
-              <Invoer label="Btw nummer" value={vorm.btwNummer} onChange={e => zetVorm({ ...vorm, btwNummer: e.target.value })} required />
+              <BtwInvoer value={vorm.btwNummer} onChange={e => zetVorm({ ...vorm, btwNummer: e.target.value })} onGevonden={(r, o) => zetVorm(v => v && vulAan(v, r, o))} required />
             </div>
           )}
           <div className="grid grid-cols-2 gap-4">

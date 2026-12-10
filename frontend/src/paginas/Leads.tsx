@@ -8,6 +8,7 @@ import { useZoekterm } from '../lib/zoek'
 import { datum, leeg, weergaveNaam } from '../lib/formaat'
 import type { Klant, Lead, LeadStatus } from '../lib/types'
 import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Schakelaar, Selecteer, Selectievak, TekstVak, Th, Td, rijKlik, statusTekst } from '../ui'
+import { BtwInvoer, PostcodeInvoer, vulAan } from '../Opzoeken'
 
 // Snelknop in de leadtabel: rustig gedempt, kleurt op bij hover, met tooltip.
 const actieBtn = 'inline-flex h-8 w-8 items-center justify-center rounded-control text-inkt-faint transition'
@@ -313,7 +314,7 @@ export default function Leads() {
             )}
           </div>
           {vorm.klantType === 'bedrijf' && (
-            <Invoer label="Btw nummer" value={vorm.btwNummer} onChange={e => zetVorm({ ...vorm, btwNummer: e.target.value })} required />
+            <BtwInvoer value={vorm.btwNummer} onChange={e => zetVorm({ ...vorm, btwNummer: e.target.value })} onGevonden={(r, o) => zetVorm(v => v && vulAan(v, r, o))} required />
           )}
           <div className="grid grid-cols-2 gap-4">
             <Invoer label="Voornaam" value={vorm.voornaam} onChange={e => zetVorm({ ...vorm, voornaam: e.target.value })} required />
@@ -336,7 +337,7 @@ export default function Leads() {
           <Invoer label="Straat en huisnummer" value={vorm.straat} onChange={e => zetVorm({ ...vorm, straat: e.target.value })} required />
           <div className="grid grid-cols-2 gap-4">
             {/* Bij manuele ingave verplicht (Tom 6 dec); het adres is het adres van plaatsing. */}
-            <Invoer label="Postcode" required value={vorm.postcode} onChange={e => zetVorm({ ...vorm, postcode: e.target.value })} />
+            <PostcodeInvoer required value={vorm.postcode} onChange={e => zetVorm({ ...vorm, postcode: e.target.value })} gemeente={vorm.gemeente} onGemeente={g => zetVorm(v => v && { ...v, gemeente: g })} straat={vorm.straat} onStraat={st => zetVorm(v => v && { ...v, straat: st })} />
             <Invoer label="Stad of gemeente" required value={vorm.gemeente} onChange={e => zetVorm({ ...vorm, gemeente: e.target.value })} />
           </div>
           <TekstVak label="Omschrijving van het project" optioneel value={vorm.eersteVraag} onChange={e => zetVorm({ ...vorm, eersteVraag: e.target.value })} />

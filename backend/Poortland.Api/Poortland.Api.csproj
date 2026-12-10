@@ -15,5 +15,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="Fonts/**" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Data/postcodes_be.json" LogicalName="Poortland.Api.Data.postcodes_be.json" />
   </ItemGroup>
 </Project>

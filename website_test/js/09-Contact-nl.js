@@ -95,6 +95,27 @@ function ContactNL({
   const [bezig, setBezig] = React.useState(false);
   const [fout, setFout] = React.useState('');
   const [klantType, setKlantType] = React.useState('particulier');
+  // Gemeente uit de postcode (BE en NL) en btw via VIES (Tom 10 dec 2026, TS-04 L19).
+  // De velden zijn ongecontroleerd: we volgen ze via het formulier en vullen ze via het DOM aan.
+  const formRef = React.useRef(null);
+  const [velden, setVelden] = React.useState({ postcode: '', gemeente: '', btwNummer: '' });
+  const zetVeld = (naam, waarde) => {
+    const f = formRef.current;
+    if (f && f.elements[naam]) f.elements[naam].value = waarde;
+    if (naam in velden) setVelden(v => Object.assign({}, v, { [naam]: waarde }));
+  };
+  const plPc = window.plUsePostcode(velden.postcode, velden.gemeente, g => zetVeld('gemeente', g));
+  const plBtw = window.plUseBtw(klantType === 'bedrijf' ? velden.btwNummer : '', r => {
+    const f = formRef.current;
+    if (!f) return;
+    const leeg = n => f.elements[n] && !String(f.elements[n].value || '').trim();
+    if (r.naam && leeg('bedrijfsnaam')) zetVeld('bedrijfsnaam', r.naam);
+    if (leeg('straat') && leeg('postcode') && leeg('gemeente')) {
+      if (r.straat) zetVeld('straat', r.straat);
+      if (r.postcode) zetVeld('postcode', r.postcode);
+      if (r.gemeente) zetVeld('gemeente', r.gemeente);
+    }
+  });
   // Waarom verzenden nog niet kan: getoond als je over de knop gaat (Tom 8 dec).
   const [waarom, setWaarom] = React.useState([]);
   const VELDNAMEN = {
@@ -269,6 +290,7 @@ function ContactNL({
     onClick: () => {
       setSent(false);
       setTypes([]);
+      setVelden({ postcode: '', gemeente: '', btwNummer: '' });
       setAkkoord(false);
       setBestand('');
       setTiming('');
@@ -276,10 +298,20 @@ function ContactNL({
     }
   }, t('Nieuwe aanvraag')))) : /*#__PURE__*/React.createElement("form", {
     noValidate: true,
+    ref: formRef,
+    onChange: e => {
+      const n = e.target && e.target.name;
+      if (n === 'postcode' || n === 'gemeente' || n === 'btwNummer') { const w = e.target.value; setVelden(v => Object.assign({}, v, { [n]: w })); }
+    },
     onSubmit: e => {
       e.preventDefault();
       if (!akkoord || bezig) return;
       if (window.plToonVeldfouten ? !window.plToonVeldfouten(e.currentTarget) : !e.currentTarget.reportValidity()) return;
+      if (klantType === 'bedrijf' && plBtw.ongeldig) {
+        setFout(t('Dit btw nummer is niet gekend in VIES. Kijk het nummer na.'));
+        if (window.plSchudVeld) window.plSchudVeld('btwNummer');
+        return;
+      }
       var fd = new FormData(e.currentTarget);
       var eind = (window.POORTLAND_ERP || {}).leadEndpoint;
       var vraag = fd.get('vraag') || '';
@@ -445,7 +477,7 @@ function ContactNL({
     dark: true,
     placeholder: "BE 0123 456 789",
     required: true
-  })) : null, /*#__PURE__*/React.createElement("div", {
+  })) : null, klantType === 'bedrijf' ? window.plBtwStatus(plBtw, false) : null, /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'grid',
       gridTemplateColumns: mobiel ? 'minmax(0, 1fr)' : '1fr 1fr',
@@ -515,7 +547,7 @@ function ContactNL({
     autoComplete: "address-level2",
     dark: true,
     placeholder: ''
-  })), /*#__PURE__*/React.createElement(CoInput, {
+  })), window.plGemeenteKeuze(plPc, velden.gemeente, false), /*#__PURE__*/React.createElement(CoInput, {
     label: t('Omschrijving van uw project'),
     name: "vraag",
     dark: true,

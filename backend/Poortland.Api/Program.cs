@@ -80,6 +80,8 @@ builder.Services.AddSingleton<WerkbonPdfService>();
 builder.Services.AddHttpClient<SupabaseOpslag>();
 builder.Services.AddHttpClient<SupabaseAdmin>();
 builder.Services.AddHttpClient<TurnstileValidator>();
+// Opzoekdienst btw (VIES) en postcode (PDOK), TS-04 L19. Korte time-out: een formulier wacht nooit lang.
+builder.Services.AddHttpClient<Poortland.Api.Domein.OpzoekDienst>(c => { c.Timeout = TimeSpan.FromSeconds(8); c.DefaultRequestHeaders.UserAgent.ParseAdd("Poortland-ERP/1.0"); });
 builder.Services.AddSingleton<IEmailVerzender>(sp =>
 {
     var modus = config["Email:Modus"] ?? "console";
@@ -122,6 +124,11 @@ builder.Services.AddRateLimiter(o =>
         RateLimitPartition.GetFixedWindowLimiter(
             context.Connection.RemoteIpAddress?.ToString() ?? "onbekend",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1) }));
+    // Opzoekingen (btw en postcode) per ip: ruim genoeg om een formulier in te vullen, te krap voor scraping.
+    o.AddPolicy("opzoeken", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "onbekend",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 40, Window = TimeSpan.FromMinutes(1) }));
 });
 
 // Achter Caddy is RemoteIpAddress altijd het proxyadres: de snelheidslimiet gold zo voor alle

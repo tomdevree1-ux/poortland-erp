@@ -245,6 +245,14 @@ public class LeadService(PoortlandDbContext db, ClaimsContext claims)
         var personen = await db.Contactpersonen
             .Where(c => c.LeadId == lead.Id && c.KlantId == null && c.VerwijderdOp == null)
             .ToListAsync();
+        // Precies één ontvanger van de offerte per klant (TS-04 L20): duidt de lead iemand aan,
+        // dan vervalt een vroegere keuze bij een bestaande klant. Eerst bewaren wegens de unieke index.
+        if (personen.Any(p => p.OntvangtOfferte))
+        {
+            var oud = await db.Contactpersonen
+                .Where(c => c.KlantId == klant.Id && c.OntvangtOfferte && c.VerwijderdOp == null).ToListAsync();
+            if (oud.Count > 0) { foreach (var c in oud) c.OntvangtOfferte = false; await db.SaveChangesAsync(); }
+        }
         foreach (var p in personen) p.KlantId = klant.Id;
         // Ramingen en offertes die nog los op de lead hingen, horen nu onder het project.
         var losseOffertes = await db.Offertes

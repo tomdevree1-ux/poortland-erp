@@ -12,7 +12,7 @@ import type { ArtikelKeuze } from '../ArtikelKiezer'
 import NieuwArtikel, { useMagArtikelMaken } from '../NieuwArtikel'
 import ProjectvoorstelPaneel, { type Groep, type VoorstelHandle } from './offerte/ProjectvoorstelPaneel'
 import { ManueelVenster } from './offerte/OfferteRijActies'
-import ContactHeader, { bewaarNaarBron, contactUit, KopChip } from '../ContactHeader'
+import ContactHeader, { bewaarNaarBron, contactUit, KopChip, KopDetails } from '../ContactHeader'
 import { buzz, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, useEscAnnuleer, TekstVak, Th, statusTekst } from '../ui'
 
 /* Offerte editor (TS-05, opbouw Tom 2026-12-06).
@@ -434,7 +434,7 @@ export default function OfferteEditor() {
         )} />
 
       {(klant || lead) && (
-        <ContactHeader gegevens={contactUit(klant ?? lead!)} bewerkbaar
+        <ContactHeader gegevens={contactUit(klant ?? lead!)} bewerkbaar uitklap={klant ? <KopDetails klantId={klant.id} /> : undefined}
           onBewaar={async g => {
             try { await bewaarNaarBron(klant ? { klant } : { leadId: offerte.leadId }, g); await qc.invalidateQueries() }
             catch (f) { zetFout((f as Error).message); throw f }

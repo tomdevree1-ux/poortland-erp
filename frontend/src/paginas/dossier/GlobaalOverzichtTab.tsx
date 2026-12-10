@@ -523,7 +523,8 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                     {/* Geen kolom Gepland meer: de datum uit de planning staat naast de titel (Tom 6 dec). */}
                     {opdracht && !vastWerk && <Th>Soort</Th>}
                     {kolommenRb.map(k => (
-                      <Th key={`${k.type}${k.nummer ?? ''}`}>
+                      // Kop gecentreerd boven de vinkjes (Tom 10 dec, TS-06 L80).
+                      <Th key={`${k.type}${k.nummer ?? ''}`} midden>
                         <span title={bonBestaat(k) ? 'Deze LSB bestaat al' : 'Deze LSB is nog niet aangemaakt'}
                           className={clsx('whitespace-nowrap', bonBestaat(k) && 'text-bronze-600')}>{k.titel}</span>
                       </Th>

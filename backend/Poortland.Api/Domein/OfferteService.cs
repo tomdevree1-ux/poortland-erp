@@ -368,9 +368,13 @@ public class OfferteService(
         var offerte = await Laad(id);
         var klant = await Ontvanger(offerte);
         var lead = offerte.Lead;
-        var aan = StandaardEmail(klant, lead);
+        // Is er een contactpersoon aangeduid als ontvanger, dan krijgt die de offerte (TS-04 L20);
+        // anders de hoofdcontact (facturatie e-mailadres als dat er is, anders het gewone).
+        var persoon = await OfferteOntvanger.Gekozen(db, klant?.Id, klant is null ? lead?.Id : null);
+        var aan = persoon?.Email ?? StandaardEmail(klant, lead);
         // Aanspreking: voornaam van een particulier, anders de naam.
-        var voornaam = klant is not null
+        var voornaam = persoon is not null ? (string.IsNullOrWhiteSpace(persoon.Voornaam) ? persoon.Naam : persoon.Voornaam)
+            : klant is not null
             ? (klant.Type == KlantType.Particulier && !string.IsNullOrWhiteSpace(klant.Voornaam) ? klant.Voornaam : klant.Naam)
             : (lead?.Voornaam ?? lead?.Naam ?? lead?.Bedrijfsnaam);
         var aanspreking = string.IsNullOrWhiteSpace(voornaam) ? "Beste," : $"Beste {voornaam!.Trim()},";
