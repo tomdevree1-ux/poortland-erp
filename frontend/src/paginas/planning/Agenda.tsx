@@ -94,10 +94,18 @@ export default function Agenda({ dagen, maand, ploegen, perScherm = 5, doel, onZ
   const [mensKaart, zetMensKaart] = useState<AgendaKaart | null>(null)
   const [gekozen, zetGekozen] = useState<string[]>([])
   const openMensen = (k: AgendaKaart) => { zetMensKaart(k); zetGekozen((k.mensen ?? []).map(m => m.id)) }
+  // A job without people cannot be dropped in the agenda: the people window opens first and the job is
+  // placed once someone is chosen (Tom 10 dec, TS-08 L24).
+  const [wachtOp, zetWachtOp] = useState<{ k: AgendaKaart; dag: Date; min: number } | null>(null)
   const zetMensen = useMutation({
     mutationFn: (v: { id: string; ids: string[] }) => api.put(`/agenda/werkbonnen/${v.id}/mensen`, { medewerkerIds: v.ids }),
     onSuccess: (_r, v) => {
       ververs(); zetMensKaart(null)
+      if (wachtOp && wachtOp.k.id === v.id) {
+        const k = { ...wachtOp.k, mensen: (mensen ?? []).filter(m => v.ids.includes(m.id)) }
+        zetWachtOp(null)
+        probeerOp(k, wachtOp.dag, wachtOp.min)
+      }
       zetOpen(o => o && o.id === v.id ? { ...o, mensen: (mensen ?? []).filter(m => v.ids.includes(m.id)) } : o)
     },
     onError: f => zetFout((f as Error).message)
@@ -174,7 +182,8 @@ export default function Agenda({ dagen, maand, ploegen, perScherm = 5, doel, onZ
     : `${b.naam} · ${b.soort}${b.s <= BEGIN && b.e >= EINDE ? ' · hele dag' : ` · ${uur(b.s)} tot ${uur(b.e)}`}`
   // Pop-up when someone still drops a job on a blocked moment.
   const [geblokkeerd, zetGeblokkeerd] = useState<{ k: AgendaKaart; dag: Date; blokken: Blok[] } | null>(null)
-  const probeerOp = (k: AgendaKaart, dag: Date, min: number) => {
+  function probeerOp(k: AgendaKaart, dag: Date, min: number) {
+    if (!k.mensen?.length) { zetWachtOp({ k, dag, min }); openMensen(k); return }
     const start = Math.max(BEGIN, Math.min(rond(min), EINDE - STAP))
     const lijst = botsing(k, dag, start, Math.min(duurVan(k), EINDE - start))
     if (lijst.length) { zetGeblokkeerd({ k, dag, blokken: lijst }); return }
@@ -564,9 +573,15 @@ export default function Agenda({ dagen, maand, ploegen, perScherm = 5, doel, onZ
           )}
       </section>
 
-      <Modaal open={!!mensKaart} titel="Stel ploeg samen" onSluit={() => zetMensKaart(null)}>
+      <Modaal open={!!mensKaart} titel={wachtOp ? 'Wie voert deze bon uit?' : 'Stel ploeg samen'} onSluit={() => { zetMensKaart(null); zetWachtOp(null) }}>
         {mensKaart && (
           <div className="space-y-4 text-sm">
+            {wachtOp && (
+              <p className="rounded-control bg-bronze-500/10 px-3 py-2 text-inkt-body">
+                Deze bon heeft nog niemand. Kies wie hem uitvoert; daarna komt hij in de agenda op
+                {' '}{new Intl.DateTimeFormat('nl-BE', { weekday: 'short', day: '2-digit', month: 'short' }).format(wachtOp.dag)} om {uur(Math.max(BEGIN, Math.min(rond(wachtOp.min), EINDE - STAP)))}.
+              </p>
+            )}
             {(['technieker', 'plaatser'] as const).map(f => {
               const lijst = (mensen ?? []).filter(m => m.functie === f)
               return (
@@ -595,8 +610,9 @@ export default function Agenda({ dagen, maand, ploegen, perScherm = 5, doel, onZ
               )
             })}
             <div className="flex justify-end gap-2">
-              <Knop type="button" variant="ghost" onClick={() => zetMensKaart(null)}>Annuleren</Knop>
-              <Knop type="button" variant="primair" disabled={zetMensen.isPending} onClick={() => zetMensen.mutate({ id: mensKaart.id, ids: gekozen })}>Opslaan</Knop>
+              <Knop type="button" variant="ghost" onClick={() => { zetMensKaart(null); zetWachtOp(null) }}>Annuleren</Knop>
+              <Knop type="button" variant="primair" disabled={zetMensen.isPending || (!!wachtOp && gekozen.length === 0)}
+                onClick={() => zetMensen.mutate({ id: mensKaart.id, ids: gekozen })}>{wachtOp ? 'Opslaan en inplannen' : 'Opslaan'}</Knop>
             </div>
           </div>
         )}

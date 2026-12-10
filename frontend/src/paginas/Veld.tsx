@@ -7,7 +7,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router'
 import { api } from '../lib/api'
 import { adresRegels, datum, leeg, weergaveNaam } from '../lib/formaat'
 import { inschattingTekst, type WerkbonMateriaal, type WerkbonRegelRij, type WerkbonRij } from '../lib/types'
-import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, Selecteer, Selectievak, Th, Td } from '../ui'
+import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, Selecteer, Selectievak, Th, Td } from '../ui'
 import KlantModus, { type Ondertekening } from '../veld/KlantModus'
 import MeldLijnen from '../veld/MeldLijnen'
 
@@ -228,6 +228,19 @@ export default function Veld() {
     const t = window.setTimeout(() => autosave.mutate(urenVorm), 700)
     return () => window.clearTimeout(t)
   }, [urenVorm]) // eslint-disable-line react-hooks/exhaustive-deps
+  // After Opslaan the blocks lock; each block has its own pencil to unlock it again (Tom 10 dec, TS-09 L17).
+  type Blok = 'opdracht' | 'uren' | 'meld'
+  const [slot, zetSlot] = useState<Record<Blok, boolean>>({ opdracht: false, uren: false, meld: false })
+  useEffect(() => { zetSlot({ opdracht: false, uren: false, meld: false }) }, [bon?.id])
+  const open = (b: Blok) => bewerkbaar && !slot[b]
+  const ontgrendel = (b: Blok) => bewerkbaar && slot[b] && <PotloodKnop label="Ontgrendelen" onClick={() => zetSlot(x => ({ ...x, [b]: false }))} />
+  // Opslaan in the bar: leave the field you are in (a report line saves on leaving) and save hours and remarks now.
+  function bewaarAlles() {
+    (document.activeElement as HTMLElement | null)?.blur?.()
+    if (bon && JSON.stringify(urenVorm) !== basis.current) autosave.mutate(urenVorm)
+    else zetBewaard('ok')
+    zetSlot({ opdracht: true, uren: true, meld: true })
+  }
   function openBon(b: WerkbonRij) {
     zetOpenId(b.id)
     zetFout(undefined)
@@ -241,7 +254,7 @@ export default function Veld() {
 
       {!bon ? (
         kantoor ? (
-          /* A line per technician and fitter, the four days as columns; jobs without people on a last line. */
+          /* A line per technician and fitter, the four days as columns. */
           <div className="overflow-x-auto rounded-card border border-inkt/[.07] bg-vlak-surface">
             <div className="grid min-w-[56rem] grid-cols-[11rem_repeat(4,minmax(0,1fr))]">
               <div className="border-b border-inkt/[.07]" />
@@ -253,15 +266,15 @@ export default function Veld() {
                     {new Intl.DateTimeFormat('nl-BE', { weekday: 'short', day: '2-digit', month: 'short' }).format(dag.datum)}</span>
                 </div>
               ))}
-              {[...(mensen ?? []).map(m => ({ id: m.id, naam: m.naam, functie: m.functie as string | null })),
-                ...(dagen.some(d => d.bonnen.some(b => !b.mensen?.length)) ? [{ id: '', naam: 'Nog niemand', functie: null }] : [])].map(m => (
-                <Fragment key={m.id || 'niemand'}>
+              {/* Only technicians and fitters; a job without people is not shown here (Tom 10 dec, TS-09 L15). */}
+              {(mensen ?? []).map(m => ({ id: m.id, naam: m.naam, functie: m.functie as string | null })).map(m => (
+                <Fragment key={m.id}>
                   <div className="border-b border-inkt/[.07] px-3 py-2">
                     <div className="flex items-center gap-1.5 font-semibold text-inkt-body"><User size={13} strokeWidth={2.2} />{m.naam}</div>
                     {m.functie && <div className="pl-5 text-xs text-inkt-muted">{m.functie === 'plaatser' ? 'Plaatser' : m.functie === 'technieker' ? 'Technieker' : m.functie}</div>}
                   </div>
                   {dagen.map(dag => {
-                    const lijst = dag.bonnen.filter(b => m.id ? b.mensen?.some(x => x.id === m.id) : !b.mensen?.length)
+                    const lijst = dag.bonnen.filter(b => b.mensen?.some(x => x.id === m.id))
                     return (
                       <div key={dag.v} className={clsx('space-y-1.5 border-b border-l border-inkt/[.07] p-1.5', dag.v === 0 && 'bg-[#F6EEE2]')}>
                         {lijst.map(b => <BonKaart key={b.id} b={b} onOpen={() => openBon(b)} />)}
@@ -298,16 +311,6 @@ export default function Veld() {
             <span />
             <div className="flex items-center gap-3">
               <Badge status={bon.status} />
-              <Knop variant="neutraal" onClick={() => api.download(`/werkbonnen/${bon.id}/pdf`).catch(bijFout)}>PDF</Knop>
-              {bon.status === 'open' && (
-                <Knop variant="secundair" onClick={rondAf} disabled={afronden.isPending}>Werken afronden</Knop>
-              )}
-              {bon.status === 'uitgevoerd' && (
-                <Knop variant="primair" onClick={() => { zetModusFout(undefined); zetKlantModus(true) }}>Klant laten tekenen</Knop>
-              )}
-              {bon.status === 'klantGetekend' && !bon.gevalideerd && (
-                <Knop variant="primair" onClick={() => valideer.mutate()} disabled={valideer.isPending}>{valideer.isPending ? 'Bezig…' : 'Valideren en versturen'}</Knop>
-              )}
             </div>
           </div>
 
@@ -356,8 +359,11 @@ export default function Veld() {
           {/* Opdracht and Uren en opmerkingen side by side on a wide screen (Tom 10 dec, TS-09 L07). */}
           <div className="grid items-start gap-6 lg:grid-cols-2">
           {/* The job itself: the same way for placement, repair, maintenance and automation (TS-09 L01). */}
-          <Paneel titel={`Opdracht (${opdrachtLijnen.length})`} actie={opdrachtLijnen.length > 0 && (
-            <span className="text-sm text-inkt-muted">{opdrachtLijnen.filter(r => r.uitgevoerd).length} van {opdrachtLijnen.length} uitgevoerd</span>
+          <Paneel titel={`Opdracht (${opdrachtLijnen.length})`} actie={(opdrachtLijnen.length > 0 || slot.opdracht) && (
+            <span className="flex items-center gap-2">
+              {opdrachtLijnen.length > 0 && <span className="text-sm text-inkt-muted">{opdrachtLijnen.filter(r => r.uitgevoerd).length} van {opdrachtLijnen.length} uitgevoerd</span>}
+              {ontgrendel('opdracht')}
+            </span>
           )}>
             {opdrachtLijnen.length === 0 ? <p className="text-sm text-inkt-muted">Geen opdrachtlijnen op deze bon.</p> : (
               <div className="space-y-3">
@@ -370,12 +376,12 @@ export default function Veld() {
                           r.uitgevoerd ? 'border-olive-500/30 bg-olive-500/[.07]'
                             : r.nietUitgevoerdReden ? 'border-bronze-500/30 bg-bronze-500/[.06]' : 'border-inkt/[.07] bg-vlak-surface')}>
                           <div className="flex items-center gap-3">
-                            <Selectievak checked={!!r.uitgevoerd} onChange={v => { if (bewerkbaar) vink.mutate({ id: r.id, uitgevoerd: v }) }}>
+                            <Selectievak checked={!!r.uitgevoerd} disabled={!open('opdracht')} onChange={v => { if (open('opdracht')) vink.mutate({ id: r.id, uitgevoerd: v }) }}>
                               <span className={clsx(r.uitgevoerd && 'text-inkt-muted line-through decoration-inkt/30')}>{r.omschrijving}</span>
                             </Selectievak>
                             <span className="ml-auto flex items-center gap-2">
                               {r.aantal != null && r.aantal !== 1 && <span className="text-inkt-muted">{r.aantal} {leeg(r.eenheid)}</span>}
-                              {bewerkbaar && !r.uitgevoerd && redenVoor !== r.id && (
+                              {open('opdracht') && !r.uitgevoerd && redenVoor !== r.id && (
                                 <button type="button" onClick={() => { zetRedenVoor(r.id); zetRedenTekst(r.nietUitgevoerdReden ?? '') }}
                                   className="focusring rounded-control px-2 py-0.5 text-xs font-semibold text-bronze-600 hover:bg-bronze-500/10">
                                   {r.nietUitgevoerdReden ? 'Reden wijzigen' : 'Niet uitgevoerd'}</button>
@@ -401,10 +407,20 @@ export default function Veld() {
             )}
           </Paneel>
 
-          <Paneel titel="Uren en opmerkingen" actie={bewaard && (
-            <span className="text-xs text-inkt-muted">{bewaard === 'bezig' ? 'Bewaren…' : 'Bewaard ✓'}</span>
+          <Paneel titel="Uren en opmerkingen" actie={(bewaard || slot.uren) && (
+            <span className="flex items-center gap-2">
+              {bewaard && <span className="text-xs text-inkt-muted">{bewaard === 'bezig' ? 'Bewaren…' : 'Bewaard ✓'}</span>}
+              {ontgrendel('uren')}
+            </span>
           )}>
-            {bewerkbaar && (
+            {bewerkbaar && slot.uren && (
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+                <div><dt className="text-inkt-muted">Uren</dt><dd className="font-semibold text-inkt-body">{urenVorm.begin || urenVorm.einde ? `${urenVorm.begin || '…'} tot ${urenVorm.einde || '…'}` : '—'}</dd></div>
+                <div className="col-span-2"><dt className="text-inkt-muted">Interne opmerkingen</dt><dd className="text-inkt-body">{urenVorm.opmerkingen || '—'}</dd></div>
+                <div className="col-span-2"><dt className="text-inkt-muted">Opmerking voor de klant</dt><dd className="text-inkt-body">{urenVorm.opmerkingKlant || '—'}</dd></div>
+              </dl>
+            )}
+            {open('uren') && (
               <form className="grid grid-cols-2 items-end gap-4" onSubmit={e => e.preventDefault()}>
                 <Invoer label="Uren begin" optioneel type="time" value={urenVorm.begin} onChange={e => zetUrenVorm({ ...urenVorm, begin: e.target.value })} />
                 <Invoer label="Uren einde" optioneel type="time" value={urenVorm.einde} onChange={e => zetUrenVorm({ ...urenVorm, einde: e.target.value })} />
@@ -450,8 +466,8 @@ export default function Veld() {
 
 
           {/* One line per report: Materiaal with a quantity, or Meerwerk (Tom 10 dec, TS-09 L10). */}
-          <Paneel titel="Terugmelden: meerwerk en materiaal">
-            <MeldLijnen bonId={bon.id} meldingen={meldingen} bewerkbaar={bewerkbaar} bijFout={bijFout} bijGewijzigd={ververs} />
+          <Paneel titel="Terugmelden: meerwerk en materiaal" actie={ontgrendel('meld')}>
+            <MeldLijnen key={`${bon.id}-${slot.meld}`} bonId={bon.id} meldingen={meldingen} bewerkbaar={open('meld')} bijFout={bijFout} bijGewijzigd={ververs} />
           </Paneel>
 
           <Paneel titel="Foto's voor en na" actie={bewerkbaar && (
@@ -491,6 +507,28 @@ export default function Veld() {
               {bon.klantOpmerking && <p className="mt-1 text-sm text-inkt-body">Opmerking klant: {bon.klantOpmerking}</p>}
             </Paneel>
           )}
+          {/* Fixed bar at the bottom (Tom 10 dec, TS-09 L16): save state, progress, Opslaan and the next step. */}
+          <div className="sticky bottom-0 z-20 -mx-1 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-card border border-inkt/10 bg-vlak-raised/95 px-5 py-3 shadow-[0_-6px_20px_rgba(20,28,21,.08)] backdrop-blur">
+            <span className="text-sm text-inkt-muted">
+              {autosave.isPending || vink.isPending ? 'Bewaren…' : !bewerkbaar ? 'Getekend, wijzigt niet meer' : Object.values(slot).every(Boolean) ? 'Opgeslagen ✓' : 'Wijzigingen bewaren automatisch'}
+            </span>
+            <span className="text-sm text-inkt-body">
+              {opdrachtLijnen.filter(r => r.uitgevoerd).length} van {opdrachtLijnen.length} uitgevoerd · {bon.fotos.length} {bon.fotos.length === 1 ? 'foto' : "foto's"}
+            </span>
+            <div className="ml-auto flex items-center gap-2">
+              <Knop variant="neutraal" onClick={() => api.download(`/werkbonnen/${bon.id}/pdf`).catch(bijFout)}>PDF</Knop>
+              {bewerkbaar && <Knop variant="secundair" onClick={bewaarAlles} disabled={autosave.isPending}>Opslaan</Knop>}
+              {bon.status === 'open' && (
+                <Knop variant="primair" onClick={() => { bewaarAlles(); rondAf() }} disabled={afronden.isPending}>Werken afronden</Knop>
+              )}
+              {bon.status === 'uitgevoerd' && (
+                <Knop variant="primair" onClick={() => { bewaarAlles(); zetModusFout(undefined); zetKlantModus(true) }}>Klant laten tekenen</Knop>
+              )}
+              {bon.status === 'klantGetekend' && !bon.gevalideerd && (
+                <Knop variant="primair" onClick={() => valideer.mutate()} disabled={valideer.isPending}>{valideer.isPending ? 'Bezig…' : 'Valideren en versturen'}</Knop>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
