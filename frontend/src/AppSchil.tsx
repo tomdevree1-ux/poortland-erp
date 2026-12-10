@@ -7,6 +7,7 @@ import type { NotificatieRij } from './lib/types'
 import { supabase } from './lib/supabase'
 import { api } from './lib/api'
 import MiniKlok from './MiniKlok'
+import { EscBevestiging } from './ui'
 import { persoon, relatieveTijd } from './lib/formaat'
 
 /* Het vaste skelet uit de huisstijlgids blad 07: bosgroene sidebar (236),
@@ -211,6 +212,8 @@ export default function AppSchil() {
           </Suspense>
         </main>
       </div>
+      {/* Vraag bij Esc tijdens het bewerken (TS-05 L42); buiten de zijbalk, die een transform heeft. */}
+      <EscBevestiging />
     </div>
   )
 }

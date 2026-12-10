@@ -351,7 +351,9 @@ export default function OfferteEditor() {
     if (!bewerkbaar && lijst.length === 0) return null
     return (
       <div className="mt-4">
-        <div className="overflow-x-auto">
+        {/* Ruimte rond de tabel zodat de focusrand van een veld niet afgeknipt wordt door de scrollzone
+            (Tom 10 dec, TS-05 L39); de negatieve marge houdt de uitlijning gelijk. */}
+        <div className="-mx-3 -my-2 overflow-x-auto px-3 py-2">
           {/* Vaste kolombreedtes (Tom 6 dec): de omschrijving krijgt de ruimte, cijfers blijven smal. */}
           <table className="w-full min-w-[1000px] table-fixed border-separate border-spacing-0">
             <colgroup>

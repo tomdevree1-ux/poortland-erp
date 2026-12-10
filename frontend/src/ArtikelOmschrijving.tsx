@@ -29,7 +29,7 @@ export default function ArtikelOmschrijving({ tekst, artikelCode, disabled, fout
   const [actief, zetActief] = useState(0)
   const wortel = useRef<HTMLDivElement>(null)
   const lijst = useRef<HTMLDivElement>(null)
-  const [plek, zetPlek] = useState<{ links: number; boven: number; breedte: number; hoogte: number } | null>(null)
+  const [plek, zetPlek] = useState<{ links: number; boven?: number; onderkant?: number; breedte: number; hoogte: number } | null>(null)
   const { data: catalogus, isLoading } = useQuery({
     queryKey: ['artikel-keuzelijst'], queryFn: () => api.get<ArtikelKeuze[]>('/artikelen/keuzelijst'),
     staleTime: 10 * 60_000, enabled: !disabled
@@ -49,8 +49,8 @@ export default function ArtikelOmschrijving({ tekst, artikelCode, disabled, fout
   }, [zoekt, catalogus, term])
   const ruw = tekst.trim()
   const extra = [
-    { sleutel: 'vrij', tekst: `Gebruik als vrije tekst: ${ruw}`, doe: () => zetOpen(false) },
-    ...(onNieuw ? [{ sleutel: 'nieuw', tekst: `+ Nieuw artikel toevoegen: ${ruw}`, doe: () => { zetOpen(false); onNieuw(ruw) } }] : [])
+    { sleutel: 'vrij', tekst: "Gebruik als vrije tekst", doe: () => zetOpen(false) },
+    ...(onNieuw ? [{ sleutel: 'nieuw', tekst: "+ Nieuw artikel toevoegen", doe: () => { zetOpen(false); onNieuw(ruw) } }] : [])
   ]
   useEffect(() => { zetActief(0) }, [term])
   useEffect(() => {
@@ -69,9 +69,12 @@ export default function ArtikelOmschrijving({ tekst, artikelCode, disabled, fout
       const r = wortel.current?.getBoundingClientRect()
       if (!r) return
       const onder = window.innerHeight - r.bottom - 12, boven = r.top - 12
-      const hoogte = Math.min(400, Math.max(onder, boven))
+      // Standaard onder het veld; enkel naar boven als er onder minder dan 200 px is en boven meer.
+      // Naar boven hangt de lijst met haar onderkant aan het veld, zodat er geen gat is (Tom 10 dec, TS-05 L40).
+      const naarBoven = onder < 200 && boven > onder
+      const hoogte = Math.min(400, naarBoven ? boven : onder)
       zetPlek({ links: r.left, breedte: Math.max(r.width, Math.min(720, window.innerWidth - r.left - 16)), hoogte,
-        boven: onder >= Math.min(400, boven) ? r.bottom + 4 : r.top - 4 - hoogte })
+        boven: naarBoven ? undefined : r.bottom + 4, onderkant: naarBoven ? window.innerHeight - r.top + 4 : undefined })
     }
     meet()
     window.addEventListener('scroll', meet, true); window.addEventListener('resize', meet)
@@ -104,7 +107,7 @@ export default function ArtikelOmschrijving({ tekst, artikelCode, disabled, fout
           if (e.key === 'Escape') zetOpen(false)
         }} />
       {zoekt && plek && createPortal(
-        <div ref={lijst} style={{ position: 'fixed', left: plek.links, top: plek.boven, width: plek.breedte, maxHeight: plek.hoogte }}
+        <div ref={lijst} style={{ position: 'fixed', left: plek.links, top: plek.boven, bottom: plek.onderkant, width: plek.breedte, maxHeight: plek.hoogte }}
           className="z-[60] overflow-y-auto rounded-control border border-inkt/15 bg-stone2-50 shadow-lg">
           {isLoading && <p className="px-3 py-2 text-sm text-inkt-muted">Catalogus laden…</p>}
           {!isLoading && !treffers.length && <p className="px-3 py-2 text-sm text-inkt-muted">Geen artikel gevonden voor "{ruw}".</p>}
@@ -118,13 +121,19 @@ export default function ArtikelOmschrijving({ tekst, artikelCode, disabled, fout
               </span>
             </button>
           ))}
-          {extra.map((x, j) => (
-            <button key={x.sleutel} type="button" onMouseEnter={() => zetActief(treffers.length + j)} onMouseDown={e => e.preventDefault()} onClick={x.doe}
-              className={clsx('focusring flex w-full items-center gap-2 border-t border-inkt/[.06] px-3 py-2 text-left text-sm font-semibold',
-                x.sleutel === 'nieuw' ? 'text-bronze-600' : 'text-inkt-muted', treffers.length + j === actief && 'bg-vlak-surface')}>
-              {x.tekst}
-            </button>
-          ))}
+          {/* Twee duidelijke knoppen onderaan (Tom 10 dec, TS-05 L41): vrije tekst of een nieuw artikel. */}
+          {extra.length > 0 && (
+            <div className="sticky bottom-0 flex flex-wrap gap-2 border-t border-inkt/10 bg-stone2-50 p-2">
+              {extra.map((x, j) => (
+                <button key={x.sleutel} type="button" onMouseEnter={() => zetActief(treffers.length + j)} onMouseDown={e => e.preventDefault()} onClick={x.doe}
+                  className={clsx('focusring inline-flex h-9 max-w-full items-center gap-1.5 truncate rounded-control px-3 text-sm font-semibold transition',
+                    x.sleutel === 'nieuw' ? 'bg-bronze-500 text-stone2-50 hover:bg-bronze-600' : 'border border-inkt/15 bg-vlak-surface text-inkt hover:border-bronze-500',
+                    treffers.length + j === actief && 'ring-2 ring-bronze-500/40')}>
+                  {x.tekst}
+                </button>
+              ))}
+            </div>
+          )}
         </div>,
         document.body
       )}

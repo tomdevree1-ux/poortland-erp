@@ -681,19 +681,43 @@ export function Td({ children, rechts, className }: { children?: ReactNode; rech
 
 /* Esc annuleert overal een bewerking die op de pagina zelf openstaat (Tom 7 dec,
    platformregel). Een pop-up of zwevend paneel gaat voor: dat sluit eerst met Esc. */
-export function useEscAnnuleer(actief: boolean, annuleer: () => void) {
+// Esc vraagt eerst of je zeker bent, want wat nog niet bewaard is gaat verloren (Tom 10 dec, TS-05 L42).
+// Zonder wijzigingen (gewijzigd = false) annuleert Esc meteen. De vraag zelf staat in EscBevestiging (AppSchil).
+const ESC_VRAAG = 'pl-esc-bevestig'
+export function useEscAnnuleer(actief: boolean, annuleer: () => void, gewijzigd = true) {
   const terug = useRef(annuleer)
   terug.current = annuleer
+  const vuil = useRef(gewijzigd)
+  vuil.current = gewijzigd
   useEffect(() => {
     if (!actief) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
       if (document.querySelector('[role="dialog"], [data-zwevend]')) return
-      terug.current()
+      if (vuil.current) window.dispatchEvent(new CustomEvent(ESC_VRAAG, { detail: () => terug.current() }))
+      else terug.current()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [actief])
+}
+
+export function EscBevestiging() {
+  const [annuleer, zetAnnuleer] = useState<(() => void) | null>(null)
+  useEffect(() => {
+    const h = (e: Event) => { const f = (e as CustomEvent<() => void>).detail; zetAnnuleer(() => f) }
+    window.addEventListener(ESC_VRAAG, h)
+    return () => window.removeEventListener(ESC_VRAAG, h)
+  }, [])
+  return (
+    <Modaal open={!!annuleer} titel="Stoppen met bewerken?" onSluit={() => zetAnnuleer(null)}>
+      <p className="text-sm text-inkt-body">Wat je nog niet opgeslagen hebt, gaat verloren.</p>
+      <div className="mt-6 flex justify-end gap-2">
+        <Knop variant="ghost" autoFocus onClick={() => zetAnnuleer(null)}>Verder bewerken</Knop>
+        <Knop variant="destructief" onClick={() => { annuleer?.(); zetAnnuleer(null) }}>Niet opslaan</Knop>
+      </div>
+    </Modaal>
+  )
 }
 
 /* Platform UX regels (README): rijen zijn klikbaar zonder Openen knoppen en

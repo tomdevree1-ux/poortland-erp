@@ -38,7 +38,7 @@ export default function ArtikelKiezer({ waarde, onKies, label = 'Artikel', onVri
   const wortel = useRef<HTMLDivElement>(null)
   const veld = useRef<HTMLDivElement>(null)
   const lijst = useRef<HTMLDivElement>(null)
-  const [plek, zetPlek] = useState<{ links: number; boven: number; breedte: number; hoogte: number } | null>(null)
+  const [plek, zetPlek] = useState<{ links: number; boven?: number; onderkant?: number; breedte: number; hoogte: number } | null>(null)
 
   // Klik naast de lijst sluit ze, net als bij de andere keuzevelden.
   useEffect(() => {
@@ -89,10 +89,13 @@ export default function ArtikelKiezer({ waarde, onKies, label = 'Artikel', onVri
       if (!r) return
       const onder = window.innerHeight - r.bottom - 12
       const boven = r.top - 12
-      const hoogte = Math.min(448, Math.max(onder, boven))
+      // Standaard onder het veld; enkel naar boven als er onder minder dan 200 px is en boven meer.
+      // Naar boven hangt de lijst met haar onderkant aan het veld, zodat er geen gat is (Tom 10 dec, TS-05 L40).
+      const naarBoven = onder < 200 && boven > onder
+      const hoogte = Math.min(448, naarBoven ? boven : onder)
       // Lijst breder dan het zoekveld, zodat lange artikelnamen leesbaar zijn (Tom 8 dec).
       zetPlek({ links: r.left, breedte: Math.max(r.width, Math.min(760, window.innerWidth - r.left - 16)), hoogte,
-        boven: onder >= Math.min(448, boven) ? r.bottom + 4 : r.top - 4 - Math.min(hoogte, 448) })
+        boven: naarBoven ? undefined : r.bottom + 4, onderkant: naarBoven ? window.innerHeight - r.top + 4 : undefined })
     }
     meet()
     window.addEventListener('scroll', meet, true)
@@ -140,7 +143,7 @@ export default function ArtikelKiezer({ waarde, onKies, label = 'Artikel', onVri
         />
       </div>
       {toon && plek && createPortal(
-        <div ref={lijst} style={{ position: 'fixed', left: plek.links, top: plek.boven, width: plek.breedte, maxHeight: plek.hoogte }}
+        <div ref={lijst} style={{ position: 'fixed', left: plek.links, top: plek.boven, bottom: plek.onderkant, width: plek.breedte, maxHeight: plek.hoogte }}
           className="z-50 overflow-y-auto rounded-control border border-inkt/15 bg-stone2-50 shadow-lg">
           {isLoading && <p className="px-3 py-2 text-sm text-inkt-muted">Catalogus laden…</p>}
           {!isLoading && !treffers.length && !extra.length && (

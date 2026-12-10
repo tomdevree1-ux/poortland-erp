@@ -92,7 +92,7 @@ export default function ContactHeader({ gegevens, links, bewerkbaar, onBewaar, o
   // terugkeren naar het venster je wijzigingen niet wist.
   useEffect(() => { if (!open) zetVorm(gegevens) }, [sleutel])
   const annuleer = () => { zetVorm(gegevens); zetOpen(false) }
-  useEscAnnuleer(open, annuleer) // Esc = Annuleren (Tom 7 dec)
+  useEscAnnuleer(open, annuleer, JSON.stringify(vorm) !== JSON.stringify(gegevens)) // Esc = Annuleren, met vraag bij wijzigingen
   const bewaar = () => {
     zetBezig(true)
     onBewaar(vorm).then(() => {
