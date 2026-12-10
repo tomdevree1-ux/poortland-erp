@@ -8,7 +8,7 @@ import { datum, leeg, persoon, weergaveNaam } from '../lib/formaat'
 import type { Klant, Lead } from '../lib/types'
 import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, Selecteer, Selectievak, TekstVak, statusTekst } from '../ui'
 import { timingOpties, typeAanvraagOpties } from './Leads'
-import { ContactpersonenPaneel } from './ContactpersonenPaneel'
+import { ContactpersonenPaneel, toonOntvangerMeteen } from './ContactpersonenPaneel'
 import { groepeerWizard, wizardLabel, wizardWaarde, type WizardStap } from '../lib/wizardvelden'
 import FotoPaneel from './lead/FotoPaneel'
 import WizardPaneel from './lead/WizardPaneel'
@@ -53,7 +53,8 @@ export default function LeadDetail() {
   const isBeheerder = mij?.rollen.includes('beheerder') ?? false
   const hoofdOntvanger = useMutation({
     mutationFn: () => api.put(`/leads/${leadId}/offerte-ontvanger`, { contactpersoonId: null }),
-    onSuccess: () => { void qc.invalidateQueries() }, onError: f => zetFout((f as Error).message)
+    onMutate: () => toonOntvangerMeteen(qc, `/leads/${leadId}`, null),
+    onError: f => { zetFout((f as Error).message); void qc.invalidateQueries({ queryKey: ['lead', leadId] }) }
   })
   const ververs = () => { zetFout(undefined); qc.invalidateQueries({ queryKey: ['lead', leadId] }) }
   // Bewerkbaar zolang de lead op het bord loopt: niet gewonnen, niet verloren, niet gearchiveerd.
@@ -259,7 +260,7 @@ export default function LeadDetail() {
           onBewaar={bewaarContact}
           // Hoofdcontact ontvangt de offerte zolang geen contactpersoon aangevinkt is (TS-04 L20).
           // Uitvinken kan hier niet: vink dan een contactpersoon aan.
-          ontvanger={{ aan: !(lead.contactpersonen ?? []).some(c => c.ontvangtOfferte), bezig: hoofdOntvanger.isPending,
+          ontvanger={{ aan: !(lead.contactpersonen ?? []).some(c => c.ontvangtOfferte),
             onZet: aan => { if (aan) hoofdOntvanger.mutate() } }}
           links={<>
             <KopChip>{statusTekst[lead.status] ?? lead.status}</KopChip>

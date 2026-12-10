@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { clsx } from 'clsx'
 import { api } from '../lib/api'
@@ -19,6 +19,16 @@ export interface ContactpersoonRij {
   taal?: string; opmerking?: string
   // Eigen klantfiche (Maak klant, 0101).
   eigenKlantId?: string | null
+}
+
+/* Wie ontvangt de offerte meteen tonen in de gegevens die al geladen zijn (lead of klant),
+   zodat het vinkje in de kop en in de tabel zonder wachten wisselt (TS-04 L24). */
+type MetPersonen = { contactpersonen?: ContactpersoonRij[] }
+export function toonOntvangerMeteen(qc: QueryClient, basisPad: string, id: string | null) {
+  const zet = (lijst?: ContactpersoonRij[]) => lijst?.map(c => ({ ...c, ontvangtOfferte: c.id === id }))
+  const [, soort, sleutel] = basisPad.split('/')
+  if (soort === 'leads') qc.setQueryData<MetPersonen>(['lead', sleutel], o => o && { ...o, contactpersonen: zet(o.contactpersonen) })
+  if (soort === 'klanten') qc.setQueryData<{ klant?: MetPersonen }>(['klant', sleutel], o => o?.klant ? { ...o, klant: { ...o.klant, contactpersonen: zet(o.klant.contactpersonen) } } : o)
 }
 
 export const functiePresets = ['Tuinman', 'Architect', 'Elektricien', 'Concierge', 'Aannemer', 'Werfleider']
@@ -79,7 +89,10 @@ export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout, k
   // Precies één ontvanger (TS-04 L20): null = de hoofdcontact.
   const zetOntvanger = useMutation({
     mutationFn: (contactpersoonId: string | null) => api.put(`${basisPad}/offerte-ontvanger`, { contactpersoonId }),
-    onSuccess: klaar, onError: f => onFout((f as Error).message)
+    // Meteen tonen, niet wachten op de server (Tom 10 dec, TS-04 L24); bij een fout herlaadt alles.
+    onMutate: id => toonOntvangerMeteen(qc, basisPad, id),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['klant-kop'] }),
+    onError: f => { onFout((f as Error).message); onVervers() }
   })
   const verwijder = useMutation({
     mutationFn: (id: string) => api.del(`${basisPad}/contactpersonen/${id}`),
