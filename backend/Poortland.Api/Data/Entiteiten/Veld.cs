@@ -30,6 +30,18 @@ public class Werkbon : BasisEntiteit
     public decimal? GpsLon { get; set; }
     public Guid? ClientId { get; set; }
     public DateTimeOffset? GesynchroniseerdOp { get; set; }
+    // Customer signature on the iPad and validation by the fitter (0117, TS-09 L09).
+    public string? OpmerkingKlant { get; set; }
+    public string? KlantNaam { get; set; }
+    public string? KlantOpmerking { get; set; }
+    public bool AkkoordVoorbehoud { get; set; }
+    public string? VoorbehoudTekst { get; set; }
+    public string? PlaatserNaam { get; set; }
+    public string? PlaatserHandtekeningPad { get; set; }
+    public string? PdfPad { get; set; }
+    public string? PdfHash { get; set; }
+    public DateTimeOffset? GevalideerdOp { get; set; }
+    public Guid? GevalideerdDoor { get; set; }
     public Project? Project { get; set; }
     public List<Werkbonregel> Regels { get; set; } = [];
     public List<Werkbonfoto> Fotos { get; set; } = [];
@@ -53,6 +65,8 @@ public class Werkbonregel : BasisEntiteit
     public bool Uitgevoerd { get; set; }
     public DateTimeOffset? UitgevoerdOp { get; set; }
     public Guid? UitgevoerdDoor { get; set; }
+    // Not done, with the reason shown to the customer (0117, TS-09 L09).
+    public string? NietUitgevoerdReden { get; set; }
 }
 
 public class Werkbonfoto : BasisEntiteit

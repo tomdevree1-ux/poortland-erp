@@ -22,10 +22,14 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
 
     public record WerkbonInvoer(Guid ProjectId, WerkbonType Type, Guid? PlaatserId, Guid? PlanningsitemId, DateOnly? Uitvoeringsdatum,
         Guid? SubprojectId = null);
-    public record WerkbonWijziging(DateOnly? Uitvoeringsdatum, TimeOnly? UrenBegin, TimeOnly? UrenEinde, string? Opmerkingen);
+    public record WerkbonWijziging(DateOnly? Uitvoeringsdatum, TimeOnly? UrenBegin, TimeOnly? UrenEinde, string? Opmerkingen,
+        string? OpmerkingKlant = null);
     public record RegelInvoer(string Soort, string Omschrijving, decimal? Aantal, string? Eenheid,
         bool? AfwijkingVanStuklijst, Guid? ArtikelId);
-    public record TekenInvoer(string HandtekeningPng, decimal? GpsLat, decimal? GpsLon);
+    // Customer and fitter sign on the iPad (TS-09 L09).
+    public record TekenInvoer(string HandtekeningPng, decimal? GpsLat, decimal? GpsLon,
+        string? KlantNaam = null, bool Akkoord = false, bool Voorbehoud = false, string? VoorbehoudTekst = null,
+        string? KlantOpmerking = null, string? PlaatserHandtekeningPng = null, string? PlaatserNaam = null);
 
     // Plaatsersnamen in een keer laden zodat de lijstprojectie geen query per bon doet
     // (audit performantie 1, patroon uit PlanningController).
@@ -111,6 +115,8 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
         {
             w.Id, w.ProjectId, w.PlaatserId, w.Type, w.PlaatsingNummer, w.Status, w.Uitvoeringsdatum, w.UrenBegin, w.UrenEinde,
             w.Opmerkingen, w.GetekendOp, handtekeningUrl, inschatting, w.GeplandStart, w.GeplandEind, mensen, materiaal,
+            w.OpmerkingKlant, w.KlantNaam, w.KlantOpmerking, w.AkkoordVoorbehoud, w.VoorbehoudTekst, w.PlaatserNaam,
+            w.GevalideerdOp, gevalideerd = w.GevalideerdOp != null,
             plaatser = plaatsers.GetValueOrDefault(w.PlaatserId, "—"),
             w.AangemaaktOp,
             auteur = w.AangemaaktDoor is { } door ? plaatsers.GetValueOrDefault(door, "—") : "—",
@@ -122,7 +128,7 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
             regels = w.Regels.Where(r => r.VerwijderdOp == null).OrderBy(VolgordeVan).ThenBy(r => r.AangemaaktOp)
                 .Select(r => new { r.Id, r.Soort, r.Omschrijving, r.Aantal, r.Eenheid,
                     r.AfwijkingVanStuklijst, r.ArtikelId, r.ArtikelCode, r.ProjectregelId, groep = GroepVan(r),
-                    opdracht = r.ProjectregelId != null, r.Uitgevoerd, r.UitgevoerdOp }),
+                    opdracht = r.ProjectregelId != null, r.Uitgevoerd, r.UitgevoerdOp, r.NietUitgevoerdReden }),
             fotos
         };
     }
@@ -244,6 +250,7 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
         bon.UrenBegin = invoer.UrenBegin;
         bon.UrenEinde = invoer.UrenEinde;
         if (invoer.Opmerkingen is not null) bon.Opmerkingen = invoer.Opmerkingen;
+        if (invoer.OpmerkingKlant is not null) bon.OpmerkingKlant = invoer.OpmerkingKlant;
         await db.SaveChangesAsync();
         return Ok(new { bon.Id });
     }
@@ -292,7 +299,7 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
     }
 
     // Tick a job line off in the field (TS-09 L01). Not any more once the customer has signed.
-    public record UitgevoerdInvoer(bool Uitgevoerd);
+    public record UitgevoerdInvoer(bool Uitgevoerd, string? Reden = null);
     [HttpPut("werkbonregels/{id:guid}/uitgevoerd")]
     [VereistRol("montage", "planning")]
     public async Task<IActionResult> ZetUitgevoerd(Guid id, UitgevoerdInvoer invoer)
@@ -306,8 +313,33 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
         regel.Uitgevoerd = invoer.Uitgevoerd;
         regel.UitgevoerdOp = invoer.Uitgevoerd ? DateTimeOffset.UtcNow : null;
         regel.UitgevoerdDoor = invoer.Uitgevoerd ? claims.MedewerkerId : null;
+        // A reason means: consciously not done this time (TS-09 L09). Ticking it clears the reason.
+        regel.NietUitgevoerdReden = invoer.Uitgevoerd ? null : (string.IsNullOrWhiteSpace(invoer.Reden) ? null : invoer.Reden.Trim());
         await db.SaveChangesAsync();
         return Ok(new { regel.Id, regel.Uitgevoerd });
+    }
+
+    // Edit a reported line inline: kind, text and quantity (Tom 10 dec, TS-09 L10). Job lines from the dossier stay as they are.
+    public record RegelWijziging(string Soort, string Omschrijving, decimal? Aantal);
+    [HttpPut("werkbonregels/{id:guid}")]
+    [VereistRol("montage", "planning")]
+    public async Task<IActionResult> WijzigRegel(Guid id, RegelWijziging invoer)
+    {
+        var regel = await db.Werkbonregels.FirstOrDefaultAsync(r => r.Id == id && r.VerwijderdOp == null);
+        if (regel is null) return NotFound();
+        if (regel.ProjectregelId != null) return BadRequest(new { fout = "Een opdrachtlijn uit het dossier wijzig je niet op de werkbon." });
+        var bon = await db.Werkbonnen.AsNoTracking().FirstOrDefaultAsync(w => w.Id == regel.WerkbonId && w.VerwijderdOp == null);
+        if (bon is null) return NotFound();
+        if (bon.Status is WerkbonStatus.KlantGetekend or WerkbonStatus.VerwerktInFacturatie)
+            return Conflict(new { fout = "Deze bon is getekend en wijzigt niet meer." });
+        if (invoer.Soort is not ("materiaal" or "meerwerk")) return BadRequest(new { fout = "Kies materiaal of meerwerk." });
+        if (string.IsNullOrWhiteSpace(invoer.Omschrijving)) return BadRequest(new { fout = "Vul in wat er gemeld wordt." });
+        regel.Soort = invoer.Soort;
+        regel.Omschrijving = invoer.Omschrijving.Trim();
+        regel.Aantal = invoer.Soort == "materiaal" ? invoer.Aantal : null;
+        if (invoer.Soort != "materiaal") regel.Eenheid = null;
+        await db.SaveChangesAsync();
+        return Ok(new { regel.Id });
     }
 
     [HttpDelete("werkbonregels/{id:guid}")]
@@ -357,6 +389,12 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
     {
         var bon = await db.Werkbonnen.FirstOrDefaultAsync(w => w.Id == id && w.VerwijderdOp == null);
         if (bon is null) return NotFound();
+        // Every job line is ticked or has a reason why it was not done (Tom 10 dec, TS-09 L09).
+        var open = await db.Werkbonregels.CountAsync(r => r.WerkbonId == id && r.VerwijderdOp == null && r.ProjectregelId != null
+            && !r.Uitgevoerd && (r.NietUitgevoerdReden == null || r.NietUitgevoerdReden == ""));
+        if (open > 0)
+            return BadRequest(new { fout = open == 1 ? "Eén lijn is nog niet afgevinkt. Vink ze af of geef een reden waarom ze niet uitgevoerd is."
+                : $"{open} lijnen zijn nog niet afgevinkt. Vink ze af of geef een reden waarom ze niet uitgevoerd zijn." });
         bon.Status = WerkbonStatus.Uitgevoerd;
         await db.SaveChangesAsync();
         return Ok(new { bon.Id, bon.Status });
@@ -370,6 +408,13 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
     {
         var bon = await db.Werkbonnen.FirstOrDefaultAsync(w => w.Id == id && w.VerwijderdOp == null);
         if (bon is null) return NotFound();
+        if (bon.Status != WerkbonStatus.Uitgevoerd) return BadRequest(new { fout = "Rond eerst de werken af; daarna tekent de klant." });
+        if (string.IsNullOrWhiteSpace(invoer.KlantNaam)) return BadRequest(new { fout = "Vul de naam van de klant in." });
+        if (!invoer.Akkoord) return BadRequest(new { fout = "Vink aan dat de werken uitgevoerd zijn." });
+        if (invoer.Voorbehoud && string.IsNullOrWhiteSpace(invoer.VoorbehoudTekst))
+            return BadRequest(new { fout = "Licht het voorbehoud kort toe." });
+        if (string.IsNullOrWhiteSpace(invoer.PlaatserHandtekeningPng)) return BadRequest(new { fout = "Ook de plaatser tekent." });
+        if (Png(invoer.PlaatserHandtekeningPng) is not { } plaatserBytes) return BadRequest(new { fout = "De handtekening van de plaatser is geen geldig beeld." });
         var basis64 = invoer.HandtekeningPng;
         var komma = basis64.IndexOf(',');
         if (komma >= 0) basis64 = basis64[(komma + 1)..];
@@ -382,6 +427,15 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
         bon.KlanthandtekeningPad = $"{id}/handtekening.png";
         await opslag.Upload(Bucket, bon.KlanthandtekeningPad, bytes, "image/png");
         bon.HandtekeningMethode = "online";
+        bon.PlaatserHandtekeningPad = $"{id}/handtekening-plaatser.png";
+        await opslag.Upload(Bucket, bon.PlaatserHandtekeningPad, plaatserBytes, "image/png");
+        bon.KlantNaam = invoer.KlantNaam!.Trim();
+        bon.KlantOpmerking = string.IsNullOrWhiteSpace(invoer.KlantOpmerking) ? null : invoer.KlantOpmerking.Trim();
+        bon.AkkoordVoorbehoud = invoer.Voorbehoud;
+        bon.VoorbehoudTekst = invoer.Voorbehoud ? invoer.VoorbehoudTekst!.Trim() : null;
+        bon.PlaatserNaam = string.IsNullOrWhiteSpace(invoer.PlaatserNaam)
+            ? await db.Medewerkers.Where(m => m.Id == claims.MedewerkerId).Select(m => (m.Voornaam + " " + m.Naam).Trim()).FirstOrDefaultAsync()
+            : invoer.PlaatserNaam.Trim();
         bon.GpsLat = invoer.GpsLat;
         bon.GpsLon = invoer.GpsLon;
         bon.Status = WerkbonStatus.KlantGetekend;
@@ -404,29 +458,25 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
 
     // De werkbon als pdf: vervangt de papieren doorslagbon richting klant en
     // facturatie, met regels, foto's en de digitale handtekening erop.
-    [HttpGet("werkbonnen/{id:guid}/pdf")]
-    public async Task<IActionResult> Pdf(Guid id,
-        [FromServices] WerkbonPdfService pdfService, [FromServices] OfferteService offerteService)
+    // The job as pdf, also the frozen document that goes to the customer after validation (TS-09 L09).
+    async Task<(byte[] bytes, string naam)?> MaakPdf(Guid id, WerkbonPdfService pdfService, OfferteService offerteService)
     {
         var bon = await db.Werkbonnen.AsNoTracking()
             .Include(w => w.Project!).ThenInclude(p => p.Klant)
             .Include(w => w.Regels).Include(w => w.Fotos)
             .FirstOrDefaultAsync(w => w.Id == id && w.VerwijderdOp == null);
-        if (bon is null) return NotFound();
-
+        if (bon is null) return null;
         var namen = await LaadPlaatsers([bon]);
         var (bedrijf, _, _) = await offerteService.LaadSjabloonGegevens();
-
-        byte[]? handtekening = null;
+        byte[]? handtekening = null, handtekeningPlaatser = null;
         if (bon.KlanthandtekeningPad is not null)
             try { handtekening = await opslag.Download(Bucket, bon.KlanthandtekeningPad); } catch { }
-
+        if (bon.PlaatserHandtekeningPad is not null)
+            try { handtekeningPlaatser = await opslag.Download(Bucket, bon.PlaatserHandtekeningPad); } catch { }
         var fotos = new List<WerkbonPdfService.FotoBijlage>();
         foreach (var f in bon.Fotos.Where(f => f.VerwijderdOp == null).OrderBy(f => f.AangemaaktOp))
             try { fotos.Add(new(f.Moment, f.Bestandsnaam, await opslag.Download(Bucket, f.BestandPad))); } catch { }
-
-        // De contactpersoon van de klant hoort bij Tel op de bon. Die stond er
-        // nooit op, al bestaat het veld. Eerste contactpersoon met een nummer.
+        // De contactpersoon van de klant hoort bij Tel op de bon. Eerste contactpersoon met een nummer.
         string? contact = null;
         if (bon.Project?.KlantId is { } klantId)
         {
@@ -436,11 +486,102 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
                 .Select(c => new { c.Naam, c.Telefoon }).FirstOrDefaultAsync();
             if (cp is not null) contact = $"{cp.Naam} · {cp.Telefoon}";
         }
-
-        var bytes = pdfService.Genereer(bon, namen.GetValueOrDefault(bon.PlaatserId, "—"), bedrijf,
-            handtekening, fotos, contact: contact, bonOpmerking: bon.Opmerkingen);
+        var mensIds = await db.WerkbonMedewerkers.AsNoTracking().Where(x => x.WerkbonId == id).Select(x => x.MedewerkerId).ToListAsync();
+        var ploeg = await db.Medewerkers.AsNoTracking().Where(m => mensIds.Contains(m.Id)).Select(m => (m.Voornaam + " " + m.Naam).Trim()).ToListAsync();
+        var plaatser = ploeg.Count > 0 ? string.Join(", ", ploeg) : namen.GetValueOrDefault(bon.PlaatserId, "—");
+        var bytes = pdfService.Genereer(bon, plaatser, bedrijf, handtekening, fotos, contact: contact,
+            bonOpmerking: bon.OpmerkingKlant, handtekeningPlaatser: handtekeningPlaatser);
         var naam = $"LSB_{WerkbonPdfService.TypeTekst(bon).Replace(' ', '_')}_dossier_{bon.Project?.Nummer.ToString() ?? "onbekend"}.pdf";
-        return File(bytes, "application/pdf", naam);
+        return (bytes, naam);
+    }
+
+    // De werkbon als pdf: vervangt de papieren doorslagbon richting klant en facturatie.
+    // Een gevalideerde bon geeft altijd het bevroren document dat de klant kreeg.
+    [HttpGet("werkbonnen/{id:guid}/pdf")]
+    public async Task<IActionResult> Pdf(Guid id,
+        [FromServices] WerkbonPdfService pdfService, [FromServices] OfferteService offerteService)
+    {
+        var bevroren = await db.Werkbonnen.AsNoTracking().Where(w => w.Id == id && w.VerwijderdOp == null)
+            .Select(w => new { w.PdfPad, w.Type, w.PlaatsingNummer, nummer = w.Project!.Nummer }).FirstOrDefaultAsync();
+        if (bevroren is null) return NotFound();
+        if (bevroren.PdfPad is { } pad)
+            try { return File(await opslag.Download("documenten", pad), "application/pdf", Path.GetFileName(pad)); } catch { }
+        var pdf = await MaakPdf(id, pdfService, offerteService);
+        if (pdf is null) return NotFound();
+        return File(pdf.Value.bytes, "application/pdf", pdf.Value.naam);
+    }
+
+    // Valideren (Tom 10 dec, TS-09 L09): the fitter validates right after both signatures. The pdf is
+    // frozen with its sha256, mailed to the customer through the platform mailer and logged as
+    // communication. Agreement with reservation sends a notification to planning and the administrator.
+    [HttpPost("werkbonnen/{id:guid}/valideren")]
+    [VereistRol("montage", "planning")]
+    public async Task<IActionResult> Valideren(Guid id,
+        [FromServices] WerkbonPdfService pdfService, [FromServices] OfferteService offerteService, [FromServices] IEmailVerzender email)
+    {
+        var bon = await db.Werkbonnen.Include(w => w.Project!).ThenInclude(p => p.Klant)
+            .FirstOrDefaultAsync(w => w.Id == id && w.VerwijderdOp == null);
+        if (bon is null) return NotFound();
+        if (bon.Status != WerkbonStatus.KlantGetekend) return BadRequest(new { fout = "De klant heeft nog niet getekend." });
+        if (bon.GevalideerdOp is not null) return Ok(new { bon.Id, gevalideerd = true });
+        var pdf = await MaakPdf(id, pdfService, offerteService);
+        if (pdf is null) return NotFound();
+        var (bytes, naam) = pdf.Value;
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+        var pad = $"werkbonnen/{id}/{naam}";
+        try { await opslag.Upload("documenten", pad, bytes, "application/pdf"); } catch { pad = null!; }
+
+        // Recipient: the contact person marked to receive documents, otherwise the customer.
+        var klant = bon.Project?.Klant;
+        var persoon = await OfferteOntvanger.Gekozen(db, klant?.Id, null);
+        var aan = persoon?.Email ?? klant?.Email;
+        var aanspreking = persoon is not null ? (persoon.Voornaam ?? persoon.Naam)
+            : klant?.Type == KlantType.Particulier && !string.IsNullOrWhiteSpace(klant?.Voornaam) ? klant!.Voornaam : klant?.Naam;
+        var wat = WerkbonPdfService.TypeTekst(bon).ToLowerInvariant();
+        var wanneer = (bon.GeplandStart ?? bon.GetekendOp ?? DateTimeOffset.UtcNow).ToString("dd/MM/yyyy");
+        var onderwerp = $"Poortland werkbon {WerkbonPdfService.TypeTekst(bon)} dossier {bon.Project?.Nummer}";
+        var tekst = $"{(string.IsNullOrWhiteSpace(aanspreking) ? "Beste," : $"Beste {aanspreking!.Trim()},")}\n\n"
+            + $"Bedankt voor het vertrouwen. In bijlage vindt u de door u ondertekende werkbon van de {wat} op {wanneer}.\n\n"
+            + (bon.AkkoordVoorbehoud ? "U tekende onder voorbehoud. We nemen hierover zo snel mogelijk contact met u op.\n\n" : "")
+            + "Heeft u nog vragen? Laat het ons gerust weten.\n\nMet vriendelijke groeten,";
+        var status = CommunicatieStatus.Gelogd;
+        if (!string.IsNullOrWhiteSpace(aan))
+        {
+            await email.Verzend(aan!, onderwerp, $"{tekst}\n\n{EmailHandtekening.Tekst}", (bytes, naam), null, null, EmailHandtekening.Bericht(tekst));
+            status = CommunicatieStatus.Verzonden;
+        }
+        bon.PdfPad = pad; bon.PdfHash = hash;
+        bon.GevalideerdOp = DateTimeOffset.UtcNow; bon.GevalideerdDoor = claims.MedewerkerId;
+        db.Communicaties.Add(new Communicatie
+        {
+            KlantId = klant?.Id, ProjectId = bon.ProjectId, Onderwerp = onderwerp,
+            Inhoud = $"Aan: {aan ?? "geen e-mailadres bekend"}\n\n{tekst}\n\nsha256 {hash}", InhoudPad = pad,
+            VerzondenOp = DateTimeOffset.UtcNow, Status = status, AangemaaktDoor = claims.MedewerkerId
+        });
+        await db.SaveChangesAsync();
+
+        if (bon.AkkoordVoorbehoud)
+        {
+            var ontvangers = await db.MedewerkerRollen.AsNoTracking()
+                .Where(x => x.Rol == Rol.Planning || x.Rol == Rol.Beheerder).Select(x => x.MedewerkerId).Distinct().ToListAsync();
+            claims.VulAlsSysteem();
+            DbClaims.Wissel(db, claims);
+            foreach (var m in ontvangers)
+                db.Notificaties.Add(new Notificatie
+                {
+                    MedewerkerId = m, Type = "werkbon", Titel = $"Getekend onder voorbehoud · dossier {bon.Project?.Nummer}",
+                    Boodschap = bon.VoorbehoudTekst, EntiteitType = "project", EntiteitId = bon.ProjectId
+                });
+            await db.SaveChangesAsync();
+        }
+        return Ok(new { bon.Id, gevalideerd = true, verzonden = status == CommunicatieStatus.Verzonden, aan });
+    }
+
+    static byte[]? Png(string data)
+    {
+        var komma = data.IndexOf(',');
+        if (komma >= 0) data = data[(komma + 1)..];
+        try { var b = Convert.FromBase64String(data); return b.Length is 0 or > 2 * 1024 * 1024 ? null : b; } catch { return null; }
     }
 
     [HttpPost("werkbonnen/{id:guid}/naar-facturatie")]

@@ -69,7 +69,7 @@ public class WerkbonPdfService
 
     public byte[] Genereer(Werkbon bon, string plaatserNaam, Bedrijfsgegevens bedrijf,
         byte[]? handtekening, IReadOnlyList<FotoBijlage> fotos, string logoVariant = "kop",
-        string? contact = null, string? bonOpmerking = null)
+        string? contact = null, string? bonOpmerking = null, byte[]? handtekeningPlaatser = null)
     {
         var klant = bon.Project?.Klant;
         var klantPersoon = klant is null ? "" : ($"{klant.Voornaam} {klant.Naam}").Trim();
@@ -207,13 +207,19 @@ public class WerkbonPdfService
                                 + (r.Soort == "meerwerk" ? " — meerwerk" : "")
                                 + (r.AfwijkingVanStuklijst ? " — afwijking van stuklijst" : ""))
                                 .FontSize(8.5f).LineHeight(1.35f);
-                            rij.ConstantItem(34).AlignRight().Border(1).BorderColor(Inkt).Padding(2.5f)
-                                .AlignCenter().Text("OK").FontSize(7.5f).Bold();
+                            // Ticked in the field: OK filled in, or "nog uit te voeren" with the reason (TS-09 L09).
+                            var ok = r.Uitgevoerd;
+                            var nok = !r.Uitgevoerd && !string.IsNullOrWhiteSpace(r.NietUitgevoerdReden);
+                            rij.ConstantItem(34).AlignRight().Border(1).BorderColor(Inkt).Background(ok ? Inkt : Colors.Transparent).Padding(2.5f)
+                                .AlignCenter().Text("OK").FontSize(7.5f).Bold().FontColor(ok ? Colors.White : Inkt);
                             rij.ConstantItem(6);
-                            rij.ConstantItem(34).Border(1).BorderColor(Inkt).Padding(2.5f)
-                                .AlignCenter().Text("NOK").FontSize(7.5f).Bold();
+                            rij.ConstantItem(34).Border(1).BorderColor(Inkt).Background(nok ? Inkt : Colors.Transparent).Padding(2.5f)
+                                .AlignCenter().Text("NOK").FontSize(7.5f).Bold().FontColor(nok ? Colors.White : Inkt);
                         });
                     }
+                    foreach (var r in werken.Where(r => !r.Uitgevoerd && !string.IsNullOrWhiteSpace(r.NietUitgevoerdReden)))
+                        w.Item().PaddingTop(4).PaddingLeft(24).Text($"Nog uit te voeren: {r.Omschrijving} · {r.NietUitgevoerdReden}")
+                            .FontSize(7.5f).Italic().FontColor(Gedempt);
                     if (werken.Count == 0)
                         w.Item().PaddingTop(8).Text("—").FontSize(8.5f).FontColor(Vaag);
                 });
@@ -328,14 +334,29 @@ public class WerkbonPdfService
                         if (handtekening is not null)
                         {
                             k.Item().PaddingTop(3).MaxHeight(46).AlignLeft().Image(handtekening).FitHeight();
+                            if (bon.AkkoordVoorbehoud)
+                                k.Item().PaddingTop(2).Text($"Onder voorbehoud: {bon.VoorbehoudTekst}").FontSize(7).Bold().FontColor(Inkt);
+                            if (!string.IsNullOrWhiteSpace(bon.KlantOpmerking))
+                                k.Item().PaddingTop(2).Text($"Opmerking klant: {bon.KlantOpmerking}").FontSize(7).FontColor(Body);
                             k.Item().PaddingTop(2).Text(
-                                $"{klantPersoon} · digitaal getekend op {bon.GetekendOp:d/MM/yyyy 'om' HH:mm}"
+                                $"{(string.IsNullOrWhiteSpace(bon.KlantNaam) ? klantPersoon : bon.KlantNaam)} · digitaal getekend op {bon.GetekendOp:d/MM/yyyy 'om' HH:mm}"
                                 + (bon.GpsLat is not null ? $" · gps {bon.GpsLat:0.####}, {bon.GpsLon:0.####}" : ""))
                                 .FontSize(6.5f).FontColor(Vaag);
                         }
                         else k.Item().MinHeight(34);
                     });
-                    akkoord.RelativeItem();
+                    akkoord.ConstantItem(12);
+                    // The fitter signs too (Tom 10 dec, TS-09 L09).
+                    akkoord.RelativeItem().Border(1.4f).BorderColor(Inkt).Padding(9).MinHeight(64).Column(k =>
+                    {
+                        k.Item().Text("Voor Poortland, de plaatser · Pour Poortland, le poseur").FontSize(7.5f).Bold().FontColor(Gedempt);
+                        if (handtekeningPlaatser is not null)
+                        {
+                            k.Item().PaddingTop(3).MaxHeight(46).AlignLeft().Image(handtekeningPlaatser).FitHeight();
+                            k.Item().PaddingTop(2).Text($"{bon.PlaatserNaam ?? plaatserNaam} · {bon.GetekendOp:d/MM/yyyy 'om' HH:mm}").FontSize(6.5f).FontColor(Vaag);
+                        }
+                        else k.Item().MinHeight(34);
+                    });
                 });
             });
 

@@ -118,6 +118,8 @@ export interface WerkbonRegelRij {
   groep?: string; projectregelId?: string | null
   // A line of the job itself (from the Opdracht) with its tick (TS-09 L01).
   opdracht?: boolean; uitgevoerd?: boolean; uitgevoerdOp?: string | null
+  // Not done this time, with the reason the customer sees (TS-09 L09).
+  nietUitgevoerdReden?: string | null
 }
 export interface WerkbonMateriaal {
   id: string; rubriek: string; artikelCode?: string | null; omschrijving: string; aantal: number; groep: string
@@ -155,6 +157,10 @@ export interface WerkbonRij {
   geplandStart?: string | null; geplandEind?: string | null
   mensen?: { id: string; naam: string }[]
   materiaal?: WerkbonMateriaal[]
+  // Customer signature and validation (TS-09 L09).
+  opmerkingKlant?: string | null; klantNaam?: string | null; klantOpmerking?: string | null
+  akkoordVoorbehoud?: boolean; voorbehoudTekst?: string | null; plaatserNaam?: string | null
+  gevalideerdOp?: string | null; gevalideerd?: boolean
   regels: WerkbonRegelRij[]
   fotos: WerkbonFotoRij[]
 }

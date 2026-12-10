@@ -1,22 +1,20 @@
-import { Fragment, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Navigation, User } from 'lucide-react'
 import { clsx } from 'clsx'
 import { KlantKop, KopChip } from '../ContactHeader'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useSearch } from '@tanstack/react-router'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { api } from '../lib/api'
-import ArtikelKiezer, { eenheidKort, type ArtikelKeuze } from '../ArtikelKiezer'
 import { datum, leeg, weergaveNaam } from '../lib/formaat'
 import { inschattingTekst, type WerkbonMateriaal, type WerkbonRegelRij, type WerkbonRij } from '../lib/types'
 import { Badge, Invoer, Knop, LegeStaat, Melding, Modaal, PaginaKop, Paneel, Schakelaar, Selecteer, Selectievak, Th, Td, rijKlik } from '../ui'
+import KlantModus, { type Ondertekening } from '../veld/KlantModus'
+import MeldLijnen from '../veld/MeldLijnen'
 
 /* TS-09: het veldscherm van de plaatser. De eigen werkbonnen met het
    invulscherm (werken, materialen, meerwerk), foto's voor en na en de
    klanthandtekening op het scherm (FR-009, FR-012 en FR-013). */
 
-const soortTekst: Record<string, string> = {
-  uitgevoerd_werk: 'Uitgevoerd werk', materiaal: 'Materiaal', meerwerk: 'Meerwerk'
-}
 // De vier LSB types; plaatsingen zijn onbeperkt in aantal en het volgnummer
 // loopt per dossier op.
 const typeTekst: Record<string, string> = {
@@ -59,65 +57,16 @@ function perGroep<T extends { groep?: string }>(lijst: T[]) {
 export const werkbonTitel = (b: { type: string; plaatsingNummer?: number }) =>
   b.type === 'plaatsing' ? `Plaatsing ${b.plaatsingNummer ?? ''}`.trim() : (typeTekst[b.type] ?? b.type)
 
-/* Handtekeningvlak: tekenen met vinger, stylus of muis op een canvas. */
-function HandtekeningVlak({ bijKlaar, bijAnnuleer, bezig }:
-  { bijKlaar: (dataUrl: string) => void; bijAnnuleer: () => void; bezig: boolean }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const [getekend, zetGetekend] = useState(false)
-  const tekenen = useRef(false)
-
-  function positie(e: React.PointerEvent<HTMLCanvasElement>) {
-    const rect = e.currentTarget.getBoundingClientRect()
-    return { x: e.clientX - rect.left, y: e.clientY - rect.top }
-  }
-  function start(e: React.PointerEvent<HTMLCanvasElement>) {
-    tekenen.current = true
-    e.currentTarget.setPointerCapture(e.pointerId)
-    const ctx = e.currentTarget.getContext('2d')!
-    const { x, y } = positie(e)
-    ctx.beginPath(); ctx.moveTo(x, y)
-  }
-  function beweeg(e: React.PointerEvent<HTMLCanvasElement>) {
-    if (!tekenen.current) return
-    const ctx = e.currentTarget.getContext('2d')!
-    ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.strokeStyle = '#141C15'
-    const { x, y } = positie(e)
-    ctx.lineTo(x, y); ctx.stroke()
-    zetGetekend(true)
-  }
-  function stop() { tekenen.current = false }
-  function wis() {
-    const canvas = canvasRef.current!
-    canvas.getContext('2d')!.clearRect(0, 0, canvas.width, canvas.height)
-    zetGetekend(false)
-  }
-  return (
-    <div className="space-y-3">
-      <p className="text-sm text-inkt-muted">Laat de klant hieronder tekenen voor akkoord met de uitgevoerde werken.</p>
-      <canvas ref={canvasRef} width={520} height={200}
-        onPointerDown={start} onPointerMove={beweeg} onPointerUp={stop} onPointerLeave={stop}
-        className="w-full touch-none rounded-control border border-inkt/20 bg-white" />
-      <div className="flex items-center justify-between gap-2">
-        <Knop type="button" variant="ghost" onClick={wis}>Wissen</Knop>
-        <div className="flex gap-2">
-          <Knop type="button" variant="ghost" onClick={bijAnnuleer}>Annuleren</Knop>
-          <Knop type="button" variant="primair" disabled={!getekend || bezig}
-            onClick={() => bijKlaar(canvasRef.current!.toDataURL('image/png'))}>
-            {bezig ? 'Bezig…' : 'Bevestig handtekening'}
-          </Knop>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 export default function Veld() {
   const qc = useQueryClient()
   const [fout, zetFout] = useState<string>()
   // De planner komt hier binnen met ?bon=<id> vanuit het dossier. Die bon staat
   // niet in zijn eigen lijst, dus halen wij ze er apart bij.
   const zoek = useSearch({ strict: false }) as { bon?: string }
-  const [openId, zetOpenId] = useState<string | null>(zoek.bon ?? null)
+  // The open job lives in the address (?bon=), so Terug and the browser's back button return to the list (Tom 10 dec, TS-09 L05).
+  const navigeer = useNavigate()
+  const openId = zoek.bon ?? null
+  const zetOpenId = (id: string | null) => navigeer({ to: '/veld', search: id ? { bon: id } : {} })
   const { data: bonnen } = useQuery({ queryKey: ['werkbonnen-mijn'], queryFn: () => api.get<WerkbonRij[]>('/werkbonnen/mijn') })
   // Field staff start on yesterday to the day after tomorrow; planning and the administrator on everything (TS-09 L02).
   const { data: mij } = useQuery({ queryKey: ['mij'], queryFn: () => api.get<{ rollen: string[] }>('/medewerkers/mij'), staleTime: 5 * 60_000 })
@@ -145,38 +94,33 @@ export default function Veld() {
   // Job lines from the dossier versus what was reported in the field (TS-09 L01).
   const opdrachtLijnen: WerkbonRegelRij[] = (bon?.regels ?? []).filter(r => r.opdracht)
   const meldingen: WerkbonRegelRij[] = (bon?.regels ?? []).filter(r => !r.opdracht)
+  // Optimistic: the tick shows at once, the server follows; on an error it is put back (Tom 10 dec, TS-09 L06).
   const vink = useMutation({
-    mutationFn: (v: { id: string; uitgevoerd: boolean }) => api.put(`/werkbonregels/${v.id}/uitgevoerd`, { uitgevoerd: v.uitgevoerd }),
-    onSuccess: () => ververs(), onError: f => zetFout((f as Error).message)
+    mutationFn: (v: { id: string; uitgevoerd: boolean; reden?: string | null }) =>
+      api.put(`/werkbonregels/${v.id}/uitgevoerd`, { uitgevoerd: v.uitgevoerd, reden: v.reden ?? null }),
+    onMutate: async v => {
+      const zet = (b: WerkbonRij) => ({ ...b, regels: b.regels.map(r => r.id === v.id
+        ? { ...r, uitgevoerd: v.uitgevoerd, nietUitgevoerdReden: v.uitgevoerd ? null : (v.reden?.trim() || null) } : r) })
+      await qc.cancelQueries({ queryKey: ['werkbonnen-mijn'] }); await qc.cancelQueries({ queryKey: ['werkbon'] })
+      const lijstVoor = qc.getQueryData<WerkbonRij[]>(['werkbonnen-mijn'])
+      const losVoor = qc.getQueriesData<WerkbonRij>({ queryKey: ['werkbon'] })
+      qc.setQueryData<WerkbonRij[]>(['werkbonnen-mijn'], l => l?.map(b => b.regels.some(r => r.id === v.id) ? zet(b) : b))
+      qc.setQueriesData<WerkbonRij>({ queryKey: ['werkbon'] }, b => b && b.regels.some(r => r.id === v.id) ? zet(b) : b)
+      return { lijstVoor, losVoor }
+    },
+    onError: (f, _v, ctx) => {
+      if (ctx) { qc.setQueryData(['werkbonnen-mijn'], ctx.lijstVoor); for (const [k, d] of ctx.losVoor) qc.setQueryData(k, d) }
+      zetFout((f as Error).message)
+    }
   })
 
-  const wijzig = useMutation({
-    mutationFn: (deel: Record<string, unknown>) => api.patch(`/werkbonnen/${bon!.id}`, deel),
-    onSuccess: ververs, onError: bijFout
-  })
-  const [regelVorm, zetRegelVorm] = useState({ soort: 'uitgevoerd_werk', omschrijving: '', aantal: '', eenheid: '', afwijking: false })
-  // Een regel verwijst bij voorkeur naar de catalogus. Vrije tekst blijft
-  // mogelijk voor wat er niet in staat.
-  const [artikel, zetArtikel] = useState<ArtikelKeuze | null>(null)
-  const maakRegel = useMutation({
-    mutationFn: () => api.post(`/werkbonnen/${bon!.id}/regels`, {
-      soort: regelVorm.soort, omschrijving: regelVorm.omschrijving || artikel?.naam || '',
-      aantal: regelVorm.aantal !== '' ? Number(regelVorm.aantal) : null,
-      eenheid: regelVorm.eenheid || null,
-      afwijkingVanStuklijst: regelVorm.afwijking,
-      artikelId: artikel?.id ?? null
-    }),
-    onSuccess: () => {
-      ververs()
-      zetRegelVorm({ soort: 'uitgevoerd_werk', omschrijving: '', aantal: '', eenheid: '', afwijking: false })
-      zetArtikel(null)
-    },
-    onError: bijFout
-  })
-  const verwijderRegel = useMutation({
-    mutationFn: (id: string) => api.del(`/werkbonregels/${id}`),
-    onSuccess: ververs, onError: bijFout
-  })
+  // A line not done this time gets a reason (Tom 10 dec, TS-09 L09).
+  const [redenVoor, zetRedenVoor] = useState<string | null>(null)
+  const [redenTekst, zetRedenTekst] = useState('')
+  function bewaarReden(id: string) {
+    vink.mutate({ id, uitgevoerd: false, reden: redenTekst })
+    zetRedenVoor(null)
+  }
   const fotoRef = useRef<HTMLInputElement>(null)
   const [fotoMoment, zetFotoMoment] = useState<'voor' | 'na'>('voor')
   const uploadFoto = useMutation({
@@ -199,26 +143,64 @@ export default function Veld() {
   })
   const afronden = useMutation({
     mutationFn: () => api.post(`/werkbonnen/${bon!.id}/afronden`, {}),
-    onSuccess: ververs, onError: bijFout
+    onSuccess: () => { ververs(); zetFotoVraag(false) }, onError: f => { zetFotoVraag(false); bijFout(f) }
   })
-  const [tekenOpen, zetTekenOpen] = useState(false)
-  const tekenen = useMutation({
-    mutationFn: (dataUrl: string) => api.post(`/werkbonnen/${bon!.id}/tekenen`, { handtekeningPng: dataUrl }),
-    onSuccess: () => { ververs(); zetTekenOpen(false) },
-    onError: bijFout
+  // No photos is allowed but asked once (Tom 10 dec, TS-09 L09).
+  const [fotoVraag, zetFotoVraag] = useState(false)
+  const rondAf = () => bon!.fotos.length === 0 ? zetFotoVraag(true) : afronden.mutate()
+  // Customer mode: the customer signs, the fitter signs and validates; the pdf goes to the customer (TS-09 L09).
+  const [klantModus, zetKlantModus] = useState(false)
+  const [modusFout, zetModusFout] = useState<string>()
+  const [ok, zetOk] = useState<string>()
+  const meldVerzonden = (r: { verzonden?: boolean; aan?: string | null }) => zetOk(r.verzonden
+    ? `Werkbon gevalideerd en als pdf gemaild naar ${r.aan}.`
+    : 'Werkbon gevalideerd. Er is geen e-mailadres van de klant bekend; de bon staat in het dossier.')
+  const onderteken = useMutation({
+    mutationFn: async (o: Ondertekening) => {
+      if (bon!.status === 'uitgevoerd') await api.post(`/werkbonnen/${bon!.id}/tekenen`, o)
+      return api.post<{ verzonden?: boolean; aan?: string | null }>(`/werkbonnen/${bon!.id}/valideren`, {})
+    },
+    onMutate: () => zetModusFout(undefined),
+    onSuccess: r => { ververs(); zetKlantModus(false); meldVerzonden(r) },
+    onError: f => { ververs(); zetModusFout((f as Error).message) }
+  })
+  const valideer = useMutation({
+    mutationFn: () => api.post<{ verzonden?: boolean; aan?: string | null }>(`/werkbonnen/${bon!.id}/valideren`, {}),
+    onSuccess: r => { ververs(); meldVerzonden(r) }, onError: bijFout
   })
 
-  const [urenVorm, zetUrenVorm] = useState({ begin: '', einde: '', opmerkingen: '' })
+  const [urenVorm, zetUrenVorm] = useState({ begin: '', einde: '', opmerkingen: '', opmerkingKlant: '' })
+  // Autosave for hours and remarks, no button (Tom 10 dec, TS-09 L08): fill the form from the job when it
+  // opens, then save 700 ms after the last change; the last saved values are the baseline.
+  const basis = useRef('')
+  const [bewaard, zetBewaard] = useState<'' | 'bezig' | 'ok'>('')
+  useEffect(() => {
+    if (!bon) return
+    const v = { begin: bon.urenBegin?.slice(0, 5) ?? '', einde: bon.urenEinde?.slice(0, 5) ?? '', opmerkingen: bon.opmerkingen ?? '', opmerkingKlant: bon.opmerkingKlant ?? '' }
+    zetUrenVorm(v); basis.current = JSON.stringify(v); zetBewaard('')
+  }, [bon?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const autosave = useMutation({
+    mutationFn: (v: typeof urenVorm) => api.patch(`/werkbonnen/${bon!.id}`, { urenBegin: v.begin || null, urenEinde: v.einde || null, opmerkingen: v.opmerkingen, opmerkingKlant: v.opmerkingKlant }),
+    onMutate: () => zetBewaard('bezig'),
+    onSuccess: (_r, v) => { basis.current = JSON.stringify(v); zetBewaard('ok') },
+    onError: f => { zetBewaard(''); zetFout((f as Error).message) }
+  })
+  useEffect(() => {
+    if (!bon || !(bon.status === 'open' || bon.status === 'uitgevoerd')) return
+    if (JSON.stringify(urenVorm) === basis.current) return
+    const t = window.setTimeout(() => autosave.mutate(urenVorm), 700)
+    return () => window.clearTimeout(t)
+  }, [urenVorm]) // eslint-disable-line react-hooks/exhaustive-deps
   function openBon(b: WerkbonRij) {
     zetOpenId(b.id)
-    zetUrenVorm({ begin: b.urenBegin ?? '', einde: b.urenEinde ?? '', opmerkingen: b.opmerkingen ?? '' })
     zetFout(undefined)
   }
 
   return (
     <>
-      <PaginaKop titel="Werkbonnen" />
+      {!bon && <PaginaKop titel="Werkbonnen" />}
       {fout && <div className="mb-4"><Melding soort="fout">{fout}</Melding></div>}
+      {ok && <div className="mb-4"><Melding soort="ok" onSluit={() => zetOk(undefined)}>{ok}</Melding></div>}
 
       {!bon ? (
         <>
@@ -261,21 +243,25 @@ export default function Veld() {
       ) : (
         <div className="space-y-6">
           <div className="flex items-center justify-between">
-            <Knop variant="ghost" onClick={() => zetOpenId(null)}>← Alle werkbonnen</Knop>
+            {/* No separate back button: Terug at the top returns to the list (TS-09 L05). */}
+            <span />
             <div className="flex items-center gap-3">
               <Badge status={bon.status} />
               <Knop variant="neutraal" onClick={() => api.download(`/werkbonnen/${bon.id}/pdf`).catch(bijFout)}>PDF</Knop>
               {bon.status === 'open' && (
-                <Knop variant="secundair" onClick={() => afronden.mutate()} disabled={afronden.isPending}>Werken afronden</Knop>
+                <Knop variant="secundair" onClick={rondAf} disabled={afronden.isPending}>Werken afronden</Knop>
               )}
               {bon.status === 'uitgevoerd' && (
-                <Knop variant="primair" onClick={() => zetTekenOpen(true)}>Klant laat tekenen ↗</Knop>
+                <Knop variant="primair" onClick={() => { zetModusFout(undefined); zetKlantModus(true) }}>Klant laten tekenen</Knop>
+              )}
+              {bon.status === 'klantGetekend' && !bon.gevalideerd && (
+                <Knop variant="primair" onClick={() => valideer.mutate()} disabled={valideer.isPending}>{valideer.isPending ? 'Bezig…' : 'Valideren en versturen'}</Knop>
               )}
             </div>
           </div>
 
           {/* Dezelfde contactkop als op het dossier (SSOT). */}
-          {bon.project?.id && <KlantKop projectId={bon.project.id}
+          {bon.project?.id && <KlantKop projectId={bon.project.id} alleenLezen
             links={<KopChip>{bon.project.nummer ? `Dossier ${bon.project.nummer}` : 'Dossier'}</KopChip>} />}
           {/* Project banner like in the dossier: project, address with route, job type, planned moment and people (Tom 10 dec, TS-09 L01). */}
           <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-card bg-bronze-600 px-5 py-4">
@@ -297,7 +283,7 @@ export default function Veld() {
             <div className="flex flex-wrap items-start gap-x-8 gap-y-3 text-sm">
               <div>
                 <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#F1E6CF]">Gepland</div>
-                <div className="mt-0.5 font-semibold capitalize text-white">{geplandTekst(bon)}</div>
+                <div className="mt-0.5 font-semibold text-white">{geplandTekst(bon)}</div>
               </div>
               <div>
                 <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#F1E6CF]">Op deze bon</div>
@@ -316,6 +302,8 @@ export default function Veld() {
             </div>
           </div>
 
+          {/* Opdracht and Uren en opmerkingen side by side on a wide screen (Tom 10 dec, TS-09 L07). */}
+          <div className="grid items-start gap-6 lg:grid-cols-2">
           {/* The job itself: the same way for placement, repair, maintenance and automation (TS-09 L01). */}
           <Paneel titel={`Opdracht (${opdrachtLijnen.length})`} actie={opdrachtLijnen.length > 0 && (
             <span className="text-sm text-inkt-muted">{opdrachtLijnen.filter(r => r.uitgevoerd).length} van {opdrachtLijnen.length} uitgevoerd</span>
@@ -327,12 +315,32 @@ export default function Veld() {
                     {perGroep(opdrachtLijnen).length > 1 && <div className="mb-1 px-1 text-xs font-bold uppercase tracking-wider text-bronze-600">{g.groep}</div>}
                     <ul className="space-y-1.5">
                       {g.items.map(r => (
-                        <li key={r.id} className={clsx('flex items-center gap-3 rounded-control border px-3 py-2 text-sm transition-colors',
-                          r.uitgevoerd ? 'border-olive-500/30 bg-olive-500/[.07]' : 'border-inkt/[.07] bg-vlak-surface')}>
-                          <Selectievak checked={!!r.uitgevoerd} onChange={v => { if (bewerkbaar) vink.mutate({ id: r.id, uitgevoerd: v }) }}>
-                            <span className={clsx(r.uitgevoerd && 'text-inkt-muted line-through decoration-inkt/30')}>{r.omschrijving}</span>
-                          </Selectievak>
-                          {r.aantal != null && r.aantal !== 1 && <span className="ml-auto text-inkt-muted">{r.aantal} {leeg(r.eenheid)}</span>}
+                        <li key={r.id} className={clsx('rounded-control border px-3 py-2 text-sm transition-colors',
+                          r.uitgevoerd ? 'border-olive-500/30 bg-olive-500/[.07]'
+                            : r.nietUitgevoerdReden ? 'border-bronze-500/30 bg-bronze-500/[.06]' : 'border-inkt/[.07] bg-vlak-surface')}>
+                          <div className="flex items-center gap-3">
+                            <Selectievak checked={!!r.uitgevoerd} onChange={v => { if (bewerkbaar) vink.mutate({ id: r.id, uitgevoerd: v }) }}>
+                              <span className={clsx(r.uitgevoerd && 'text-inkt-muted line-through decoration-inkt/30')}>{r.omschrijving}</span>
+                            </Selectievak>
+                            <span className="ml-auto flex items-center gap-2">
+                              {r.aantal != null && r.aantal !== 1 && <span className="text-inkt-muted">{r.aantal} {leeg(r.eenheid)}</span>}
+                              {bewerkbaar && !r.uitgevoerd && redenVoor !== r.id && (
+                                <button type="button" onClick={() => { zetRedenVoor(r.id); zetRedenTekst(r.nietUitgevoerdReden ?? '') }}
+                                  className="focusring rounded-control px-2 py-0.5 text-xs font-semibold text-bronze-600 hover:bg-bronze-500/10">
+                                  {r.nietUitgevoerdReden ? 'Reden wijzigen' : 'Niet uitgevoerd'}</button>
+                              )}
+                            </span>
+                          </div>
+                          {redenVoor === r.id ? (
+                            <form className="mt-2 flex items-center gap-2" onSubmit={e => { e.preventDefault(); bewaarReden(r.id) }}>
+                              <Invoer autoFocus className="flex-1" aria-label="Reden" value={redenTekst} onChange={e => zetRedenTekst(e.target.value)}
+                                placeholder="Waarom niet uitgevoerd? Bv. paal niet geleverd" />
+                              <Knop type="submit" variant="secundair" className="h-10">Bewaren</Knop>
+                              <Knop type="button" variant="ghost" className="h-10" onClick={() => zetRedenVoor(null)}>Annuleren</Knop>
+                            </form>
+                          ) : !r.uitgevoerd && r.nietUitgevoerdReden && (
+                            <p className="mt-1 pl-7 text-xs text-bronze-600">Nog uit te voeren · {r.nietUitgevoerdReden}</p>
+                          )}
                         </li>
                       ))}
                     </ul>
@@ -341,6 +349,23 @@ export default function Veld() {
               </div>
             )}
           </Paneel>
+
+          <Paneel titel="Uren en opmerkingen" actie={bewaard && (
+            <span className="text-xs text-inkt-muted">{bewaard === 'bezig' ? 'Bewaren…' : 'Bewaard ✓'}</span>
+          )}>
+            {bewerkbaar && (
+              <form className="grid grid-cols-2 items-end gap-4" onSubmit={e => e.preventDefault()}>
+                <Invoer label="Uren begin" optioneel type="time" value={urenVorm.begin} onChange={e => zetUrenVorm({ ...urenVorm, begin: e.target.value })} />
+                <Invoer label="Uren einde" optioneel type="time" value={urenVorm.einde} onChange={e => zetUrenVorm({ ...urenVorm, einde: e.target.value })} />
+                <Invoer label="Interne opmerkingen" optioneel className="col-span-2" value={urenVorm.opmerkingen}
+                  onChange={e => zetUrenVorm({ ...urenVorm, opmerkingen: e.target.value })} />
+                <Invoer label="Opmerking voor de klant · komt op de bon" optioneel className="col-span-2" value={urenVorm.opmerkingKlant}
+                  onChange={e => zetUrenVorm({ ...urenVorm, opmerkingKlant: e.target.value })} />
+              </form>
+            )}
+            {!bewerkbaar && bon.opmerkingen && <p className="mt-3 text-sm text-inkt-body">{bon.opmerkingen}</p>}
+          </Paneel>
+          </div>
 
           {/* What goes along: article lines with their product sheet, per (sub)project (TS-09 L01). */}
           {(bon.materiaal?.length ?? 0) > 0 && (
@@ -372,88 +397,10 @@ export default function Veld() {
             </Paneel>
           )}
 
-          <Paneel titel="Uren en opmerkingen">
-            {bewerkbaar && (
-              <form className="grid grid-cols-3 items-end gap-4"
-                onSubmit={e => { e.preventDefault(); wijzig.mutate({ urenBegin: urenVorm.begin || null, urenEinde: urenVorm.einde || null, opmerkingen: urenVorm.opmerkingen }) }}>
-                <Invoer label="Uren begin" optioneel type="time" value={urenVorm.begin} onChange={e => zetUrenVorm({ ...urenVorm, begin: e.target.value })} />
-                <Invoer label="Uren einde" optioneel type="time" value={urenVorm.einde} onChange={e => zetUrenVorm({ ...urenVorm, einde: e.target.value })} />
-                <Knop variant="secundair" disabled={wijzig.isPending}>{wijzig.isPending ? 'Bezig…' : 'Uren bewaren'}</Knop>
-                <Invoer label="Opmerkingen" optioneel className="col-span-3" value={urenVorm.opmerkingen}
-                  onChange={e => zetUrenVorm({ ...urenVorm, opmerkingen: e.target.value })} />
-              </form>
-            )}
-            {!bewerkbaar && bon.opmerkingen && <p className="mt-3 text-sm text-inkt-body">{bon.opmerkingen}</p>}
-          </Paneel>
 
+          {/* One line per report: Materiaal with a quantity, or Meerwerk (Tom 10 dec, TS-09 L10). */}
           <Paneel titel="Terugmelden: meerwerk en materiaal">
-            {meldingen.length === 0 ? (
-              <p className="text-sm text-inkt-muted">Nog niets gemeld. Meerwerk, extra materiaal of afwijkingen van de stuklijst noteer je hieronder.</p>
-            ) : (
-              <ul className="space-y-1.5 text-sm">
-                {meldingen.map((r, i) => (
-                  <Fragment key={r.id}>
-                  {/* Kop per (sub)project als de bon lijnen van meer dan een groep heeft (Tom 7 dec). */}
-                  {new Set(meldingen.map(x => x.groep)).size > 1 && r.groep !== meldingen[i - 1]?.groep && (
-                    <li className={clsx('px-1 text-xs font-bold uppercase tracking-wider text-bronze-600', i > 0 && 'pt-3')}>{r.groep}</li>
-                  )}
-                  <li className="flex items-center justify-between gap-3 rounded-control border border-inkt/[.07] bg-vlak-surface px-3 py-1.5">
-                    <span>
-                      <span className="mr-2 rounded-chip bg-bronze-500/15 px-1.5 py-0.5 text-xs font-semibold text-bronze-600">{soortTekst[r.soort]}</span>
-                      {r.artikelCode && <span className="mr-1.5 font-mono text-xs text-inkt-muted">{r.artikelCode}</span>}
-                      {r.omschrijving}
-                      {r.aantal != null && <span className="text-inkt-muted"> · {r.aantal} {leeg(r.eenheid)}</span>}
-                      {r.afwijkingVanStuklijst && <span className="ml-2 text-xs font-semibold text-corten-600">afwijking van stuklijst</span>}
-                    </span>
-                    {bewerkbaar && (
-                      <button type="button" className="focusring text-corten-600" aria-label="Verwijderen"
-                        onClick={() => verwijderRegel.mutate(r.id)}>×</button>
-                    )}
-                  </li>
-                  </Fragment>
-                ))}
-              </ul>
-            )}
-            {bewerkbaar && (
-              <form className="mt-4 space-y-3 border-t border-inkt/[.06] pt-4"
-                onSubmit={e => { e.preventDefault(); maakRegel.mutate() }}>
-                <div className="grid grid-cols-4 gap-3">
-                  <Selecteer label="Soort" value={regelVorm.soort} onChange={e => zetRegelVorm({ ...regelVorm, soort: e.target.value })}>
-                    <option value="uitgevoerd_werk">Uitgevoerd werk</option>
-                    <option value="materiaal">Materiaal</option>
-                    <option value="meerwerk">Meerwerk</option>
-                  </Selecteer>
-                  <div className="col-span-3">
-                    <ArtikelKiezer waarde={artikel} label="Artikel uit de catalogus"
-                      onKies={a => {
-                        zetArtikel(a)
-                        if (a) zetRegelVorm(v => ({
-                          ...v,
-                          omschrijving: v.omschrijving || a.naam,
-                          eenheid: v.eenheid || eenheidKort[a.eenheid]
-                        }))
-                      }} />
-                  </div>
-                </div>
-                <Invoer label="Omschrijving" value={regelVorm.omschrijving}
-                  placeholder={artikel ? artikel.naam : 'Wat is er gedaan of geleverd'}
-                  onChange={e => zetRegelVorm({ ...regelVorm, omschrijving: e.target.value })} />
-                <div className="flex items-end gap-3">
-                  <Invoer label="Aantal" optioneel type="number" step="0.01" className="w-28" value={regelVorm.aantal}
-                    onChange={e => zetRegelVorm({ ...regelVorm, aantal: e.target.value })} />
-                  <Invoer label="Eenheid" optioneel placeholder="stuk, m, u…" className="w-32" value={regelVorm.eenheid}
-                    onChange={e => zetRegelVorm({ ...regelVorm, eenheid: e.target.value })} />
-                  {regelVorm.soort === 'materiaal' && (
-                    <Selectievak checked={regelVorm.afwijking} onChange={v => zetRegelVorm({ ...regelVorm, afwijking: v })}>
-                      Afwijking van de stuklijst
-                    </Selectievak>
-                  )}
-                  <Knop variant="secundair" className="ml-auto" disabled={maakRegel.isPending || (!regelVorm.omschrijving.trim() && !artikel)}>
-                    Toevoegen
-                  </Knop>
-                </div>
-              </form>
-            )}
+            <MeldLijnen bonId={bon.id} meldingen={meldingen} bewerkbaar={bewerkbaar} bijFout={bijFout} bijGewijzigd={ververs} />
           </Paneel>
 
           <Paneel titel="Foto's voor en na" actie={bewerkbaar && (
@@ -486,18 +433,27 @@ export default function Veld() {
           </Paneel>
 
           {bon.handtekeningUrl && (
-            <Paneel titel="Klanthandtekening">
+            <Paneel titel="Klanthandtekening" actie={<span className="text-sm text-inkt-muted">{bon.gevalideerd ? `Gevalideerd ${datum(bon.gevalideerdOp!)}` : 'Nog niet gevalideerd'}</span>}>
               <img src={bon.handtekeningUrl} alt="Handtekening van de klant" className="h-28 rounded-control border border-inkt/10 bg-white" />
+              <p className="mt-2 text-sm text-inkt-body">{[bon.klantNaam, bon.getekendOp && datum(bon.getekendOp)].filter(Boolean).join(' · ')}</p>
+              {bon.akkoordVoorbehoud && <p className="mt-1 text-sm font-semibold text-corten-600">Onder voorbehoud: {bon.voorbehoudTekst}</p>}
+              {bon.klantOpmerking && <p className="mt-1 text-sm text-inkt-body">Opmerking klant: {bon.klantOpmerking}</p>}
             </Paneel>
           )}
         </div>
       )}
 
-      <Modaal open={tekenOpen} titel="Akkoord van de klant" onSluit={() => zetTekenOpen(false)}>
-        <HandtekeningVlak bezig={tekenen.isPending}
-          bijKlaar={dataUrl => tekenen.mutate(dataUrl)}
-          bijAnnuleer={() => zetTekenOpen(false)} />
+      <Modaal open={fotoVraag} titel="Geen foto's" onSluit={() => zetFotoVraag(false)}>
+        <p className="text-sm text-inkt-body">Je hebt geen foto's toegevoegd. Ben je zeker dat je verder wil zonder foto's?</p>
+        <div className="mt-5 flex justify-end gap-2">
+          <Knop variant="ghost" onClick={() => { zetFotoVraag(false); fotoRef.current?.click() }}>Foto toevoegen</Knop>
+          <Knop variant="primair" onClick={() => afronden.mutate()} disabled={afronden.isPending}>{afronden.isPending ? 'Bezig…' : 'Toch afronden'}</Knop>
+        </div>
       </Modaal>
+      {klantModus && bon && (
+        <KlantModus bon={bon} titel={werkbonTitel(bon)} gepland={geplandTekst(bon)} bezig={onderteken.isPending} fout={modusFout}
+          bijSluit={() => zetKlantModus(false)} bijValideer={o => onderteken.mutate(o)} />
+      )}
     </>
   )
 }
