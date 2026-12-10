@@ -252,9 +252,11 @@ export function TekstVak({ label, optioneel, className, id, onInvalid, onInput, 
 /* Zwevend paneel voor elke keuzelijst (Tom 6 dec: lijsten zaten vast achter het
    kader). Het hangt via een portaal boven de pagina op een vaste plek onder het
    anker, of erboven als er onderaan te weinig plaats is, en volgt bij scrollen. */
-export function Zwevend({ anker, open, paneel, uitlijning = 'links', breedte, maxHoogte = 320, className, children }: {
+export function Zwevend({ anker, open, paneel, uitlijning = 'links', breedte, minBreedte, maxHoogte = 320, className, children }: {
   anker: React.RefObject<HTMLElement | null>; open: boolean; paneel?: React.Ref<HTMLDivElement>
   uitlijning?: 'links' | 'rechts'; breedte?: number; maxHoogte?: number; className?: string; children: ReactNode
+  // Het paneel mag breder zijn dan het veld (bv. de RAL-kiezer, Tom 10 dec); het veld zelf blijft even breed.
+  minBreedte?: number
 }) {
   const [plek, zetPlek] = useState<React.CSSProperties | null>(null)
   useLayoutEffect(() => {
@@ -262,7 +264,7 @@ export function Zwevend({ anker, open, paneel, uitlijning = 'links', breedte, ma
     const meet = () => {
       const r = anker.current?.getBoundingClientRect()
       if (!r) return
-      const w = breedte ?? r.width
+      const w = Math.min(Math.max(breedte ?? r.width, minBreedte ?? 0), window.innerWidth - 16)
       const onder = window.innerHeight - r.bottom - 12
       const boven = r.top - 12
       const naarBoven = onder < Math.min(maxHoogte, 200) && boven > onder
@@ -278,7 +280,7 @@ export function Zwevend({ anker, open, paneel, uitlijning = 'links', breedte, ma
     window.addEventListener('scroll', meet, true)
     window.addEventListener('resize', meet)
     return () => { window.removeEventListener('scroll', meet, true); window.removeEventListener('resize', meet) }
-  }, [open, anker, uitlijning, breedte, maxHoogte])
+  }, [open, anker, uitlijning, breedte, minBreedte, maxHoogte])
   if (!open || !plek) return null
   return createPortal(
     <div ref={paneel} data-zwevend style={{ ...plek, zIndex: 70 }} className={clsx('overflow-y-auto rounded-control border border-inkt/10 bg-vlak-surface py-1 shadow-lg', className)}>

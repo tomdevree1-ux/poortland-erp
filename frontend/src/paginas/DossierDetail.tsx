@@ -11,7 +11,7 @@ import type { Klant, MedewerkerKeuze, Offerte, Signature, Onderdeel, OnderdeelSt
 import { faseTekst } from './Planning'
 import { groepeerVersies } from '../lib/offertes'
 import OfferteRijActies, { SignatureLabel } from './offerte/OfferteRijActies'
-import { ChevronDown, Pencil } from 'lucide-react'
+import { ArrowRightLeft, ChevronDown, Pencil } from 'lucide-react'
 import { werkbonTitel } from './Veld'
 import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PlusKnop, PotloodKnop, Selecteer, Selectievak, Th, Td, VuilbakKnop, rijKlik, statusTekst } from '../ui'
 import ProductieTab from './dossier/ProductieTab'
@@ -444,18 +444,27 @@ export default function DossierDetail() {
                           <Td><span className="flex flex-wrap items-center gap-1.5"><Badge status={o.status} />{!raming && <SignatureLabel signature={o.signature} quoteId={o.id} />}</span></Td>
                           <Td className="whitespace-nowrap">
                             {raming
-                              ? (oud ? null : off
-                                ? <button type="button" className="font-semibold text-bronze-600 hover:underline"
-                                    onClick={e => { e.stopPropagation(); navigeer({ to: '/offertes/$offerteId', params: { offerteId: off.id } }) }}>Bekijk {off.nummer}</button>
+                              ? (oud || !off ? leeg(null)
                                 : <button type="button" className="font-semibold text-bronze-600 hover:underline"
-                                    onClick={e => { e.stopPropagation(); zetOmzetten(o) }}>Omzetten naar offerte</button>)
+                                    onClick={e => { e.stopPropagation(); navigeer({ to: '/offertes/$offerteId', params: { offerteId: off.id } }) }}>Bekijk {off.nummer}</button>)
                               : ord ? <>{datum(ord.datumGoedkeuring)} · <Badge status={ord.status} /></> : leeg(null)}
                           </Td>
                           <Td rechts>{euro(o.totaalExclBtw)}</Td>
                           {/* Bewerken, pdf, verzenden, akkoord (enkel offerte) en nieuwe versie (Tom 7 dec). */}
                           <Td className="w-px whitespace-nowrap">
+                            <span className="inline-flex items-center">
+                            {/* Omzetten als icoon (Tom 10 dec, TS-05 L35); grijs zodra omgezet. */}
+                            {raming && !oud && (
+                              <button type="button" aria-disabled={!!off || undefined} onClick={e => { e.stopPropagation(); if (!off) zetOmzetten(o) }}
+                                title={off ? `Reeds omgezet naar prijsofferte ${off.nummer}` : 'Omzetten naar offerte'}
+                                aria-label={off ? `Reeds omgezet naar prijsofferte ${off.nummer}` : 'Omzetten naar offerte'}
+                                className="focusring flex h-8 w-8 items-center justify-center rounded-control text-inkt-muted hover:bg-bronze-500/10 hover:text-bronze-600 aria-disabled:cursor-not-allowed aria-disabled:text-inkt-faint aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-inkt-faint">
+                                <ArrowRightLeft size={15} strokeWidth={1.8} />
+                              </button>
+                            )}
                             <OfferteRijActies offerte={o} raming={raming}
                               onGewijzigd={() => qc.invalidateQueries({ queryKey: ['dossier-financieel', dossierId] })} />
+                            </span>
                           </Td>
                         </tr>
                       )
@@ -471,7 +480,7 @@ export default function DossierDetail() {
               <div className="space-y-4 text-sm">
                 <p className="text-inkt-body">
                   Van <span className="font-semibold text-inkt">{omzetten.nummer} versie {omzetten.versieOfferte}</span> maak je een offerte met een eigen
-                  nummer. Projecten, subprojecten, lijnen, prijzen, kortingen, foto's, bijlagen en opmerking gaan mee; daarna pas je de offerte vrij aan.
+                  nummer.
                   De prijsraming blijft bestaan en blijft los bewerkbaar. Omzetten kan één keer.
                 </p>
                 <div className="flex justify-end gap-2">

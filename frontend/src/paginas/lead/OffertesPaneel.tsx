@@ -76,6 +76,15 @@ export default function OffertesPaneel({ soort, maakPad, offertes, magMaken, onF
               <li key={laatste.nummer}>
                 <div className="flex items-center gap-1">
                   {lijn(laatste)}
+                  {/* Omzetten als icoon voor het potlood (Tom 10 dec, TS-05 L35); grijs zodra omgezet. */}
+                  {raming && magMaken && (
+                    <button type="button" aria-disabled={!!offerte || undefined} onClick={() => { if (!offerte) zetOmzetten(laatste) }}
+                      title={offerte ? `Reeds omgezet naar prijsofferte ${offerte.nummer}` : 'Omzetten naar offerte'}
+                      aria-label={offerte ? `Reeds omgezet naar prijsofferte ${offerte.nummer}` : 'Omzetten naar offerte'}
+                      className="focusring flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-inkt-muted hover:bg-bronze-500/10 hover:text-bronze-600 aria-disabled:cursor-not-allowed aria-disabled:text-inkt-faint aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-inkt-faint">
+                      <ArrowRightLeft size={15} strokeWidth={1.8} />
+                    </button>
+                  )}
                   <OfferteRijActies offerte={laatste} magBewerken={magMaken} raming={raming} onGewijzigd={onGewijzigd} />
                   {ouder.length > 0 ? (
                     <button type="button" onClick={() => zetUitgeklapt(isOpen ? null : laatste.nummer)}
@@ -86,16 +95,12 @@ export default function OffertesPaneel({ soort, maakPad, offertes, magMaken, onF
                     </button>
                   ) : <span className="w-8 shrink-0" />}
                 </div>
-                {/* Omzetten kan één keer per raming; daarna Bekijk offerte (Tom 9 dec). */}
-                {raming && (
+                {/* Omzetten kan één keer per raming; daarna enkel nog Bekijk offerte (Tom 9 en 10 dec). */}
+                {raming && offerte && (
                   <div className="-mt-1 mb-2 flex justify-end pr-9">
-                    {offerte
-                      ? <button type="button" onClick={() => naar(offerte.id)}
-                          className="focusring rounded-control px-2 py-1 text-xs font-semibold text-bronze-600 hover:bg-bronze-500/10">
-                          Bekijk offerte {offerte.nummer} ↗</button>
-                      : magMaken && <button type="button" onClick={() => zetOmzetten(laatste)}
-                          className="focusring inline-flex items-center gap-1.5 rounded-control px-2 py-1 text-xs font-semibold text-bronze-600 hover:bg-bronze-500/10">
-                          <ArrowRightLeft size={13} />Omzetten naar offerte</button>}
+                    <button type="button" onClick={() => naar(offerte.id)}
+                      className="focusring rounded-control px-2 py-1 text-xs font-semibold text-bronze-600 hover:bg-bronze-500/10">
+                      Bekijk offerte {offerte.nummer} ↗</button>
                   </div>
                 )}
                 {isOpen && (
@@ -113,7 +118,7 @@ export default function OffertesPaneel({ soort, maakPad, offertes, magMaken, onF
           <div className="space-y-4 text-sm">
             <p className="text-inkt-body">
               Van <span className="font-semibold text-inkt">{omzetten.nummer} versie {omzetten.versieOfferte}</span> maak je een offerte met een eigen
-              nummer. Projecten, subprojecten, lijnen, prijzen, kortingen, foto's, bijlagen en opmerking gaan mee; daarna pas je de offerte vrij aan.
+              nummer.
               De prijsraming blijft bestaan en blijft los bewerkbaar. Omzetten kan één keer.
             </p>
             <div className="flex justify-end gap-2">

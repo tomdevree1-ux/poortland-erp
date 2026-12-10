@@ -258,7 +258,7 @@ public class OffertePdfService
                                 .Text(naam).FontSize(8.5f).Bold().FontColor(BronsDiep);
                             foreach (var r in groep) Regel(r, $"{nummer++}");
                             tabel.Cell().ColumnSpan(6).PaddingVertical(5).AlignRight()
-                                .Text($"Totaal {naam} excl. btw").FontSize(7.8f).FontColor(Gedempt);
+                                .Text($"Subtotaal {naam} excl. btw").FontSize(7.8f).FontColor(Gedempt);
                             tabel.Cell().PaddingVertical(5).AlignRight()
                                 .Text($"€ {Prijsmotor.Rond(groep.Sum(r => r.Totaal)):N2}").FontSize(8.5f).Bold();
                         }
@@ -350,7 +350,8 @@ public class OffertePdfService
                     Tekenvak(goedkeuring.RelativeItem(), $"{bedrijf.Naam} · de zaakvoerder");
                 });
 
-                inhoud.Item().PaddingTop(6)
+                // Niet op een prijsraming: die wordt niet ondertekend (Tom 10 dec, TS-05 L34).
+                if (!isRaming) inhoud.Item().PaddingTop(6)
                     .Text("Door dit document te ondertekenen bevestigt de klant kennis genomen te hebben van de verkoopsvoorwaarden en ze te aanvaarden.")
                     .FontSize(7).FontColor(Gedempt).LineHeight(1.4f);
             });

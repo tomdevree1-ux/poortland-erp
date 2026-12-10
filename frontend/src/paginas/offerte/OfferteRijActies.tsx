@@ -84,7 +84,7 @@ export default function OfferteRijActies({ offerte, magBewerken = true, onGewijz
           onClick={() => zetVerwijderOpen(true)}><Trash2 size={15} strokeWidth={1.8} /></button>}
 
       {manueelOpen && <ManueelVenster offerte={offerte} onSluit={() => zetManueelOpen(false)} onKlaar={() => { zetManueelOpen(false); klaar() }} />}
-      <VerzendWizard offerteId={offerte.id} open={verzendOpen} onSluit={() => { zetVerzendOpen(false); onGewijzigd?.() }} />
+      <VerzendWizard offerteId={offerte.id} raming={raming} open={verzendOpen} onSluit={() => { zetVerzendOpen(false); onGewijzigd?.() }} />
       <Modaal open={weigerOpen} titel={`${offerte.nummer} v${offerte.versieOfferte} geweigerd`} onSluit={() => zetWeigerOpen(false)}>
         <form className="space-y-4" onSubmit={e => { e.preventDefault(); weigeren.mutate() }}>
           <TekstVak label="Reden van de klant" value={reden} onChange={e => zetReden(e.target.value)} required />
@@ -176,11 +176,7 @@ export function ManueelVenster({ offerte, onSluit, onKlaar }: { offerte: Rij; on
         if (!kanaal) { zetKanaalFout(true); setTimeout(() => buzz(document.getElementById('akkoord-via')), 0); return }
         zetFout(undefined); opladen.mutate()
       }}>
-        <p className="text-sm text-inkt-body">
-          Registreer het akkoord van de klant, bijvoorbeeld per e-mail, telefonisch of op papier. De offerte wordt
-          goedgekeurd en de order wordt aangemaakt. Voeg als bewijs de e-mail, de getekende offerte of een foto toe;
-          dat bestand wordt bewaard en kan daarna niet meer gewijzigd worden.
-        </p>
+        {/* Geen uitlegtekst meer bovenaan (Tom 10 dec, TS-05 L36). */}
         <div>
           <span className="mb-1 block text-sm font-medium text-inkt-body">Bewijs (pdf, foto of e-mail als .eml, max. 20 MB) <span className="font-normal text-inkt-faint">· optioneel</span></span>
           <input type="file" accept="application/pdf,image/jpeg,image/png,image/heic,message/rfc822,.eml"

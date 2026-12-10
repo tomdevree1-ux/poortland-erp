@@ -103,8 +103,10 @@ export function typeringTekst(t: Typering, afgeleid: string | null) {
   return [algemeneInfoTekst(t), t.model, kleurTekst(t, afgeleid)].filter(Boolean).join(' · ')
 }
 
-export function TyperingVelden({ waarde, zet, afgeleid }: {
+export function TyperingVelden({ waarde, zet, afgeleid, kleurEerst }: {
   waarde: Typering; zet: (t: Typering) => void; afgeleid: string | null
+  // Op een offerte of prijsraming staat de lakkleur vooraan in die rij (Tom 10 dec, TS-05 L29).
+  kleurEerst?: boolean
 }) {
   const p = waarde.product
   const types = typesVoor(p)
@@ -174,7 +176,7 @@ export function TyperingVelden({ waarde, zet, afgeleid }: {
         </div>
         {/* Rechts naast de maten: doorzichtigheid, kleur, lakklasse en glansgraad naast elkaar (Tom 8 dec). */}
         <div className={ok ? 'grid grid-cols-3 gap-4' : 'grid grid-cols-4 gap-4'}>
-        {!ok && <Selecteer label="Doorzichtigheid" value={waarde.doorzichtigheid ?? ''} onChange={e => zet({ ...waarde, doorzichtigheid: e.target.value || null })}>
+        {!ok && !kleurEerst && <Selecteer label="Doorzichtigheid" value={waarde.doorzichtigheid ?? ''} onChange={e => zet({ ...waarde, doorzichtigheid: e.target.value || null })}>
           <option value="">Kies</option>
           {DOORZICHTIGHEDEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
         </Selecteer>}
@@ -189,6 +191,10 @@ export function TyperingVelden({ waarde, zet, afgeleid }: {
             </p>
           )}
         </div>
+        {!ok && kleurEerst && <Selecteer label="Doorzichtigheid" value={waarde.doorzichtigheid ?? ''} onChange={e => zet({ ...waarde, doorzichtigheid: e.target.value || null })}>
+          <option value="">Kies</option>
+          {DOORZICHTIGHEDEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}
+        </Selecteer>}
         {!ok && <Selecteer label="Lakklasse" value={waarde.lakklasse ?? ''} onChange={e => zet({ ...waarde, lakklasse: e.target.value || null })}>
           <option value="">Kies</option>
           {LAKKLASSEN.map(o => <option key={o.waarde} value={o.waarde}>{o.tekst}</option>)}

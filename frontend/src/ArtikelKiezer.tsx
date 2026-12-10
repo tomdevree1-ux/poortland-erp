@@ -15,6 +15,8 @@ export type ArtikelKeuze = {
   id: string; code: string; naam: string
   eenheid: 'stuk' | 'lopende_meter' | 'vierkante_meter'
   merk?: string; categorie2?: string
+  // Voor offerte- en ramingslijnen (TS-05 L29): prijs en btw uit de artikellijst.
+  basisprijs?: number; btwDefault?: 'p0' | 'p6' | 'p21'; prijsOntbreekt?: boolean
 }
 const MAX_TREFFERS = 40
 

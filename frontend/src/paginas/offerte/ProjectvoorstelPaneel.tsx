@@ -166,16 +166,14 @@ const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bew
               <div key={i.id ?? i.sleutel ?? k} className="rounded-card border border-inkt/10 p-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h4 className="text-sm font-semibold text-inkt">{i.hoofd ? (i.naam ? `Hoofdproject · ${i.naam}` : 'Hoofdproject') : i.naam}</h4>
-                  <span className="text-sm text-inkt-body">{samenvatting(i) || (i.hoofd ? 'Nog geen projectgegevens.' : '')}</span>
+                  {/* Geen samenvatting van product, model en maten naast de titel (Tom 10 dec, TS-05 L32). */}
                 </div>
                 {inhoud}
               </div>
             )
           })}
         </div>
-        {!projectId && (
-          <p className="mt-3 text-xs text-inkt-muted">{offerte.projectId ? 'Gaat de klant akkoord, dan komen deze projecten in het dossier erbij.' : 'Wordt er een dossier van deze offerte gemaakt, dan vult dit het project in.'}</p>
-        )}
+        {/* Geen uitlegzin onder de projecten (Tom 10 dec, TS-05 L32). */}
       </Kader>
     )
   }
@@ -200,7 +198,7 @@ const ProjectvoorstelPaneel = forwardRef<VoorstelHandle, { offerte: Offerte; bew
                 </button>
               )}
             </div>
-            <TyperingVelden waarde={i} zet={t => zet(k, t)} afgeleid={null} />
+            <TyperingVelden waarde={i} zet={t => zet(k, t)} afgeleid={null} kleurEerst />
             {lijnen?.(groepVan(i, k))}
           </div>
         ))}

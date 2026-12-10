@@ -17,8 +17,8 @@ type Voorstel = {
 
 const geldig = (e: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)
 
-export default function VerzendWizard({ offerteId, open, onSluit }:
-  { offerteId: string; open: boolean; onSluit: () => void }) {
+export default function VerzendWizard({ offerteId, open, onSluit, raming }:
+  { offerteId: string; open: boolean; onSluit: () => void; raming?: boolean }) {
   const qc = useQueryClient()
   const { data: voorstel } = useQuery({
     queryKey: ['verzendvoorstel', offerteId],
@@ -55,7 +55,7 @@ export default function VerzendWizard({ offerteId, open, onSluit }:
   })
 
   return (
-    <Modaal open={open} titel="Offerte verzenden" onSluit={onSluit} breed>
+    <Modaal open={open} titel={raming ? 'Prijsraming verzenden' : 'Offerte verzenden'} onSluit={onSluit} breed>
       {!voorstel ? <p className="text-sm text-inkt-muted">Laden…</p> : (
         <form className="space-y-4" onSubmit={e => {
           e.preventDefault()

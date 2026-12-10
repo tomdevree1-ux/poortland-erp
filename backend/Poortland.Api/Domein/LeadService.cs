@@ -233,7 +233,9 @@ public class LeadService(PoortlandDbContext db, ClaimsContext claims)
         // OmgezetProjectId is een los veld zonder navigatie, dus EF kent de volgorde niet:
         // eerst de klant en het project wegschrijven, daarna pas de lead ernaar laten wijzen.
         // Anders kan de lead-update vóór de project-insert lopen (foreign key fout).
-        await using var transactie = await db.Database.BeginTransactionAsync();
+        // Binnen een lopende transactie (bv. akkoord met bewijsstuk, SigningController) geen tweede
+        // openen: dat geeft een fout. Dan beslist de buitenste transactie (Tom 10 dec, TS-05 L37).
+        await using var transactie = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync() : null;
         await db.SaveChangesAsync();
 
         lead.OmgezetProjectId = project.Id;
@@ -282,7 +284,7 @@ public class LeadService(PoortlandDbContext db, ClaimsContext claims)
                 DbClaims.Wissel(db, claims);
             }
         }
-        await transactie.CommitAsync();
+        if (transactie is not null) await transactie.CommitAsync();
         return (lead, project);
     }
 }

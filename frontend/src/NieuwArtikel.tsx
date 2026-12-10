@@ -68,7 +68,8 @@ export default function NieuwArtikel({ open, naam: beginNaam, omschrijving: begi
     }),
     onSuccess: a => {
       qc.invalidateQueries({ queryKey: ['artikel-keuzelijst'] })
-      onKlaar({ id: a.id, code: a.code, naam: a.naam, eenheid: a.eenheid, merk: a.merk, categorie2: a.categorie2 })
+      onKlaar({ id: a.id, code: a.code, naam: a.naam, eenheid: a.eenheid, merk: a.merk, categorie2: a.categorie2,
+        basisprijs: a.basisprijs, btwDefault: a.btwDefault, prijsOntbreekt: a.prijsOntbreekt })
     },
     // Een fout bij een veld zet lib/api.ts zelf onder dat veld (met buzz); de rest tonen we bovenaan.
     onError: f => { const m = (f as Error).message; if (m) zetFout({ tekst: m }) }

@@ -71,7 +71,7 @@ public class ArtikelenController(PoortlandDbContext db, ClaimsContext claims) : 
         var rijen = await db.Artikelen.AsNoTracking()
             .Where(a => a.VerwijderdOp == null && a.IsActief)
             .OrderBy(a => a.Code)
-            .Select(a => new { a.Id, a.Code, a.Naam, a.Eenheid, a.Merk, a.Categorie2 })
+            .Select(a => new { a.Id, a.Code, a.Naam, a.Eenheid, a.Merk, a.Categorie2, a.Basisprijs, a.BtwDefault, a.PrijsOntbreekt })
             .ToListAsync();
         return Ok(rijen);
     }
@@ -132,7 +132,7 @@ public class ArtikelenController(PoortlandDbContext db, ClaimsContext claims) : 
         artikel.TeControleren = !beheerder || invoer.CodeLater;
         db.Artikelen.Add(artikel);
         await db.SaveChangesAsync();
-        return Ok(new { artikel.Id, artikel.Code, artikel.Naam, eenheid = artikel.Eenheid, artikel.Merk, artikel.Categorie2, artikel.TeControleren });
+        return Ok(new { artikel.Id, artikel.Code, artikel.Naam, eenheid = artikel.Eenheid, artikel.Merk, artikel.Categorie2, artikel.TeControleren, artikel.Basisprijs, artikel.BtwDefault, artikel.PrijsOntbreekt });
     }
 
     // Nagekeken: de markering verdwijnt (beheerder).

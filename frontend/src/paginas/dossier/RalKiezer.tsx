@@ -38,7 +38,7 @@ export function RalKiezer({ waarde, onKies }: { waarde: string; onKies: (code: s
       className={clsx('flex w-full items-center gap-3 px-3 py-1.5 text-left text-sm hover:bg-bronze-500/10', k.code === waarde && 'font-semibold text-bronze-600')}>
       <span className="h-5 w-8 flex-none rounded-[4px] border border-inkt/15" style={{ background: k.hex }} />
       <span className="cijfers w-20 flex-none">RAL {k.code}</span>
-      <span className="truncate text-inkt-muted">{k.naam}</span>
+      <span className="whitespace-nowrap text-inkt-muted">{k.naam}</span>
     </button>
   )
   return (
@@ -51,7 +51,7 @@ export function RalKiezer({ waarde, onKies }: { waarde: string; onKies: (code: s
           placeholder="Zoek op code of naam" className="h-full w-full bg-transparent text-[15px] text-inkt outline-none placeholder:text-inkt-faint" />
         {waarde && <button type="button" aria-label="RAL-code wissen" onClick={() => onKies('')} className="text-inkt-muted hover:text-inkt">×</button>}
       </div>
-      <Zwevend anker={veld} open={open} paneel={paneel} maxHoogte={320}>
+      <Zwevend anker={veld} open={open} paneel={paneel} maxHoogte={360} minBreedte={420}>
         {bovenaan.length > 0 && <>
           <div className="px-3 pb-1 pt-2 text-[11px] font-bold uppercase tracking-[0.1em] text-bronze-600">Vaak gekozen</div>
           {bovenaan.map(rij)}

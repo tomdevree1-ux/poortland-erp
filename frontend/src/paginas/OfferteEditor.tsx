@@ -7,6 +7,9 @@ import { api } from '../lib/api'
 import { datum, euro } from '../lib/formaat'
 import type { BtwTarief, Lead, Offerte, Offerteregel } from '../lib/types'
 import VerzendWizard from './VerzendWizard'
+import ArtikelOmschrijving from '../ArtikelOmschrijving'
+import type { ArtikelKeuze } from '../ArtikelKiezer'
+import NieuwArtikel, { useMagArtikelMaken } from '../NieuwArtikel'
 import ProjectvoorstelPaneel, { type Groep, type VoorstelHandle } from './offerte/ProjectvoorstelPaneel'
 import { ManueelVenster } from './offerte/OfferteRijActies'
 import ContactHeader, { bewaarNaarBron, contactUit, KopChip } from '../ContactHeader'
@@ -99,6 +102,10 @@ export default function OfferteEditor() {
     enabled: !!offerte && (offerte.soort === 'prijsraming' || !!offerte.uitRamingId)
   })
   const [omzetOpen, zetOmzetOpen] = useState(false)
+  const magNieuwArtikel = useMagArtikelMaken()
+  const [nieuwArtikel, zetNieuwArtikel] = useState<{ i: number; naam: string } | null>(null)
+  const { data: catalogus } = useQuery({ queryKey: ['artikel-keuzelijst'], queryFn: () => api.get<ArtikelKeuze[]>('/artikelen/keuzelijst'), staleTime: 10 * 60_000 })
+  const codeVan = (id?: string | null) => id ? catalogus?.find(a => a.id === id)?.code ?? '•' : null
   const navigeerOm = useNavigate()
   const omzetten = useMutation({
     mutationFn: () => api.post<Offerte>(`/offertes/${offerteId}/naar-offerte`),
@@ -181,6 +188,14 @@ export default function OfferteEditor() {
   function voegLijnToe(groep: string | null = null) { zetRegels([...regels, { ...leegRegel(), groep }]) }
   function wijzig(i: number, deel: Partial<Offerteregel>) {
     zetRegels(regels.map((r, x) => (x === i ? { ...r, ...deel } : r)))
+  }
+  // Artikel kiezen in de omschrijving (Tom 10 dec, TS-05 L29): naam, eenheid, prijs en btw komen
+  // uit de artikellijst en blijven daarna aanpasbaar op de lijn.
+  const kiesArtikel = (i: number, a: ArtikelKeuze) => {
+    const r = regels[i]
+    wijzig(i, { artikelId: a.id, soort: 'product', omschrijving: a.naam, eenheid: a.eenheid as Offerteregel['eenheid'],
+      eenheidsprijs: a.prijsOntbreekt || a.basisprijs == null ? r.eenheidsprijs : a.basisprijs, btw: a.btwDefault ?? r.btw })
+    if (regelFouten[i]) zetRegelFouten(f => { const n = { ...f }; delete n[i]; return n })
   }
 
   const kortingPct = kortingSoort === 'procent' ? getal(kortingWaarde) : 0
@@ -274,10 +289,13 @@ export default function OfferteEditor() {
                   return [
                     <tr key={`r${i}`}>
                       <td className="border-t border-inkt/[.07] py-2 pr-2 align-top">
-                        {/* Offertelijnen zijn vrije tekst, zonder artikelcode (Tom 6 dec). */}
-                        <input disabled={!bewerkbaar} className={clsx(veldCls, regelFouten[i] && 'border-corten-500 bg-corten-500/[.04]')} value={r.omschrijving}
-                          data-veld={`regel-${i}-omschrijving`} aria-invalid={!!regelFouten[i] || undefined}
-                          placeholder="Omschrijving" onChange={e => { wijzig(i, { omschrijving: e.target.value }); if (regelFouten[i]) zetRegelFouten(f => { const n = { ...f }; delete n[i]; return n }) }} />
+                        {/* De omschrijving is ook de artikelzoeker: artikel, vrije tekst of nieuw artikel (Tom 10 dec, TS-05 L29). */}
+                        <ArtikelOmschrijving tekst={r.omschrijving} artikelCode={codeVan(r.artikelId)} disabled={!bewerkbaar}
+                          fout={!!regelFouten[i]} veld={`regel-${i}-omschrijving`}
+                          onTekst={t => { wijzig(i, { omschrijving: t }); if (regelFouten[i]) zetRegelFouten(f => { const n = { ...f }; delete n[i]; return n }) }}
+                          onKies={a => kiesArtikel(i, a)}
+                          onLos={() => wijzig(i, { artikelId: undefined, soort: 'vrij' })}
+                          onNieuw={magNieuwArtikel ? t => zetNieuwArtikel({ i, naam: t }) : undefined} />
                         {regelFouten[i] && <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-corten-600"><span aria-hidden="true">●</span>{regelFouten[i]}</p>}
                       </td>
                       <td className="border-t border-inkt/[.07] px-1 py-2 align-top">
@@ -356,7 +374,7 @@ export default function OfferteEditor() {
                           className="focusring inline-flex items-center gap-1 rounded-control px-2 py-1 text-sm font-semibold text-bronze-600 hover:bg-bronze-500/10">
                           <Plus size={14} /> Lijn toevoegen</button>
                       ) : <span />}
-                      {meerdereGroepen && <span className="cijfers text-sm text-inkt-muted">Totaal {g.naam} excl. btw</span>}
+                      {meerdereGroepen && <span className="cijfers text-sm text-inkt-muted">Subtotaal {g.naam} excl. btw</span>}
                     </div>
                   </td>
                   <td className="cijfers border-t border-inkt/10 px-1 py-2 text-right text-sm font-semibold text-inkt">{meerdereGroepen ? euro(subtotaal) : ''}</td>
@@ -375,7 +393,7 @@ export default function OfferteEditor() {
   const docNaam = raming ? 'Prijsraming' : 'Offerte'
   // Het potlood ook rechtsboven op elke kaart, zoals bovenaan de pagina (Tom 8 dec).
   const kaartPotlood = !bewerkModus && (magBewerken || magVersie)
-    ? <PotloodKnop onClick={() => zetBewerkModus(true)} label={magVersie ? 'Wijzigen in een nieuwe versie' : 'Offerte bewerken'} />
+    ? <PotloodKnop onClick={() => zetBewerkModus(true)} label={magVersie ? 'Wijzigen in een nieuwe versie' : `${docNaam} bewerken`} />
     : undefined
   const t = bewerkbaar
     ? berekenTotalen(regels, kortingPct, kortingBedrag, btwVerlegd)
@@ -444,7 +462,7 @@ export default function OfferteEditor() {
       <div className="space-y-6">
         <Paneel titel="Algemeen" actie={kaartPotlood}>
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-            <Invoer label="Offertedatum" type="date" disabled={!bewerkbaar} value={offerteDatum}
+            <Invoer label={raming ? 'Datum prijsraming' : 'Offertedatum'} type="date" disabled={!bewerkbaar} value={offerteDatum}
               onChange={e => zetOfferteDatum(e.target.value || vandaag())} />
             <div>
               <Invoer label="Geldigheid (dagen)" type="number" min="1" max="365" disabled={!bewerkbaar} value={geldigheid}
@@ -453,7 +471,7 @@ export default function OfferteEditor() {
             </div>
             {/* Geen veld Model meer op de offerte (Tom 6 dec); een bestaande waarde blijft bewaard. */}
             <div>
-              <div className="mb-1.5 text-sm font-semibold text-inkt-body">Korting op de offerte</div>
+              <div className="mb-1.5 text-sm font-semibold text-inkt-body">{raming ? 'Korting op de prijsraming' : 'Korting op de offerte'}</div>
               <KortingVeld breed waarde={kortingWaarde} soort={kortingSoort} disabled={!bewerkbaar}
                 onWaarde={zetKortingWaarde} onSoort={zetKortingSoort} />
             </div>
@@ -479,7 +497,7 @@ export default function OfferteEditor() {
               zetRegels(lijst => lijst.filter(r => groepVan(r) !== weg).map(r => nieuwHoofd && r.groep === nieuwHoofd ? { ...r, groep: null } : r))
               zetRegelFouten({})
             }} />}
-          {regels.length === 0 && !bewerkbaar && <p className="mt-4 text-sm text-inkt-muted">Nog geen offertelijnen.</p>}
+          {regels.length === 0 && !bewerkbaar && <p className="mt-4 text-sm text-inkt-muted">{raming ? 'Nog geen ramingslijnen.' : 'Nog geen offertelijnen.'}</p>}
 
           <div className="mt-6 flex justify-end">
             <dl className="cijfers w-80 space-y-1 text-sm">
@@ -529,12 +547,14 @@ export default function OfferteEditor() {
         </Paneel>}
       </div>
 
-      <VerzendWizard offerteId={offerte.id} open={verzendOpen} onSluit={() => zetVerzendOpen(false)} />
+      <VerzendWizard offerteId={offerte.id} raming={raming} open={verzendOpen} onSluit={() => zetVerzendOpen(false)} />
+      <NieuwArtikel open={!!nieuwArtikel} naam={nieuwArtikel?.naam ?? ''} onSluit={() => zetNieuwArtikel(null)}
+        onKlaar={a => { if (nieuwArtikel) kiesArtikel(nieuwArtikel.i, a); zetNieuwArtikel(null) }} />
       <Modaal open={omzetOpen} titel="Omzetten naar offerte" onSluit={() => zetOmzetOpen(false)}>
         <div className="space-y-4 text-sm">
           <p className="text-inkt-body">
             Van <span className="font-semibold text-inkt">{offerte.nummer} versie {offerte.versieOfferte}</span> maak je een offerte met een eigen
-            nummer. Projecten, subprojecten, lijnen, prijzen, kortingen, foto's, bijlagen en opmerking gaan mee; daarna pas je de offerte vrij aan.
+            nummer.
             De prijsraming blijft bestaan en blijft los bewerkbaar. Omzetten kan één keer.
           </p>
           <div className="flex justify-end gap-2">
@@ -543,7 +563,7 @@ export default function OfferteEditor() {
           </div>
         </div>
       </Modaal>
-      <Modaal open={weigerOpen} titel="Offerte geweigerd" onSluit={() => zetWeigerOpen(false)}>
+      <Modaal open={weigerOpen} titel={`${docNaam} geweigerd`} onSluit={() => zetWeigerOpen(false)}>
         <form className="space-y-4" onSubmit={e => { e.preventDefault(); weigeren.mutate() }}>
           <TekstVak label="Reden van de klant" value={reden} onChange={e => zetReden(e.target.value)} required />
           <div className="flex justify-end gap-2">
@@ -562,7 +582,7 @@ export default function OfferteEditor() {
             <div className="mx-auto flex w-full max-w-[1800px] items-center justify-between gap-4 px-6 py-3 xl:px-10">
               <span className="text-sm text-inkt-muted">{magVersie
                 ? `Je maakt versie ${offerte.versieOfferte + 1} van ${offerte.nummer}. Versie ${offerte.versieOfferte} blijft zoals ze verstuurd is.`
-                : `Je bewerkt de offerte ${offerte.nummer}`}</span>
+                : `Je bewerkt de ${raming ? 'prijsraming' : 'offerte'} ${offerte.nummer}`}</span>
               <div className="flex gap-2">
                 <Knop variant="ghost" onClick={annuleerBewerken}>Annuleren</Knop>
                 <Knop variant="primair" onClick={probeerBewaar} disabled={bewaar.isPending}>
