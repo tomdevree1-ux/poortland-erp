@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { clsx } from 'clsx'
 import { Invoer, Knop, Melding, Selectievak, TekstVak } from '../ui'
-import { leeg } from '../lib/formaat'
 import type { WerkbonRegelRij, WerkbonRij } from '../lib/types'
 import SignatuurVlak from './SignatuurVlak'
 
@@ -51,7 +50,7 @@ export default function KlantModus({ bon, titel, gepland, bezig, fout, bijSluit,
                         r.uitgevoerd ? 'bg-olive-500 text-white' : 'border border-bronze-500 text-bronze-600')}>{r.uitgevoerd ? '✓' : '!'}</span>
                       <span>
                         <span className="text-inkt-body">{r.omschrijving}</span>
-                        {r.aantal != null && r.aantal !== 1 && <span className="text-inkt-muted"> · {r.aantal} {leeg(r.eenheid)}</span>}
+                        {r.aantal != null && r.aantal !== 1 && <span className="text-inkt-muted"> · {r.aantal}{r.eenheid ? ` ${r.eenheid}` : ''}</span>}
                         {!r.uitgevoerd && r.nietUitgevoerdReden && <span className="block text-xs text-bronze-600">Nog uit te voeren · {r.nietUitgevoerdReden}</span>}
                       </span>
                     </li>
@@ -66,7 +65,7 @@ export default function KlantModus({ bon, titel, gepland, bezig, fout, bijSluit,
                       <li key={r.id} className="flex items-center gap-2">
                         <span className="rounded-chip bg-bronze-500/15 px-1.5 py-0.5 text-xs font-semibold text-bronze-600">{r.soort === 'meerwerk' ? 'Meerwerk' : r.soort === 'materiaal' ? 'Materiaal' : 'Werk'}</span>
                         <span className="text-inkt-body">{r.omschrijving}</span>
-                        {r.aantal != null && <span className="text-inkt-muted">· {r.aantal} {leeg(r.eenheid)}</span>}
+                        {r.aantal != null && <span className="text-inkt-muted">· {r.aantal}{r.eenheid ? ` ${r.eenheid}` : ''}</span>}
                       </li>
                     ))}
                   </ul>

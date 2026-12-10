@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
-import { leeg } from '../lib/formaat'
 import type { WerkbonRegelRij } from '../lib/types'
 import { Selecteer, VuilbakKnop } from '../ui'
 
@@ -63,7 +62,7 @@ export default function MeldLijnen({ bonId, meldingen, bewerkbaar, bijFout, bijG
         {meldingen.map(r => (
           <li key={r.id} className="flex items-center gap-2 rounded-control border border-inkt/[.07] bg-vlak-surface px-3 py-1.5">
             <span className="rounded-chip bg-bronze-500/15 px-1.5 py-0.5 text-xs font-semibold text-bronze-600">{r.soort === 'meerwerk' ? 'Meerwerk' : r.soort === 'materiaal' ? 'Materiaal' : 'Uitgevoerd werk'}</span>
-            {r.omschrijving}{r.aantal != null && <span className="text-inkt-muted">· {r.aantal} {leeg(r.eenheid)}</span>}
+            {r.omschrijving}{r.aantal != null && <span className="text-inkt-muted">· {r.aantal}{r.eenheid ? ` ${r.eenheid}` : ''}</span>}
           </li>
         ))}
       </ul>

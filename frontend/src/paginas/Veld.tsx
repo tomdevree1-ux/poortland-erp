@@ -443,23 +443,32 @@ export default function Veld() {
                 {perGroep(bon.materiaal!).map(g => (
                   <div key={g.groep}>
                     {perGroep(bon.materiaal!).length > 1 && <div className="mb-1 px-1 text-xs font-bold uppercase tracking-wider text-bronze-600">{g.groep}</div>}
-                    <table className="w-full border-separate border-spacing-0 text-sm">
-                      <thead><tr><Th>Rubriek</Th><Th>Code</Th><Th rechts>Aantal</Th><Th>Omschrijving</Th></tr></thead>
-                      <tbody>
-                        {g.items.map(m => (
-                          <tr key={m.id}>
-                            <Td className="whitespace-nowrap text-inkt-muted">{rubriekTekst[m.rubriek] ?? m.rubriek}</Td>
-                            <Td className="font-mono text-xs text-inkt-muted">{m.artikelCode ?? '—'}</Td>
-                            <Td rechts>{String(m.aantal).replace('.', ',')}</Td>
-                            <Td>
-                              <div>{m.omschrijving}</div>
-                              {ficheTekst(m) && <div className="text-xs text-inkt-muted">{ficheTekst(m)}</div>}
-                              {m.commentaar && <div className="text-xs text-inkt-body">{m.commentaar}</div>}
-                            </Td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                    {/* A table per rubric with its name as title: Hekwerk, Accessoires, Afsluitingen, Automatisering (Tom 10 dec, TS-09 L20). */}
+                    <div className="space-y-4">
+                      {['hekwerk', 'accessoires', 'afsluitingen', 'automatisering', ...new Set(g.items.map(m => m.rubriek))]
+                        .filter((r, i, l) => l.indexOf(r) === i && g.items.some(m => m.rubriek === r)).map(r => (
+                        <div key={r}>
+                          <div className="mb-1 px-1 text-sm font-semibold text-inkt">{rubriekTekst[r] ?? r}</div>
+                          <table className="w-full table-fixed border-separate border-spacing-0 text-sm">
+                            <colgroup><col className="w-40" /><col className="w-24" /><col /></colgroup>
+                            <thead><tr><Th>Code</Th><Th rechts>Aantal</Th><Th>Omschrijving</Th></tr></thead>
+                            <tbody>
+                              {g.items.filter(m => m.rubriek === r).map(m => (
+                                <tr key={m.id}>
+                                  <Td className="font-mono text-xs text-inkt-muted">{m.artikelCode ?? '—'}</Td>
+                                  <Td rechts>{String(m.aantal).replace('.', ',')}</Td>
+                                  <Td>
+                                    <div>{m.omschrijving}</div>
+                                    {ficheTekst(m) && <div className="text-xs text-inkt-muted">{ficheTekst(m)}</div>}
+                                    {m.commentaar && <div className="text-xs text-inkt-body">{m.commentaar}</div>}
+                                  </Td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 ))}
               </div>
