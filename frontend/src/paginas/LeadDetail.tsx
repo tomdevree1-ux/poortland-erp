@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import CommunicatieLijst from '../CommunicatieLijst'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { clsx } from 'clsx'
@@ -305,6 +306,10 @@ export default function LeadDetail() {
             <OffertesPaneel soort="offerte" maakPad={`/leads/${leadId}/offertes`} offertes={lead.offertes ?? []}
               magMaken={!lead.gearchiveerdOp && lead.status !== 'verloren'} onFout={zetFout} />
             <FotoPaneel leadId={leadId} lead={lead} bewerkbaar={bewerkbaar} onVervers={ververs} onFout={zetFout} />
+            {/* Every mail the portal sent about this lead (Tom 10 dec, TS-04 L33). */}
+            <Paneel titel="Communicatie">
+              <CommunicatieLijst items={lead.communicatie ?? []} leeg="Nog geen communicatie verstuurd." />
+            </Paneel>
           </div>
         </div>
         <Modaal open={wizardOpen} titel="Offerteaanvraag bewerken" onSluit={() => zetWizardOpen(false)}>

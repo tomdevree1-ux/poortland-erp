@@ -17,12 +17,17 @@ type Voorstel = {
 
 const geldig = (e: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)
 
-export default function VerzendWizard({ offerteId, open, onSluit, raming }:
-  { offerteId: string; open: boolean; onSluit: () => void; raming?: boolean }) {
+/* Also used for other mails that leave from the portal, such as "Vraag foto's aan"
+   (Tom 10 dec, TS-04 L33): pass voorstelPad, verzendPad, titel and an optional hint. */
+export default function VerzendWizard({ offerteId, open, onSluit, raming, voorstelPad, verzendPad, titel, hint, onVerzonden }:
+  { offerteId?: string; open: boolean; onSluit: () => void; raming?: boolean
+    voorstelPad?: string; verzendPad?: string; titel?: string; hint?: string; onVerzonden?: () => void }) {
   const qc = useQueryClient()
+  const vPad = voorstelPad ?? `/offertes/${offerteId}/verzendvoorstel`
+  const zPad = verzendPad ?? `/offertes/${offerteId}/verzenden`
   const { data: voorstel } = useQuery({
-    queryKey: ['verzendvoorstel', offerteId],
-    queryFn: () => api.get<Voorstel>(`/offertes/${offerteId}/verzendvoorstel`),
+    queryKey: ['verzendvoorstel', vPad],
+    queryFn: () => api.get<Voorstel>(vPad),
     enabled: open, staleTime: 0
   })
   const [aan, zetAan] = useState<string[]>([])
@@ -49,13 +54,13 @@ export default function VerzendWizard({ offerteId, open, onSluit, raming }:
   const keuzes = (voorstel?.kandidaten ?? []).filter(k => !aan.some(a => a.toLowerCase() === k.email.toLowerCase()))
 
   const versturen = useMutation({
-    mutationFn: () => api.post(`/offertes/${offerteId}/verzenden`, { aan, cc: [], onderwerp, tekst }),
-    onSuccess: () => { qc.invalidateQueries(); onSluit() },
+    mutationFn: () => api.post(zPad, { aan, cc: [], onderwerp, tekst }),
+    onSuccess: () => { qc.invalidateQueries(); onVerzonden?.(); onSluit() },
     onError: f => zetFout((f as Error).message)
   })
 
   return (
-    <Modaal open={open} titel={raming ? 'Prijsraming verzenden' : 'Offerte verzenden'} onSluit={onSluit} breed>
+    <Modaal open={open} titel={titel ?? (raming ? 'Prijsraming verzenden' : 'Offerte verzenden')} onSluit={onSluit} breed>
       {!voorstel ? <p className="text-sm text-inkt-muted">Laden…</p> : (
         <form className="space-y-4" onSubmit={e => {
           e.preventDefault()
@@ -98,13 +103,16 @@ export default function VerzendWizard({ offerteId, open, onSluit, raming }:
           </div>
           <Invoer label="Onderwerp" className="[&_input]:bg-white" value={onderwerp} onChange={e => zetOnderwerp(e.target.value)} required />
           <TekstVak label="Bericht" className="[&_textarea]:bg-white" rows={9} value={tekst} onChange={e => zetTekst(e.target.value)} required />
+          {hint && <p className="-mt-2 text-xs text-inkt-muted">{hint}</p>}
           <div className="rounded-control border border-inkt/10 bg-[#F3EEE4] px-4 py-4">
             <div className="mb-3 text-xs text-inkt-muted">Handtekening</div>
             <div dangerouslySetInnerHTML={{ __html: voorstel.handtekeningHtml }} />
           </div>
-          <div className="flex items-center gap-2 text-sm text-inkt-body">
-            <Paperclip size={15} className="text-bronze-600" /> {voorstel.bijlage}
-          </div>
+          {voorstel.bijlage && (
+            <div className="flex items-center gap-2 text-sm text-inkt-body">
+              <Paperclip size={15} className="text-bronze-600" /> {voorstel.bijlage}
+            </div>
+          )}
           {fout && <Melding soort="fout">{fout}</Melding>}
           <div className="flex justify-end gap-2">
             <Knop type="button" variant="ghost" onClick={onSluit}>Annuleren</Knop>

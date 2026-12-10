@@ -64,8 +64,10 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
         var order = await db.Orders.AsNoTracking()
             .Where(o => offertes.Select(x => x.Id).Contains(o.OfferteId) && o.VerwijderdOp == null)
             .FirstOrDefaultAsync();
+        // Also what was sent while it was still a lead (photo request, estimate), TS-04 L33.
+        var leadIds = await db.Leads.AsNoTracking().Where(l => l.OmgezetProjectId == id).Select(l => l.Id).ToListAsync();
         var communicatie = await db.Communicaties.AsNoTracking()
-            .Where(c => c.ProjectId == id && c.VerwijderdOp == null)
+            .Where(c => (c.ProjectId == id || (c.LeadId != null && leadIds.Contains(c.LeadId.Value))) && c.VerwijderdOp == null)
             .OrderByDescending(c => c.VerzondenOp).Take(50).ToListAsync();
         var contactmomenten = await db.Contactmomenten.AsNoTracking()
             .Where(c => c.ProjectId == id && c.VerwijderdOp == null)

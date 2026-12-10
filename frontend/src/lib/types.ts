@@ -35,6 +35,7 @@ export interface Lead {
   gearchiveerdOp?: string
   offertes?: LeadOfferte[]
   fotos?: LeadFoto[]
+  communicatie?: import('../CommunicatieLijst').CommunicatieRij[]
   contactpersonen?: import('../paginas/ContactpersonenPaneel').ContactpersoonRij[]
   uploadToken?: string; uploadTokenGeldigTot?: string; uploadLinkVerstuurdOp?: string; uploadUrl?: string
   tokenActief?: boolean; fotoStatus?: 'nogGeenFotos' | 'linkVerstuurd' | 'fotosOntvangen'

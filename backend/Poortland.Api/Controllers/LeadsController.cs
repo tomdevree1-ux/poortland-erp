@@ -114,6 +114,12 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
                 .Include(k => k.Contactpersonen.Where(c => c.VerwijderdOp == null))
                 .FirstOrDefaultAsync(k => k.Id == og && k.VerwijderdOp == null)
             : null;
+        // Everything the portal sent about this lead, also after conversion (TS-04 L33).
+        var communicatie = await db.Communicaties.AsNoTracking()
+            .Where(c => c.VerwijderdOp == null && (c.LeadId == id || (projectId != null && c.ProjectId == projectId)))
+            .OrderByDescending(c => c.VerzondenOp).Take(50)
+            .Select(c => new { c.Id, c.Onderwerp, c.Inhoud, c.Kanaal, c.Status, c.VerzondenOp, c.OfferteId })
+            .ToListAsync();
         var tokenActief = lead.UploadToken != null && lead.UploadTokenGeldigTot > DateTimeOffset.UtcNow;
         var fotoStatus = fotos.Length > 0 ? "fotosOntvangen" : tokenActief ? "linkVerstuurd" : "nogGeenFotos";
         return Ok(new
@@ -123,7 +129,7 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
             lead.VerliesReden, lead.OmgezetProjectId, lead.TypeAanvraag,
             lead.KlantType, lead.Bedrijfsnaam, lead.BtwNummer, lead.Straat, lead.Postcode, lead.Gemeente,
             lead.GewensteTiming, lead.Communicatietaal, lead.PrivacyAkkoord, lead.PrivacyAkkoordOp, lead.WizardGegevens,
-            lead.GearchiveerdOp, lead.AangemaaktOp, fotos, contactpersonen,
+            lead.GearchiveerdOp, lead.AangemaaktOp, fotos, contactpersonen, communicatie,
             offertes = offertes.Select(o => new { o.Id, o.Nummer, o.Soort, o.Status, o.VersieOfferte, o.TotaalInclBtw, o.ProjectId, o.AangemaaktOp, o.UitRamingId, signature = signatures.GetValueOrDefault(o.Id) }),
             opdrachtgever, lead.OfferteAan,
             lead.UploadToken, lead.UploadTokenGeldigTot, lead.UploadLinkVerstuurdOp, tokenActief, fotoStatus,
@@ -151,6 +157,28 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
         // inclusief het echte productiedomein.
         var siteOrigin = (config["Site:Origin"] ?? config["Frontend:Origin"] ?? "").TrimEnd('/');
         return Ok(new { token, geldigTot = lead.UploadTokenGeldigTot, url = $"{siteOrigin}/upload/{token}" });
+    }
+
+    // "Vraag foto's aan" through the portal (Tom 10 dec, TS-04 L33): proposal for the mail wizard.
+    [HttpGet("{id:guid}/fotos-aanvragen")]
+    [VereistRol("verkoop")]
+    public async Task<IActionResult> FotoAanvraagVoorstel(Guid id)
+    {
+        var lead = await db.Leads.AsNoTracking().FirstOrDefaultAsync(l => l.Id == id && l.VerwijderdOp == null);
+        if (lead is null) return NotFound();
+        return Ok(await Domein.FotoAanvraag.Voorstel(db, lead));
+    }
+
+    // Sends the request with the personal upload link and logs it as communication.
+    [HttpPost("{id:guid}/fotos-aanvragen")]
+    [VereistRol("verkoop")]
+    public async Task<IActionResult> FotosAanvragen(Guid id, Domein.VerzendInvoer invoer,
+        [FromServices] Adapters.IEmailVerzender email, [FromServices] IConfiguration config)
+    {
+        var lead = await db.Leads.FirstOrDefaultAsync(l => l.Id == id && l.VerwijderdOp == null);
+        if (lead is null) return NotFound();
+        await Domein.FotoAanvraag.Verzend(db, email, config, lead, invoer, claims.MedewerkerId);
+        return Ok(new { verzonden = true });
     }
 
     // Uploadlink manueel intrekken.

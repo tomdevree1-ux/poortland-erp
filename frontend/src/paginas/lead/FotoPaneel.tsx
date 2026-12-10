@@ -5,6 +5,7 @@ import { api } from '../../lib/api'
 import { datum } from '../../lib/formaat'
 import type { Lead } from '../../lib/types'
 import { Badge, Knop, Paneel } from '../../ui'
+import VerzendWizard from '../VerzendWizard'
 
 /* Foto's bij een lead: uploaden, de uploadlink aanvragen of intrekken, en de
    fotostatus tonen. Opgesplitst uit LeadDetail.tsx (audit 2026-10-05), waar
@@ -39,34 +40,9 @@ export default function FotoPaneel({ leadId, lead, bewerkbaar, onVervers, onFout
     const basis = h.startsWith('localhost') || h.startsWith('www.') ? location.origin : `${location.protocol}//www.${h}`
     return `${basis}/upload/${token}`
   }
-  const vraagFotos = useMutation({
-    mutationFn: () => api.post<{ token: string; geldigTot: string; url?: string }>(`/leads/${leadId}/uploadlink`),
-    onSuccess: r => {
-      ververs()
-      const link = r.url || uploadUrl(r.token)
-      const onderwerp = "Foto's voor uw poortaanvraag"
-      const tekst = `Beste klant,
-
-Bedankt voor uw aanvraag.
-
-Om uw dossier zo goed mogelijk te kunnen voorbereiden, ontvangen wij graag enkele foto's van de huidige situatie en van de plaats waar u de poort wenst te laten plaatsen.
-
-Gelieve indien mogelijk meerdere duidelijke foto's te maken vanuit verschillende hoeken. Zorg ervoor dat zowel de volledige doorgang als de directe omgeving goed zichtbaar zijn. Hoe meer informatie we vooraf hebben, hoe beter we uw aanvraag kunnen voorbereiden.
-
-Via onderstaande persoonlijke link kunt u eenvoudig uw foto's uploaden:
-
-${link}
-
-Wanneer u deze link opent op een smartphone, kunt u ervoor kiezen om bestaande foto's te uploaden of onmiddellijk nieuwe foto's te nemen met uw camera. Wanneer u de link opent op een laptop of computer, kunt u eenvoudig bestaande foto's selecteren en uploaden.
-
-Alvast hartelijk bedankt voor uw medewerking.
-
-Met vriendelijke groeten,
-Team Poortland`
-      location.href = `mailto:${encodeURIComponent(lead?.email ?? '')}?subject=${encodeURIComponent(onderwerp)}&body=${encodeURIComponent(tekst)}`
-    },
-    onError: f => zetFout((f as Error).message)
-  })
+  // "Vraag foto's aan" leaves from the portal like every other mail (Tom 10 dec, TS-04 L33): the
+  // mail wizard with the personal upload link; the mail is logged under communication.
+  const [vraagOpen, zetVraagOpen] = useState(false)
   const trekLinkIn = useMutation({
     mutationFn: () => api.del(`/leads/${leadId}/uploadlink`),
     onSuccess: ververs, onError: f => zetFout((f as Error).message)
@@ -86,8 +62,7 @@ Team Poortland`
               onChange={e => e.target.files?.[0] && uploadFoto.mutate(e.target.files[0])} />
             <Knop variant="secundair" className="h-8 px-3 text-xs" onClick={() => bestandRef.current?.click()}
               disabled={uploadFoto.isPending}>{uploadFoto.isPending ? 'Bezig…' : 'Foto toevoegen'}</Knop>
-            <Knop variant="primair" className="h-8 px-3 text-xs" onClick={() => vraagFotos.mutate()}
-              disabled={vraagFotos.isPending}>{vraagFotos.isPending ? 'Bezig…' : "Vraag foto's aan ✉"}</Knop>
+            <Knop variant="primair" className="h-8 px-3 text-xs" onClick={() => zetVraagOpen(true)}>Vraag foto's aan ✉</Knop>
           </div>)}>
           {/* Geen uitleg en geen status 'Nog geen foto's' als er niets is (Tom 6 dec). */}
           {!lead.fotos?.length ? null : (
@@ -120,6 +95,9 @@ Team Poortland`
             )}
           </div>
           ) : null}
+        <VerzendWizard open={vraagOpen} onSluit={() => zetVraagOpen(false)} onVerzonden={ververs}
+          titel="Foto's aanvragen" voorstelPad={`/leads/${leadId}/fotos-aanvragen`} verzendPad={`/leads/${leadId}/fotos-aanvragen`}
+          hint="[uploadlink] wordt bij het verzenden vervangen door de persoonlijke uploadlink van deze klant (30 dagen geldig)." />
       </Paneel>
   )
 }

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import CommunicatieLijst, { type CommunicatieRij } from '../CommunicatieLijst'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { clsx } from 'clsx'
@@ -39,7 +40,7 @@ interface Dossier {
     vergrendeld?: boolean; gevalideerdOp?: string | null }
   offertes: Offerte[]
   order?: { id: string; datumGoedkeuring: string; status: string }
-  communicatie: { id: string; onderwerp: string; verzondenOp: string; status: string }[]
+  communicatie: CommunicatieRij[]
   contactmomenten: { id: string; type: string; datum: string; notitie?: string }[]
   // De lead waaruit het project ontstond (TS-06 sectie 9.7).
   leadId?: string
@@ -522,16 +523,7 @@ export default function DossierDetail() {
 
       {tab === 'communicatie' && (
         <Paneel titel="Verzonden communicatie">
-          {communicatie.length === 0 ? <p className="text-sm text-inkt-muted">Nog geen communicatie bij dit dossier.</p> : (
-            <ul className="space-y-2 text-sm">
-              {communicatie.map(c => (
-                <li key={c.id} className="flex justify-between gap-4">
-                  <span>{c.onderwerp}</span>
-                  <span className="whitespace-nowrap text-inkt-muted">{datum(c.verzondenOp)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+          <CommunicatieLijst items={communicatie} leeg="Nog geen communicatie bij dit dossier." />
         </Paneel>
       )}
         </div>
