@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { clsx } from 'clsx'
-import { Ban, User, UserPlus, Users } from 'lucide-react'
+import { Ban, Undo2, User, UserPlus, Users } from 'lucide-react'
 import { api } from '../../lib/api'
 import { adresRegels, weergaveNaam } from '../../lib/formaat'
 import type { PloegRij } from '../../lib/types'
@@ -66,7 +66,11 @@ const schatTekst = (u?: number | null) => {
   return [d ? `${d} d` : '', r ? `${String(r).replace('.', ',')} u` : ''].filter(Boolean).join(' ')
 }
 
-export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand: boolean; ploegen: PloegRij[] }) {
+export default function Agenda({ dagen, maand, ploegen, perScherm = 5, doel, onZicht, onRand }: {
+  dagen: Date[]; maand: boolean; ploegen: PloegRij[]
+  // Continuous horizontal scrolling (TS-08 L22): days in view, scroll target, first day in view, buffer edge reached.
+  perScherm?: number; doel?: { dag: Date; tik: number }; onZicht?: (d: Date) => void; onRand?: (r: -1 | 1) => void
+}) {
   // Current time, refreshed every minute, for today's marker and the now line (TS-08 L12).
   const [nu, zetNu] = useState(() => new Date())
   useEffect(() => { const t = window.setInterval(() => zetNu(new Date()), 60_000); return () => window.clearInterval(t) }, [])
@@ -76,13 +80,13 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
   const van = new Date(dagen[0]); van.setHours(0, 0, 0, 0)
   const tot = new Date(dagen[dagen.length - 1]); tot.setHours(23, 59, 59, 0)
   const { data: gepland } = useQuery({
-    queryKey: ['agenda', iso(van), iso(tot)],
+    queryKey: ['agenda', iso(van), iso(tot)], placeholderData: vorige => vorige,
     queryFn: () => api.get<AgendaKaart[]>(`/agenda?van=${encodeURIComponent(van.toISOString())}&tot=${encodeURIComponent(tot.toISOString())}`)
   })
   const { data: tePlannen } = useQuery({ queryKey: ['te-plannen'], queryFn: () => api.get<AgendaKaart[]>('/agenda/te-plannen') })
   // Afwezigheden en feestdagen uit de tijdsregistratie (TS-18 5.5): met type, ook aangevraagd (lichter).
   const { data: tijd } = useQuery({
-    queryKey: ['tijd-planning', iso(van), iso(tot)], retry: false,
+    queryKey: ['tijd-planning', iso(van), iso(tot)], retry: false, placeholderData: vorige => vorige,
     queryFn: () => api.get<{ afwezig: Afwezig[]; feestdagen: { datum: string; naam: string; soort: string }[] }>(`/tijd/planning?van=${iso(van)}&tot=${iso(tot)}`)
   })
   // Mensen manueel aan een bon toevoegen (Tom 9 dec, TS-06 L79): techniekers en plaatsers uit Beheer.
@@ -139,6 +143,10 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
 
   // Slepen: een bon (uit Te plannen of de agenda) naar een dag en een kwartier.
   const [sleep, zetSleep] = useState<{ id: string; grijp: number } | null>(null)
+  // Dragging a planned job over Te plannen (TS-08 L21).
+  const [overTp, zetOverTp] = useState(false)
+  const terugMogelijk = !!sleep && !!vind(sleep.id)?.geplandStart
+  useEffect(() => { if (!sleep) zetOverTp(false) }, [sleep])
   const [schaduw, zetSchaduw] = useState<{ dag: string; min: number; duur: number } | null>(null)
   const zetOp = (k: AgendaKaart, dag: Date, min: number) => {
     const duur = duurVan(k)
@@ -226,7 +234,95 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
   const vroegste = (gepland ?? []).filter(k => k.geplandStart).reduce((m, k) => Math.min(m, minVan(new Date(k.geplandStart!))), ZICHT_BEGIN)
   useEffect(() => {
     if (scrollZone.current) scrollZone.current.scrollTop = (Math.max(BEGIN, vroegste - 30) - BEGIN) * PX_PER_MIN
-  }, [iso(van), vroegste]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [maand ? iso(van) : doel?.tik]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- Continuous horizontal scrolling like Apple Calendar, no snapping (Tom 10 dec, TS-08 L22) ----
+  const [breedte, zetBreedte] = useState(0)
+  useEffect(() => {
+    const el = scrollZone.current
+    if (!el || maand) return
+    const ro = new ResizeObserver(() => zetBreedte(el.clientWidth))
+    ro.observe(el); zetBreedte(el.clientWidth)
+    return () => ro.disconnect()
+  }, [maand])
+  const dagW = Math.max(110, breedte > 0 ? (breedte - 64) / perScherm : 160)
+  const bewaard = useRef<{ dag: string; rest: number } | null>(null)
+  const doelOpen = useRef<string | null>(null)
+  const randKlaar = useRef(false)
+  const zichtNu = useRef('')
+  const zachtig = () => !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  // Scroll so that `dag` (or the first day after it) is the first column in view.
+  const scrolNaar = (dagIso: string, zacht: boolean) => {
+    const el = scrollZone.current
+    const i = dagen.findIndex(d => iso(d) >= dagIso)
+    if (!el || i < 0) return false
+    el.scrollTo({ left: i * dagW, behavior: zacht && zachtig() ? 'smooth' : 'auto' })
+    return true
+  }
+  // A new target from Vandaag or the arrows: smooth when it is in the buffer, otherwise after the buffer moved.
+  useEffect(() => {
+    if (maand || !doel) return
+    const d = iso(doel.dag)
+    if (scrolNaar(d, doel.tik > 0)) doelOpen.current = null
+    else doelOpen.current = d
+  }, [doel?.tik, maand]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The buffer moved or the column width changed: keep the same day at the same place, without a jump.
+  const bufferSleutel = `${dagen.length ? iso(dagen[0]) : ''}|${dagen.length}|${Math.round(dagW)}`
+  useLayoutEffect(() => {
+    const el = scrollZone.current
+    if (maand || !el || breedte === 0) return
+    randKlaar.current = false
+    if (doelOpen.current && scrolNaar(doelOpen.current, false)) { doelOpen.current = null; return }
+    if (bewaard.current) {
+      const i = dagen.findIndex(d => iso(d) >= bewaard.current!.dag)
+      if (i >= 0) el.scrollLeft = i * dagW + bewaard.current.rest
+    } else if (doel) scrolNaar(iso(doel.dag), false)
+  }, [bufferSleutel, breedte]) // eslint-disable-line react-hooks/exhaustive-deps
+  const opScroll = () => {
+    const el = scrollZone.current
+    if (maand || !el || !dagen.length) return
+    const i = Math.min(dagen.length - 1, Math.max(0, Math.floor((el.scrollLeft + 1) / dagW)))
+    bewaard.current = { dag: iso(dagen[i]), rest: el.scrollLeft - i * dagW }
+    const eerste = Math.min(dagen.length - 1, Math.round(el.scrollLeft / dagW))
+    if (zichtNu.current !== iso(dagen[eerste])) { zichtNu.current = iso(dagen[eerste]); onZicht?.(dagen[eerste]) }
+    if (!randKlaar.current && el.scrollLeft < dagW * 4) { randKlaar.current = true; onRand?.(-1) }
+    else if (!randKlaar.current && el.scrollLeft + el.clientWidth > el.scrollWidth - dagW * 4) { randKlaar.current = true; onRand?.(1) }
+  }
+  // Trackpad and wheel: lock to the axis the gesture started on, so the agenda never drifts diagonally.
+  // Shift plus wheel scrolls sideways. Momentum from the trackpad arrives as wheel events and keeps working.
+  useEffect(() => {
+    const el = scrollZone.current
+    if (!el || maand) return
+    let as: 'x' | 'y' | null = null
+    let stil: number | undefined
+    const wiel = (e: WheelEvent) => {
+      if (e.ctrlKey) return // pinch zoom stays with the browser
+      const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX
+      const dy = e.shiftKey && !e.deltaX ? 0 : e.deltaY
+      if (!as) as = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+      window.clearTimeout(stil); stil = window.setTimeout(() => { as = null }, 160)
+      if (as === 'x') { e.preventDefault(); el.scrollLeft += dx }
+      else if (el.scrollHeight > el.clientHeight) {
+        const kan = (dy < 0 && el.scrollTop > 0) || (dy > 0 && el.scrollTop + el.clientHeight < el.scrollHeight)
+        if (kan) { e.preventDefault(); el.scrollTop += dy }
+      }
+    }
+    el.addEventListener('wheel', wiel, { passive: false })
+    return () => { el.removeEventListener('wheel', wiel); window.clearTimeout(stil) }
+  }, [maand])
+  // While dragging a job: scroll along near the edges, slowly at the edge and faster further in.
+  const randScroll = (e: React.DragEvent) => {
+    const el = scrollZone.current
+    if (!el || maand) return
+    const r = el.getBoundingClientRect()
+    const zone = 70
+    const links = e.clientX - (r.left + 64), rechts = r.right - e.clientX
+    if (links < zone) el.scrollLeft -= Math.ceil((zone - Math.max(0, links)) / 5)
+    else if (rechts < zone) el.scrollLeft += Math.ceil((zone - Math.max(0, rechts)) / 5)
+    const boven = e.clientY - r.top - 56, onder = r.bottom - e.clientY
+    if (boven < 40) el.scrollTop -= Math.ceil((40 - Math.max(0, boven)) / 4)
+    else if (onder < 40) el.scrollTop += Math.ceil((40 - Math.max(0, onder)) / 4)
+  }
   const blokkenVan = (dag: Date) => {
     const lijst = (gepland ?? []).filter(k => k.geplandStart && iso(new Date(k.geplandStart)) === iso(dag))
       .map(k => {
@@ -334,11 +430,20 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
           })}
         </div>
       ) : (
-        <div ref={scrollZone} className="overflow-auto rounded-control border border-inkt/10 bg-vlak-surface"
+        <div ref={scrollZone} tabIndex={0} aria-label="Agenda, scroll horizontaal door de dagen"
+          onScroll={opScroll} onDragOver={randScroll}
+          onKeyDown={e => {
+            if (e.target !== e.currentTarget) return
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+              e.preventDefault()
+              e.currentTarget.scrollBy({ left: (e.key === 'ArrowLeft' ? -1 : 1) * dagW, behavior: zachtig() ? 'smooth' : 'auto' })
+            }
+          }}
+          className="focusring overflow-auto overscroll-x-contain rounded-control border border-inkt/10 bg-vlak-surface"
           style={{ maxHeight: `calc(${(ZICHT_EINDE - ZICHT_BEGIN) * PX_PER_MIN}px + 3.5rem)` }}>
-          <div className="grid min-w-[720px]" style={{ gridTemplateColumns: `64px repeat(${dagen.length}, minmax(160px, 1fr))` }}>
-            {/* De dagkop blijft staan tijdens het scrollen. */}
-            <div className="sticky top-0 z-20 border-b border-inkt/10 bg-vlak-surface px-2 py-2 text-xs font-bold uppercase tracking-[0.1em] text-inkt-muted">Uren</div>
+          <div className="grid" style={{ gridTemplateColumns: `64px repeat(${dagen.length}, ${dagW}px)`, width: 64 + dagen.length * dagW }}>
+            {/* De dagkop blijft staan tijdens het scrollen; de urenkolom blijft links staan (TS-08 L22). */}
+            <div className="sticky left-0 top-0 z-30 border-b border-inkt/10 bg-vlak-surface px-2 py-2 text-xs font-bold uppercase tracking-[0.1em] text-inkt-muted">Uren</div>
             {dagen.map(dag => (
               <div key={iso(dag)} className={clsx('sticky top-0 z-20 border-b border-l border-inkt/10 px-2 py-2 text-xs font-bold uppercase tracking-[0.1em]',
                 iso(dag) === vandaag ? 'bg-[#F6EEE2] text-bronze-600' : 'bg-vlak-surface text-inkt-muted')}>
@@ -346,8 +451,8 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
                 <AfwBand dag={dag} />
               </div>
             ))}
-            {/* Uren links */}
-            <div className="relative" style={{ height: (EINDE - BEGIN) * PX_PER_MIN }}>
+            {/* Uren links, vast bij horizontaal scrollen */}
+            <div className="sticky left-0 z-20 bg-vlak-surface" style={{ height: (EINDE - BEGIN) * PX_PER_MIN }}>
               {uren.map(u => (
                 <div key={u} className="absolute right-2 -translate-y-1/2 text-[11px] text-inkt-muted" style={{ top: (u - BEGIN) * PX_PER_MIN }}>
                   {u === BEGIN ? '' : uur(u)}</div>
@@ -427,16 +532,26 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
       {/* Te plannen (Tom 7 dec), always visible at the bottom of the screen so you can drag
           straight into the agenda (Tom 10 dec, TS-08 L14); a long list scrolls inside the panel. */}
       <section
-        onDragOver={e => { if (sleep && vind(sleep.id)?.geplandStart) { e.preventDefault(); zetSchaduw(null) } }}
-        onDrop={e => { e.preventDefault(); const k = sleep && vind(sleep.id); if (k?.geplandStart) plan.mutate({ id: k.id, start: null, eind: null, ploegId: k.ploegId ?? null }); zetSleep(null) }}
-        className="sticky bottom-0 z-30 rounded-card border border-inkt/10 bg-vlak-surface p-4 shadow-[0_-8px_24px_-12px_rgba(20,28,21,.25)]">
+        onDragOver={e => { if (sleep && vind(sleep.id)?.geplandStart) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; zetSchaduw(null); if (!overTp) zetOverTp(true) } }}
+        onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) zetOverTp(false) }}
+        onDrop={e => { e.preventDefault(); zetOverTp(false); const k = sleep && vind(sleep.id); if (k?.geplandStart) plan.mutate({ id: k.id, start: null, eind: null, ploegId: k.ploegId ?? null }); zetSleep(null) }}
+        className={clsx('sticky bottom-0 z-30 rounded-card border bg-vlak-surface p-4 shadow-[0_-8px_24px_-12px_rgba(20,28,21,.25)] transition-[border-color,box-shadow,background-color] duration-200',
+          overTp ? 'border-bronze-500 bg-[#FBF6EC] ring-2 ring-bronze-500/30' : terugMogelijk ? 'border-dashed border-bronze-500/50' : 'border-inkt/10')}>
         <div className="mb-3 flex items-baseline justify-between">
           <h2 className="text-base font-semibold text-inkt">Te plannen <span className="font-normal text-inkt-muted">({tePlannen?.length ?? 0})</span></h2>
         </div>
         {!tePlannen ? <p className="text-sm text-inkt-muted">Laden…</p>
-          : tePlannen.length === 0 ? <p className="text-sm text-inkt-muted">Niets te plannen.</p>
+          : tePlannen.length === 0 && !terugMogelijk ? <p className="text-sm text-inkt-muted">Niets te plannen.</p>
           : (
             <div className="grid max-h-[28vh] grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2 overflow-y-auto pr-1">
+              {/* Placeholder while a planned job is dragged: drop it anywhere on this panel (Tom 10 dec, TS-08 L21). */}
+              {terugMogelijk && (
+                <div className={clsx('pointer-events-none flex min-h-[88px] animate-[afwezigIn_.2s_ease-out] flex-col items-center justify-center gap-1 rounded-control border-2 border-dashed text-xs font-semibold transition-colors',
+                  overTp ? 'border-bronze-500 bg-bronze-500/10 text-bronze-600' : 'border-bronze-500/40 text-inkt-muted')}>
+                  <Undo2 size={16} strokeWidth={2} />
+                  {overTp ? 'Loslaten om terug te zetten' : 'Sleep hierheen om terug te zetten'}
+                </div>
+              )}
               {tePlannen.map(k => (
                 <div key={k.id} draggable onDragStart={e => sleepStart(e, k)} onDragEnd={() => { zetSleep(null); zetSchaduw(null) }}
                   onClick={() => openKaart(k)}

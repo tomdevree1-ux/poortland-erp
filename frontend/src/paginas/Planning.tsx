@@ -145,7 +145,6 @@ export default function Planning() {
     onError: bijFout
   })
 
-  const weekTekst = `${datum(iso(dagen[0]))} tot ${datum(iso(dagen[dagen.length - 1]))}`
   const maandTekst = new Intl.DateTimeFormat('nl-BE', { month: 'long', year: 'numeric' }).format(maand)
 
   function ItemKaart({ item, groot }: { item: PlanningsItemRij; groot?: boolean }) {
@@ -182,6 +181,29 @@ export default function Planning() {
     }))
   ]
 
+  // Continuous horizontal scrolling in Dag and Week, like Apple Calendar, without snapping
+  // (Tom 10 dec, TS-08 L22). The agenda gets a buffer of seven weeks around `centrum`; when the
+  // user scrolls near an edge the buffer moves on by two weeks. `doel` is where the agenda
+  // scrolls to (Vandaag and the arrows); `zicht` is the first day in view, for the label.
+  const doorlopend = periode !== 'maand'
+  const [centrum, zetCentrum] = useState(() => maandagVan(new Date()))
+  const [zicht, zetZicht] = useState<Date>(() => maandagVan(new Date()))
+  const [doel, zetDoel] = useState<{ dag: Date; tik: number }>(() => ({ dag: maandagVan(new Date()), tik: 0 }))
+  const buffer = [...Array(49)].map((_, i) => plusDagen(centrum, i - 21)).filter(d => toonWeekend || !isWeekend(d))
+  const perScherm = periode === 'dag' ? 1 : toonWeekend ? 7 : 5
+  const gaNaar = (dag: Date) => {
+    const d = new Date(dag); d.setHours(0, 0, 0, 0)
+    if (Math.abs(d.getTime() - centrum.getTime()) > 14 * 86_400_000) zetCentrum(maandagVan(d))
+    zetDoel(o => ({ dag: d, tik: o.tik + 1 }))
+  }
+  const schuif = (r: -1 | 1) => {
+    if (periode === 'dag') { const n = volgendeDag(zicht, r); zetDagSel(n); gaNaar(n) }
+    else if (periode === 'week') { const n = maandagVan(plusDagen(zicht, 7 * r)); zetStart(n); gaNaar(n) }
+    else zetMaand(m => new Date(m.getFullYear(), m.getMonth() + r, 1))
+  }
+  const zichtIndex = Math.max(0, buffer.findIndex(d => iso(d) === iso(zicht)))
+  const zichtLaatste = buffer[Math.min(buffer.length - 1, zichtIndex + perScherm - 1)] ?? zicht
+
   return (
     <>
       <PaginaKop titel="Planning" />
@@ -209,19 +231,19 @@ export default function Planning() {
             <div className="flex items-center gap-1">
               <button type="button" onClick={() => {
                 const nu = new Date(); nu.setHours(0, 0, 0, 0)
-                zetDagSel(!toonWeekend && isWeekend(nu) ? volgendeDag(nu, 1) : nu)
+                const dag = !toonWeekend && isWeekend(nu) ? volgendeDag(nu, 1) : nu
+                zetDagSel(dag)
                 zetStart(maandagVan(nu))
                 zetMaand(new Date(nu.getFullYear(), nu.getMonth(), 1))
+                gaNaar(periode === 'dag' ? dag : maandagVan(nu))
               }} className="focusring mr-1 rounded-control border border-inkt/15 px-2.5 py-1 text-xs font-semibold text-inkt hover:border-bronze-500">Vandaag</button>
-              <button type="button" aria-label="Vorige" onClick={() => periode === 'dag' ? zetDagSel(d => volgendeDag(d, -1))
-                : periode === 'week' ? zetStart(s => plusDagen(s, -7)) : zetMaand(m => new Date(m.getFullYear(), m.getMonth() - 1, 1))}
+              <button type="button" aria-label="Vorige" onClick={() => schuif(-1)}
                 className="focusring flex h-7 w-7 items-center justify-center rounded-control text-inkt-muted hover:bg-inkt/5 hover:text-inkt">←</button>
-              <button type="button" aria-label="Volgende" onClick={() => periode === 'dag' ? zetDagSel(d => volgendeDag(d, 1))
-                : periode === 'week' ? zetStart(s => plusDagen(s, 7)) : zetMaand(m => new Date(m.getFullYear(), m.getMonth() + 1, 1))}
+              <button type="button" aria-label="Volgende" onClick={() => schuif(1)}
                 className="focusring flex h-7 w-7 items-center justify-center rounded-control text-inkt-muted hover:bg-inkt/5 hover:text-inkt">→</button>
               <div className="ml-1 text-sm font-semibold capitalize text-inkt">
-                {periode === 'dag' ? new Intl.DateTimeFormat('nl-BE', { weekday: 'long', day: '2-digit', month: 'long' }).format(dagSel)
-                  : periode === 'week' ? weekTekst : maandTekst}
+                {periode === 'dag' ? new Intl.DateTimeFormat('nl-BE', { weekday: 'long', day: '2-digit', month: 'long' }).format(zicht)
+                  : periode === 'week' ? `${datum(iso(zicht))} tot ${datum(iso(zichtLaatste))}` : maandTekst}
               </div>
             </div>
           )}
@@ -243,7 +265,10 @@ export default function Planning() {
       {weergave === 'projecten' && <ProjectKanban />}
 
       {/* Ploegen: agenda van 07:00 tot 19:00 met Te plannen eronder (Tom 7 dec, TS-06 L59). */}
-      {weergave === 'ploegen' && <Agenda dagen={ploegDagen} maand={periode === 'maand'} ploegen={[]} />}
+      {weergave === 'ploegen' && (doorlopend
+        ? <Agenda dagen={buffer} maand={false} ploegen={[]} perScherm={perScherm} doel={doel} onZicht={zetZicht}
+            onRand={r => zetCentrum(c => plusDagen(c, 14 * r))} />
+        : <Agenda dagen={ploegDagen} maand ploegen={[]} />)}
 
       <Modaal open={open} titel={bewerkId ? 'Planningsitem bewerken' : 'Inplannen'} onSluit={() => zetOpen(false)}>
         <form className="space-y-4" onSubmit={e => { e.preventDefault(); bewaar.mutate() }}>
