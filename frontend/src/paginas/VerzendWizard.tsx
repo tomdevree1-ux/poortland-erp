@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Paperclip, X } from 'lucide-react'
 import { api } from '../lib/api'
-import { Invoer, Knop, Melding, Modaal, TekstVak } from '../ui'
+import { Invoer, Knop, Melding, Modaal, Selecteer, TekstVak } from '../ui'
 
 /* Verzendwizard voor een offerte (TS-05 L10): werkt als een kleine mailclient.
    Aan is ingevuld met de ontvanger van de offerte; je kan een adres bijtypen (wordt
@@ -93,12 +93,10 @@ export default function VerzendWizard({ offerteId, open, onSluit, raming, voorst
             </div>
             <p className="mt-1 text-xs text-inkt-muted">Een adres dat je hier bijtypt, wordt niet bewaard bij de klant.</p>
             {keuzes.length > 0 && (
-              <select className="focusring mt-2 h-9 w-full rounded-control border border-inkt/15 bg-white px-2 text-sm"
-                value="" aria-label="Kies uit contacten"
-                onChange={e => { if (e.target.value) voegToe(e.target.value) }}>
+              <Selecteer klein className="mt-2" value="" onChange={e => { if (e.target.value) voegToe(e.target.value) }}>
                 <option value="">Kies uit klant, opdrachtgever en contactpersonen…</option>
                 {keuzes.map(k => <option key={k.email} value={k.email}>{k.naam ? `${k.naam} · ` : ''}{k.rol} · {k.email}</option>)}
-              </select>
+              </Selecteer>
             )}
           </div>
           <Invoer label="Onderwerp" className="[&_input]:bg-white" value={onderwerp} onChange={e => zetOnderwerp(e.target.value)} required />

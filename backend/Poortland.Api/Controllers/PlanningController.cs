@@ -178,6 +178,19 @@ public class PlanningController(PoortlandDbContext db, ClaimsContext claims) : C
         return Ok(new { t.Id });
     }
 
+    // Delete from Beheer › Toeleveranciers (Tom 10 dec, TS-08 L15). Soft delete, so lines that
+    // already point to this supplier keep their reference.
+    [HttpDelete("toeleveranciers/{id:guid}")]
+    [VereistRol("planning")]
+    public async Task<IActionResult> VerwijderToeleverancier(Guid id)
+    {
+        var t = await db.Toeleveranciers.FirstOrDefaultAsync(x => x.Id == id && x.VerwijderdOp == null);
+        if (t is null) return NotFound();
+        t.VerwijderdOp = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync();
+        return Ok(new { t.Id, verwijderd = true });
+    }
+
     [HttpGet("ploegen")]
     public async Task<IActionResult> Ploegen() =>
         Ok(await db.Ploegen.AsNoTracking()

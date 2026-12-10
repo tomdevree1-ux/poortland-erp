@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react'
+import { Fragment, Suspense, useEffect, useState } from 'react'
 import { Link, Outlet, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
@@ -122,7 +122,8 @@ export default function AppSchil() {
               const actief = item.naar === '/' ? pad === '/' : pad.startsWith(item.naar)
               const Icoon = item.icoon
               return (
-                <Link key={item.naar} to={item.naar}
+                <Fragment key={item.naar}>
+                <Link to={item.naar}
                   className={clsx('flex items-center gap-3 rounded-control px-3 py-2 text-sm transition',
                     actief
                       ? 'border-l-2 border-bronze-500 bg-vlak-canvas font-semibold text-forest-900 shadow-sm'
@@ -136,6 +137,22 @@ export default function AppSchil() {
                     </span>
                   )}
                 </Link>
+                {/* Beheer submenu (Tom 10 dec, TS-08 L15): Gebruikers and Toeleveranciers; more can follow. */}
+                {item.naar === '/beheer' && actief && (
+                  <div className="ml-9 mt-0.5 space-y-0.5">
+                    {[{ naar: '/beheer', label: 'Gebruikers' }, { naar: '/beheer/toeleveranciers', label: 'Toeleveranciers' }].map(sub => {
+                      const subActief = sub.naar === '/beheer' ? pad === '/beheer' || pad === '/beheer/' : pad.startsWith(sub.naar)
+                      return (
+                        <Link key={sub.naar} to={sub.naar}
+                          className={clsx('block rounded-control px-3 py-1.5 text-[13px] transition',
+                            subActief ? 'font-semibold text-forest-900' : 'text-inkt-muted hover:bg-stone2-100 hover:text-inkt')}>
+                          {sub.label}
+                        </Link>
+                      )
+                    })}
+                  </div>
+                )}
+                </Fragment>
               )
             })}
         </nav>

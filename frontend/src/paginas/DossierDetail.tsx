@@ -649,11 +649,11 @@ function ContactpersonenInKop({ projectId, klantId, personen, opdrachtgeverId, f
       {personen.length > 0 && (
         <div>
           <div className={label}>Factuur aan</div>
-          <select value={huidig} disabled={vast || zet.isPending} onChange={e => zet.mutate(e.target.value || null)}
-            className="focusring mt-1 rounded-control border border-white/35 bg-transparent px-2 py-1 text-xs font-semibold text-white [&>option]:text-inkt">
+          {/* Platform dropdown instead of the browser list (Tom 10 dec, TS-06 L89). */}
+          <Selecteer klein className="mt-1 min-w-52" value={huidig} disabled={vast || zet.isPending} onChange={e => zet.mutate(e.target.value || null)}>
             <option value="">Klant</option>
             {personen.map(p => <option key={p.id} value={p.id}>{[p.voornaam, p.naam].filter(Boolean).join(' ')}{p.functie ? ` (${p.functie})` : ''}</option>)}
-          </select>
+          </Selecteer>
           {fout && <div className="mt-1 text-xs text-white">{fout}</div>}
         </div>
       )}

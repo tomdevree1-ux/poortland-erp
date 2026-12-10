@@ -7,7 +7,6 @@ import { inschattingTekst, type MedewerkerKeuze, type PlanningsItemRij, type Plo
 import { Invoer, Knop, Melding, Modaal, PaginaKop, Selecteer, Selectievak, TekstVak } from '../ui'
 import ProjectKanban from './planning/ProjectKanban'
 import Agenda from './planning/Agenda'
-import { ToeleveranciersBeheer } from './planning/Toeleveranciers'
 
 /* TS-08: de centrale planning per week. De planner plant fases in met een
    medewerker of ploeg; iedereen leest mee (FR-010). */
@@ -191,7 +190,8 @@ export default function Planning() {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-4">
           <div className="flex gap-1 rounded-control border border-inkt/10 p-1">
-            {([['projecten', 'Projecten'], ['ploegen', 'Ploegen']] as [Weergave, string][]).map(([w, t]) => (
+            {/* No more crews (Tom 10 dec, TS-08 L15): people are added per job, so this view is the Agenda. */}
+            {([['projecten', 'Projecten'], ['ploegen', 'Agenda']] as [Weergave, string][]).map(([w, t]) => (
               <button key={w} type="button" onClick={() => zetWeergave(w)}
                 className={clsx('focusring rounded-[6px] px-3 py-1.5 text-sm font-semibold transition',
                   weergave === w ? 'bg-bronze-500 text-forest-950' : 'text-inkt-muted hover:text-inkt')}>
@@ -223,11 +223,7 @@ export default function Planning() {
         </div>
         {weergave === 'ploegen' && (
           <div className="flex items-center gap-3">
-            {/* Ploegen beheren hoort bij de ploegweergave; inplannen gaat via de + in een cel (Tom 6 dec). */}
-            <Knop variant="ghost" onClick={openPloegNieuw}>Ploegen beheren</Knop>
-            {/* Verzinkerijen en lakkerijen voor de productfiches (Tom 8 dec, 0103). */}
-            <Knop variant="ghost" onClick={() => zetToeBeheer(true)}>Toeleveranciers</Knop>
-            <ToeleveranciersBeheer open={toeBeheer} onSluit={() => zetToeBeheer(false)} />
+            {/* Ploegen beheren is gone and Toeleveranciers moved to Beheer (Tom 10 dec, TS-08 L15). */}
             {/* Periode als keuzelijst (Tom 8 dec). */}
             <Selecteer klein className="w-28" aria-label="Periode" value={periode} onChange={e => zetPeriode(e.target.value as Periode)}>
               <option value="dag">Dag</option>
@@ -242,7 +238,7 @@ export default function Planning() {
       {weergave === 'projecten' && <ProjectKanban />}
 
       {/* Ploegen: agenda van 07:00 tot 19:00 met Te plannen eronder (Tom 7 dec, TS-06 L59). */}
-      {weergave === 'ploegen' && <Agenda dagen={ploegDagen} maand={periode === 'maand'} ploegen={ploegen ?? []} />}
+      {weergave === 'ploegen' && <Agenda dagen={ploegDagen} maand={periode === 'maand'} ploegen={[]} />}
 
       <Modaal open={open} titel={bewerkId ? 'Planningsitem bewerken' : 'Inplannen'} onSluit={() => zetOpen(false)}>
         <form className="space-y-4" onSubmit={e => { e.preventDefault(); bewaar.mutate() }}>

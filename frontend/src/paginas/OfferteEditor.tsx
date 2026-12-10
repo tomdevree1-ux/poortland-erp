@@ -13,7 +13,7 @@ import NieuwArtikel, { useMagArtikelMaken } from '../NieuwArtikel'
 import ProjectvoorstelPaneel, { type Groep, type VoorstelHandle } from './offerte/ProjectvoorstelPaneel'
 import { ManueelVenster } from './offerte/OfferteRijActies'
 import ContactHeader, { bewaarNaarBron, contactUit, KopChip, KopDetails } from '../ContactHeader'
-import { buzz, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, useEscAnnuleer, TekstVak, Th, statusTekst } from '../ui'
+import { buzz, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PotloodKnop, Selecteer, useEscAnnuleer, TekstVak, Th, statusTekst } from '../ui'
 
 /* Offerte editor (TS-05, opbouw Tom 2026-12-06).
    Algemeen: offertedatum (standaard vandaag), geldigheid in dagen, model, btw verlegd,
@@ -75,10 +75,11 @@ function KortingVeld({ waarde, soort, disabled, onWaarde, onSoort, breed }: {
       <input disabled={disabled} type="number" step="0.01" min="0" max={soort === 'procent' ? 100 : undefined}
         value={waarde} onChange={e => onWaarde(Number(e.target.value))}
         className={clsx('focusring h-9 rounded-control border border-inkt/15 bg-white px-2 text-right text-sm disabled:border-transparent disabled:bg-transparent', breed ? 'w-28' : 'w-20')} />
-      <div className="flex overflow-hidden rounded-control border border-inkt/15 text-xs font-semibold">
+      {/* % and € are equal squares, as tall as the amount field (Tom 10 dec, TS-05 L47). */}
+      <div className="flex h-9 overflow-hidden rounded-control border border-inkt/15 text-xs font-semibold">
         {(['procent', 'bedrag'] as KortingSoort[]).map(s => (
           <button key={s} type="button" disabled={disabled} onClick={() => onSoort(s)}
-            className={clsx('px-2 py-1.5', soort === s ? 'bg-bronze-500 text-white' : 'bg-white text-inkt-muted', disabled && soort !== s && 'hidden')}>
+            className={clsx('flex w-9 items-center justify-center', soort === s ? 'bg-bronze-500 text-white' : 'bg-white text-inkt-muted', disabled && soort !== s && 'hidden')}>
             {s === 'procent' ? '%' : '€'}
           </button>
         ))}
@@ -314,10 +315,9 @@ export default function OfferteEditor() {
                           value={r.eenheidsprijs} onChange={e => wijzig(i, { eenheidsprijs: Number(e.target.value) })} />
                       </td>
                       <td className="border-t border-inkt/[.07] px-1 py-2 align-top">
-                        <select disabled={!bewerkbaar} value={r.btw} onChange={e => wijzig(i, { btw: e.target.value as BtwTarief })}
-                          className={veldCls}>
+                        <Selecteer klein disabled={!bewerkbaar} value={r.btw} onChange={e => wijzig(i, { btw: e.target.value as BtwTarief })}>
                           <option value="p21">21%</option><option value="p6">6%</option><option value="p0">0%</option>
-                        </select>
+                        </Selecteer>
                       </td>
                       <td className="border-t border-inkt/[.07] px-1 py-2 align-top">
                         {/* Incl. btw ingeven rekent de prijs excl. btw terug. */}
@@ -451,13 +451,7 @@ export default function OfferteEditor() {
           links={<>
             <KopChip>{statusTekst[offerte.status] ?? offerte.status}</KopChip>
             <span>{(klant ? klant.type === 'bedrijf' : lead?.klantType === 'bedrijf') ? 'Bedrijf' : 'Particulier'}</span>
-            {offerte.projectId ? (
-              <Link to="/dossiers/$projectId" params={{ projectId: offerte.projectId }}
-                className="font-semibold text-[#E4D6B6] underline-offset-2 hover:underline">Naar het dossier</Link>
-            ) : offerte.leadId ? (
-              <Link to="/leads/$leadId" params={{ leadId: offerte.leadId }}
-                className="font-semibold text-[#E4D6B6] underline-offset-2 hover:underline">Naar de lead</Link>
-            ) : null}
+            {/* No link to the dossier or lead here: Terug goes back (Tom 10 dec, TS-05 L47). */}
           </>} />
       )}
       {fout && <div className="mb-4"><Melding soort="fout">{fout}</Melding></div>}

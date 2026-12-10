@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { clsx } from 'clsx'
-import { UserPlus } from 'lucide-react'
+import { User, UserPlus, Users } from 'lucide-react'
 import { api } from '../../lib/api'
 import { adresRegels, weergaveNaam } from '../../lib/formaat'
 import type { PloegRij } from '../../lib/types'
@@ -233,7 +233,13 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
           <UserPlus size={14} />
         </button>
       </div>
-      {(k.mensen?.length ?? 0) > 0 && <div className="truncate font-semibold text-bronze-600">{k.mensen.map(m => m.naam).join(', ')}</div>}
+      {/* People on the job with a person icon (one) or people icon (several), Tom 10 dec, TS-08 L13. */}
+      {(k.mensen?.length ?? 0) > 0 && (
+        <div className="flex items-center gap-1 truncate font-semibold text-bronze-600">
+          {k.mensen.length > 1 ? <Users size={12} strokeWidth={2} className="flex-none" aria-hidden="true" /> : <User size={12} strokeWidth={2} className="flex-none" aria-hidden="true" />}
+          <span className="truncate">{k.mensen.map(m => m.naam).join(', ')}</span>
+        </div>
+      )}
       <div className="truncate text-inkt-body">{weergaveNaam(k.project.klant ?? undefined)}</div>
       {/* Kaart: type, naam, straat en huisnummer, postcode en gemeente (Tom 8 dec). */}
       {!compact && adresRegels(k.project.werfadres).map((r, i) => <div key={i} className="truncate text-inkt-muted">{r}</div>)}
@@ -265,18 +271,6 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
   return (
     <div className="space-y-4">
       {fout && <Melding soort="fout" onSluit={() => zetFout(undefined)}>{fout}</Melding>}
-      {/* Legende: welke kleur bij welke ploeg hoort, want de kaarten tonen de ploeg enkel als kleur. */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-inkt-muted">
-        {ploegen.filter(p => p.isActief).map(p => (
-          <span key={p.id} className="inline-flex items-center gap-1.5">
-            <span className={clsx('h-3 w-3 rounded-[3px] border-l-[3px]', kleurVan(p.id))} />{p.naam}
-          </span>
-        ))}
-        <span className="inline-flex items-center gap-1.5">
-          <span className={clsx('h-3 w-3 rounded-[3px] border border-l-[3px]', kleurVan(null))} />Geen ploeg
-        </span>
-      </div>
-
       {maand ? (
         <div className="grid gap-px overflow-hidden rounded-control border border-inkt/10 bg-inkt/10"
           style={{ gridTemplateColumns: `repeat(${new Set(dagen.map(d => d.getDay())).size}, minmax(0, 1fr))` }}>
@@ -383,18 +377,19 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
         </div>
       )}
 
-      {/* Te plannen (Tom 7 dec) */}
+      {/* Te plannen (Tom 7 dec), always visible at the bottom of the screen so you can drag
+          straight into the agenda (Tom 10 dec, TS-08 L14); a long list scrolls inside the panel. */}
       <section
         onDragOver={e => { if (sleep && vind(sleep.id)?.geplandStart) { e.preventDefault(); zetSchaduw(null) } }}
         onDrop={e => { e.preventDefault(); const k = sleep && vind(sleep.id); if (k?.geplandStart) plan.mutate({ id: k.id, start: null, eind: null, ploegId: k.ploegId ?? null }); zetSleep(null) }}
-        className="rounded-card border border-inkt/10 bg-vlak-surface p-4">
+        className="sticky bottom-0 z-30 rounded-card border border-inkt/10 bg-vlak-surface p-4 shadow-[0_-8px_24px_-12px_rgba(20,28,21,.25)]">
         <div className="mb-3 flex items-baseline justify-between">
           <h2 className="text-base font-semibold text-inkt">Te plannen <span className="font-normal text-inkt-muted">({tePlannen?.length ?? 0})</span></h2>
         </div>
         {!tePlannen ? <p className="text-sm text-inkt-muted">Laden…</p>
           : tePlannen.length === 0 ? <p className="text-sm text-inkt-muted">Niets te plannen.</p>
           : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2">
+            <div className="grid max-h-[28vh] grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2 overflow-y-auto pr-1">
               {tePlannen.map(k => (
                 <div key={k.id} draggable onDragStart={e => sleepStart(e, k)} onDragEnd={() => { zetSleep(null); zetSchaduw(null) }}
                   onClick={() => openKaart(k)}

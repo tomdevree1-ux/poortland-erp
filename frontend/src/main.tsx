@@ -54,6 +54,7 @@ const Facturatie = React.lazy(laad(() => import('./paginas/Facturatie')))
 const Website = React.lazy(laad(() => import('./paginas/Website')))
 const Artikelen = React.lazy(laad(() => import('./paginas/Artikelen')))
 const Beheer = React.lazy(laad(() => import('./paginas/Beheer')))
+const BeheerToeleveranciers = React.lazy(laad(() => import('./paginas/planning/Toeleveranciers').then(m => ({ default: m.ToeleveranciersPagina }))))
 const ProjectAfdruk = React.lazy(laad(() => import('./paginas/ProjectAfdruk')))
 
 const rootRoute = createRootRoute({ component: () => <Outlet /> })
@@ -102,6 +103,8 @@ const websiteRoute = createRoute({ getParentRoute: () => appRoute, path: '/websi
 const tijdRoute = createRoute({ getParentRoute: () => appRoute, path: '/tijd', component: Tijdsregistratie })
 const artikelenRoute = createRoute({ getParentRoute: () => appRoute, path: '/artikelen', component: Artikelen })
 const beheerRoute = createRoute({ getParentRoute: () => appRoute, path: '/beheer', component: Beheer })
+// Beheer submenu (Tom 10 dec, TS-08 L15): Gebruikers is /beheer, Toeleveranciers its own page.
+const beheerToeleveranciersRoute = createRoute({ getParentRoute: () => appRoute, path: '/beheer/toeleveranciers', component: BeheerToeleveranciers })
 // Afdrukvoorbeeld van een project (Tom 6 dec): zonder menu en zijbalk, wel beveiligd.
 // sel = komma-lijst van <subproject-id of alg>:<werksoort>.
 const afdrukRoute = createRoute({
@@ -120,7 +123,7 @@ const routeBoom = rootRoute.addChildren([
   afdrukRoute,
   appRoute.addChildren([
     indexRoute, leadsRoute, leadDetailRoute, fotoberichtenRoute, klantenRoute, klantDetailRoute,
-    dossiersRoute, dossierDetailRoute, offerteRoute, werkschemaRoute, planningRoute, veldRoute, serviceRoute, facturatieRoute, websiteRoute, artikelenRoute, tijdRoute, beheerRoute
+    dossiersRoute, dossierDetailRoute, offerteRoute, werkschemaRoute, planningRoute, veldRoute, serviceRoute, facturatieRoute, websiteRoute, artikelenRoute, tijdRoute, beheerRoute, beheerToeleveranciersRoute
   ])
 ])
 

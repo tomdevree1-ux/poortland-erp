@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
-import { Invoer, Knop, Melding, Modaal, PotloodKnop, Selecteer, Selectievak } from '../../ui'
+import { Invoer, Knop, Melding, Modaal, PaginaKop, PotloodKnop, Selecteer, Selectievak, VuilbakKnop } from '../../ui'
 import { BtwInvoer } from '../../Opzoeken'
 
 /* Toeleveranciers (Tom 8 dec, 0103): verzinkerijen voor de voorbehandeling en lakkerijen voor
-   het lakwerk. Per lijn te kiezen in de productfiche; Jef beheert de lijst in de planning
-   (knop Toeleveranciers) of via Beheren naast het veld in de productfiche. */
+   het lakwerk. Per lijn te kiezen in de productfiche; Jef beheert de lijst in Beheer ›
+   Toeleveranciers (Tom 10 dec, TS-08 L15) of via Beheren naast het veld in de productfiche. */
 
 export type Toeleverancier = {
   id: string; soort: 'verzinkerij' | 'lakkerij'; naam: string; adres?: string | null
@@ -40,7 +40,7 @@ export function ToeleverancierKeuze({ soort, waarde, onKies, onBeheer }: {
 type Vorm = { id?: string; soort: Toeleverancier['soort']; naam: string; adres: string; telefoon: string; email: string; btwNummer: string; isActief: boolean }
 const leeg = (soort: Toeleverancier['soort']): Vorm => ({ soort, naam: '', adres: '', telefoon: '', email: '', btwNummer: '', isActief: true })
 
-export function ToeleveranciersBeheer({ open, onSluit, soort: begin }: { open: boolean; onSluit: () => void; soort?: Toeleverancier['soort'] }) {
+export function ToeleveranciersBeheer({ open, onSluit, soort: begin, inline }: { open: boolean; onSluit: () => void; soort?: Toeleverancier['soort']; inline?: boolean }) {
   const qc = useQueryClient()
   const { data } = useToeleveranciers()
   const [vorm, zetVorm] = useState<Vorm | null>(null)
@@ -53,12 +53,18 @@ export function ToeleveranciersBeheer({ open, onSluit, soort: begin }: { open: b
     onSuccess: () => { zetVorm(null); zetFout(undefined); qc.invalidateQueries({ queryKey: ['toeleveranciers'] }) },
     onError: f => zetFout((f as Error).message)
   })
+  // Delete with a confirmation (Tom 10 dec, TS-08 L15); lines keep the name they already have.
+  const [weg, zetWeg] = useState<Toeleverancier | null>(null)
+  const verwijder = useMutation({
+    mutationFn: (id: string) => api.del(`/toeleveranciers/${id}`),
+    onSuccess: () => { zetWeg(null); zetVorm(null); zetFout(undefined); qc.invalidateQueries({ queryKey: ['toeleveranciers'] }) },
+    onError: f => { zetWeg(null); zetFout((f as Error).message) }
+  })
   const groepen: { soort: Toeleverancier['soort']; titel: string }[] = [
     { soort: 'verzinkerij', titel: 'Verzinkerijen' }, { soort: 'lakkerij', titel: 'Lakkerijen' }
   ]
   const sluit = () => { zetVorm(null); zetFout(undefined); onSluit() }
-  return (
-    <Modaal open={open} titel="Toeleveranciers" breed onSluit={sluit}>
+  const inhoud = (
       <div className="space-y-5">
         {fout && <Melding soort="fout" onSluit={() => zetFout(undefined)}>{fout}</Melding>}
         {(begin ? [...groepen].sort(a => (a.soort === begin ? -1 : 1)) : groepen).map(g => (
@@ -74,8 +80,11 @@ export function ToeleveranciersBeheer({ open, onSluit, soort: begin }: { open: b
                     <div className="font-semibold text-inkt">{t.naam}{!t.isActief && <span className="ml-2 text-xs font-normal text-inkt-faint">niet actief</span>}</div>
                     <div className="text-inkt-muted">{[t.adres, t.telefoon, t.email, t.btwNummer].filter(Boolean).join(' · ') || '—'}</div>
                   </div>
-                  <PotloodKnop label="Wijzigen" onClick={() => zetVorm({ id: t.id, soort: t.soort, naam: t.naam, adres: t.adres ?? '', telefoon: t.telefoon ?? '',
-                    email: t.email ?? '', btwNummer: t.btwNummer ?? '', isActief: t.isActief })} />
+                  <span className="flex flex-none items-center gap-0.5">
+                    <PotloodKnop label="Wijzigen" onClick={() => zetVorm({ id: t.id, soort: t.soort, naam: t.naam, adres: t.adres ?? '', telefoon: t.telefoon ?? '',
+                      email: t.email ?? '', btwNummer: t.btwNummer ?? '', isActief: t.isActief })} />
+                    <VuilbakKnop onClick={() => zetWeg(t)} />
+                  </span>
                 </li>
               ))}
             </ul>
@@ -99,7 +108,28 @@ export function ToeleveranciersBeheer({ open, onSluit, soort: begin }: { open: b
             )}
           </section>
         ))}
+        <Modaal open={!!weg} titel="Toeleverancier verwijderen" onSluit={() => zetWeg(null)}>
+          <p className="text-sm text-inkt-body">
+            Ben je zeker dat je <span className="font-semibold text-inkt">{weg?.naam}</span> wil verwijderen? Lijnen waar deze
+            toeleverancier al op staat, houden de naam. Wil je hem enkel niet meer kunnen kiezen, zet hem dan op niet actief.
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <Knop type="button" variant="ghost" onClick={() => zetWeg(null)}>Annuleren</Knop>
+            <Knop type="button" variant="primair" disabled={verwijder.isPending} onClick={() => weg && verwijder.mutate(weg.id)}>Verwijderen</Knop>
+          </div>
+        </Modaal>
       </div>
-    </Modaal>
+  )
+  if (inline) return inhoud
+  return <Modaal open={open} titel="Toeleveranciers" breed onSluit={sluit}>{inhoud}</Modaal>
+}
+
+// Beheer › Toeleveranciers as its own page (Tom 10 dec, TS-08 L15).
+export function ToeleveranciersPagina() {
+  return (
+    <>
+      <PaginaKop eyebrow="Beheer" titel="Toeleveranciers" />
+      <div className="max-w-4xl"><ToeleveranciersBeheer inline open onSluit={() => {}} /></div>
+    </>
   )
 }
