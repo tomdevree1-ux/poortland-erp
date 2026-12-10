@@ -548,16 +548,17 @@ export function Badge({ status }: { status: string }) {
 }
 
 /* Selectievak in de huisstijl (geen ruwe browservinkjes, platformbreed). */
-export function Selectievak({ checked, onChange, children, className }:
-  { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; className?: string }) {
+export function Selectievak({ checked, onChange, children, className, disabled }:
+  { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; className?: string; disabled?: boolean }) {
   return (
-    <label className={clsx('flex cursor-pointer items-start gap-2.5 text-sm text-inkt-body', className)}>
+    <label className={clsx('flex items-start gap-2.5 text-sm text-inkt-body', disabled ? 'cursor-not-allowed text-inkt-muted' : 'cursor-pointer', className)}>
       <span aria-hidden="true"
         className={clsx('mt-px flex h-[18px] w-[18px] flex-none items-center justify-center rounded-[6px] border text-[11px] font-bold transition',
-          checked ? 'border-bronze-500 bg-bronze-500 text-forest-950' : 'border-inkt/25 bg-transparent text-transparent')}>
+          checked ? 'border-bronze-500 bg-bronze-500 text-forest-950'
+            : disabled ? 'border-inkt/15 bg-inkt/[.06] text-transparent' : 'border-inkt/25 bg-transparent text-transparent')}>
         ✓
       </span>
-      <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} className="sr-only" />
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={e => onChange(e.target.checked)} className="sr-only" />
       <span>{children}</span>
     </label>
   )

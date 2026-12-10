@@ -487,9 +487,15 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
                     <div className="space-y-1">
                       {lijst.map(m => {
                         const afw = (tijd?.afwezig ?? []).find(a => a.medewerkerId === m.id && mensKaart.geplandStart && a.datum === iso(new Date(mensKaart.geplandStart)))
+                        // Someone absent during the job's hours cannot be added; a half day off outside
+                        // those hours still can. Already on the job: can still be removed (Tom 10 dec).
+                        const s = mensKaart.geplandStart ? new Date(mensKaart.geplandStart) : null
+                        const sMin = s ? s.getHours() * 60 + s.getMinutes() : 0
+                        const bezet = !!afw && !!s && sMin < (hhmm(afw.totUur) ?? EINDE) && sMin + duurVan(mensKaart) > (hhmm(afw.vanUur) ?? BEGIN)
+                        const aan = gekozen.includes(m.id)
                         return (
-                          <Selectievak key={m.id} checked={gekozen.includes(m.id)}
-                            onChange={v => zetGekozen(v ? [...gekozen, m.id] : gekozen.filter(x => x !== m.id))}>
+                          <Selectievak key={m.id} checked={aan} disabled={bezet && !aan}
+                            onChange={v => zetGekozen(v ? (bezet ? gekozen : [...gekozen, m.id]) : gekozen.filter(x => x !== m.id))}>
                             {m.naam}{afw && <span className="ml-2 text-xs font-semibold text-corten-600">afwezig ({AFW[afw.type] ?? afw.type}{afw.aangevraagd ? ', aangevraagd' : ''})</span>}
                           </Selectievak>
                         )
