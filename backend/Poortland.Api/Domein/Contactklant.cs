@@ -24,6 +24,9 @@ public static class Contactklant
             AangemaaktDoor = door
         };
         db.Klanten.Add(klant);
+        // Save the client first: its id comes from the database, so linking it in the same save
+        // sent an empty id and broke the foreign key (Tom 10 dec, TS-04 L32).
+        await db.SaveChangesAsync();
         persoon.EigenKlantId = klant.Id;
         await db.SaveChangesAsync();
         return klant;

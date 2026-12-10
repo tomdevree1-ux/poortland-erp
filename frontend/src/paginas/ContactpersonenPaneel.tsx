@@ -200,19 +200,20 @@ export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout, k
            telefoon, e-mail en wie de offerte ontvangt. Het vinkje werkt als een keuzerondje. */
         <div className="overflow-x-auto">
           <table className="w-full border-separate border-spacing-0">
-            <thead><tr><Th>Naam</Th><Th>Functie</Th><Th>Telefoon</Th><Th>E-mail</Th><Th midden>Ontvangt offerte</Th><Th /></tr></thead>
+            <thead><tr><Th>Naam</Th><Th>Functie</Th><Th>Telefoon</Th><Th>E-mail</Th><Th>Opmerking</Th><Th midden>Ontvangt offerte</Th><Th /></tr></thead>
             <tbody>
               {personen.map(p => (
                 <tr key={p.id}>
                   <Td>
                     <span className="font-semibold text-inkt">{volledigeNaam(p.voornaam, p.naam)}</span>
                     {p.type === 'bedrijf' && <span className="ml-2 rounded-chip bg-inkt/[.08] px-1.5 py-0.5 text-xs font-semibold text-inkt-muted">{p.bedrijfsnaam || 'Bedrijf'}</span>}
-                    {p.opmerking && <div className="text-xs text-inkt-faint">{p.opmerking}</div>}
                   </Td>
                   <Td>{p.functie ? <span className="rounded-chip bg-bronze-500/15 px-1.5 py-0.5 text-xs font-semibold text-bronze-600">{p.functie}</span> : <span className="text-inkt-faint">—</span>}</Td>
                   <Td>{p.telefoon ? <a className="hover:text-bronze-600 hover:underline" href={`tel:${p.telefoon.replace(/\s/g, '')}`}>{p.telefoon}</a> : <span className="text-inkt-faint">—</span>}</Td>
                   <Td>{p.email ? <a className="hover:text-bronze-600 hover:underline" href={`mailto:${p.email}`}>{p.email}</a> : <span className="text-inkt-faint">—</span>}</Td>
-                  <Td className="text-center">
+                  {/* Opmerking in een eigen kolom; Ontvangt offerte schuift naast de acties (Tom 10 dec, TS-04 L31). */}
+                  <Td className="max-w-72"><span className="line-clamp-2 text-sm text-inkt-muted" title={p.opmerking ?? undefined}>{p.opmerking || <span className="text-inkt-faint">—</span>}</span></Td>
+                  <Td className="w-px whitespace-nowrap text-center">
                     <span className="inline-flex justify-center">
                       <Selectievak checked={!!p.ontvangtOfferte} onChange={aan => zetOntvanger.mutate(aan ? p.id : null)}>
                         <span className="sr-only">{volledigeNaam(p.voornaam, p.naam)} ontvangt de offerte</span>

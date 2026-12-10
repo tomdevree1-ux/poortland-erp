@@ -291,8 +291,15 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
         lsbType: null, lsbPlaatsingNummer: null
       })
     },
-    onSuccess: () => { zetNieuw(null); ververs() }, onError: bijFout
+    // After saving an article line the form stays open with an empty next line, so Enter or Tab
+    // keeps you typing; Annuleren or Esc closes it (Tom 10 dec, TS-06 L88).
+    onSuccess: () => {
+      if (nieuw && nieuw.rubriek !== 'opdracht') { zetNieuw({ ...nieuw, artikel: null, omschrijving: '', aantal: '1' }); zetVolgende(n => n + 1) }
+      else zetNieuw(null)
+      ververs()
+    }, onError: bijFout
   })
+  const [volgende, zetVolgende] = useState(0)
   const [bewerk, zetBewerk] = useState<Projectregel | null>(null)
   useEscAnnuleer(!!bewerk, () => zetBewerk(null)) // Esc = Annuleren (Tom 7 dec)
 
@@ -597,7 +604,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                     {nieuw?.rubriek === rb.sleutel && !opdracht && (
                       <tr>
                         <td colSpan={aantalKol} className="border-b border-inkt/[.06] bg-bronze-500/[.04] px-3 py-2.5 text-sm">
-                          <NieuweRegel waarde={nieuw} zet={zetNieuw} opdracht={opdracht} werksoort={werkTab}
+                          <NieuweRegel key={volgende} waarde={nieuw} zet={zetNieuw} opdracht={opdracht} werksoort={werkTab}
                             bezig={maakRegel.isPending} onBewaar={() => maakRegel.mutate(undefined)} onAnnuleer={() => zetNieuw(null)} />
                         </td>
                       </tr>
@@ -877,6 +884,10 @@ function NieuweRegel({ waarde, zet, opdracht, werksoort, bezig, onBewaar, onAnnu
   const kanBewaren = !!waarde.artikel || !!waarde.omschrijving.trim()
   const [nieuwArtikel, zetNieuwArtikel] = useState<string | null>(null)
   const magNieuw = useMagArtikelMaken()
+  // Focus the article picker of every new line so you can type straight on (Tom 10 dec, TS-06 L88).
+  const vorm = useRef<HTMLFormElement>(null)
+  useEffect(() => { if (!opdracht) vorm.current?.querySelector('input')?.focus() }, [opdracht])
+  useEscAnnuleer(!opdracht && nieuwArtikel === null, onAnnuleer)
   // Opdracht: enkel vrije tekst, elke lijn een eigen regel (Tom 6 dec).
   if (opdracht) {
     const aantal = waarde.omschrijving.split('\n').filter(l => l.trim()).length
@@ -905,7 +916,7 @@ function NieuweRegel({ waarde, zet, opdracht, werksoort, bezig, onBewaar, onAnnu
   }
   return (
     <>
-    <form className="grid grid-cols-1 gap-3 py-1 md:grid-cols-12" onSubmit={e => { e.preventDefault(); if (kanBewaren) onBewaar() }}>
+    <form ref={vorm} className="grid grid-cols-1 gap-3 py-1 md:grid-cols-12" onSubmit={e => { e.preventDefault(); if (kanBewaren) onBewaar() }}>
       <div className="md:col-span-5">
         {/* Gekozen artikel: de omschrijving is de naam uit de artikellijst en ligt vast (Tom 10 dec, TS-06 L84). */}
         <ArtikelKiezer label="Artikel" waarde={waarde.artikel}
@@ -917,7 +928,8 @@ function NieuweRegel({ waarde, zet, opdracht, werksoort, bezig, onBewaar, onAnnu
       <Invoer label="Omschrijving" className="md:col-span-5" value={waarde.omschrijving} readOnly={!!waarde.artikel}
         title={waarde.artikel ? 'Komt uit de artikellijst; kies een ander artikel om ze te wijzigen.' : undefined}
         onChange={e => { if (!waarde.artikel) zet({ ...waarde, omschrijving: e.target.value }) }} />
-      <Invoer label="Aantal" className="md:col-span-2" inputMode="decimal" value={waarde.aantal} onChange={e => zet({ ...waarde, aantal: e.target.value })} />
+      <Invoer label="Aantal" className="md:col-span-2" inputMode="decimal" value={waarde.aantal} onChange={e => zet({ ...waarde, aantal: e.target.value })}
+        onKeyDown={e => { if (e.key === 'Tab' && !e.shiftKey && kanBewaren && !bezig) { e.preventDefault(); onBewaar() } }} />
       {/* Geen Hoort bij: een nieuwe regel komt bij het subproject dat bovenaan gekozen is (Tom 6 dec). */}
       {opdracht && <Fragment>
         <Selecteer label="Soort" value={waarde.opdrachtSoort} onChange={e => zet({ ...waarde, opdrachtSoort: e.target.value })}>

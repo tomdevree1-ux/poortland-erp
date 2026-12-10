@@ -64,6 +64,9 @@ const schatTekst = (u?: number | null) => {
 }
 
 export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand: boolean; ploegen: PloegRij[] }) {
+  // Current time, refreshed every minute, for today's marker and the now line (TS-08 L12).
+  const [nu, zetNu] = useState(() => new Date())
+  useEffect(() => { const t = window.setInterval(() => zetNu(new Date()), 60_000); return () => window.clearInterval(t) }, [])
   const qc = useQueryClient()
   const navigeer = useNavigate()
   const [fout, zetFout] = useState<string>()
@@ -111,7 +114,7 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
         {lijst.map(a => (
           <span key={a.medewerkerId} title={afwTekst(a)}
             className={clsx('rounded-chip px-1.5 text-[10px] font-semibold', a.aangevraagd ? 'border border-dashed border-inkt/20 text-inkt-faint' : 'bg-corten-500/10 text-corten-600')}>
-            {a.naam.split(' ')[0]} · {AFW[a.type] ?? a.type}{a.deel === 'vm' ? ' vm' : a.deel === 'nm' ? ' nm' : ''}
+            {a.naam} · {AFW[a.type] ?? a.type}{a.deel === 'vm' ? ' vm' : a.deel === 'nm' ? ' nm' : ''}
           </span>
         ))}
       </div>
@@ -247,7 +250,17 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
   )
 
   const uren = Array.from({ length: (EINDE - BEGIN) / 60 }, (_, i) => BEGIN + i * 60)
-  const vandaag = iso(new Date())
+  const vandaag = iso(nu)
+  const nuMin = nu.getHours() * 60 + nu.getMinutes()
+  // Today's date as a bronze pill, the way most calendars mark it (Tom 10 dec, TS-08 L12).
+  const dagLabel = (dag: Date, opties: Intl.DateTimeFormatOptions) => {
+    const delen = new Intl.DateTimeFormat('nl-BE', opties).formatToParts(dag)
+    const dagNr = delen.find(d => d.type === 'day')?.value ?? ''
+    const rest = delen.filter(d => d.type !== 'day').map(d => d.value).join('').trim()
+    return iso(dag) === vandaag
+      ? <span className="inline-flex items-center gap-1.5">{rest}<span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-bronze-500 px-1 text-stone2-50">{dagNr}</span></span>
+      : <>{rest} {dagNr}</>
+  }
 
   return (
     <div className="space-y-4">
@@ -275,9 +288,9 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
               <div key={iso(dag)}
                 onDragOver={e => { if (sleep) { e.preventDefault(); zetSchaduw({ dag: iso(dag), min: STANDAARD_START, duur: 0 }) } }}
                 onDrop={e => { e.preventDefault(); const k = sleep && vind(sleep.id); if (k) zetOp(k, dag, minVan(k.geplandStart ? new Date(k.geplandStart) : opDag(dag, STANDAARD_START))); zetSleep(null); zetSchaduw(null) }}
-                className={clsx('min-h-24 bg-vlak-surface p-1.5', schaduw?.dag === iso(dag) && 'bg-bronze-500/10')}>
+                className={clsx('min-h-24 p-1.5', schaduw?.dag === iso(dag) ? 'bg-bronze-500/10' : iso(dag) === vandaag ? 'bg-[#F6EEE2]' : 'bg-vlak-surface')}>
                 <div className={clsx('mb-1 text-xs font-semibold', iso(dag) === vandaag ? 'text-bronze-600' : 'text-inkt-muted')}>
-                  {new Intl.DateTimeFormat('nl-BE', { weekday: 'short', day: '2-digit' }).format(dag)}<AfwBand dag={dag} /></div>
+                  {dagLabel(dag, { weekday: 'short', day: '2-digit' })}<AfwBand dag={dag} /></div>
                 <div className="space-y-1">
                   {dagKaarten.map(k => (
                     <button key={k.id} type="button" draggable onDragStart={e => sleepStart(e, k)} onDragEnd={() => { zetSleep(null); zetSchaduw(null) }}
@@ -299,9 +312,9 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
             {/* De dagkop blijft staan tijdens het scrollen. */}
             <div className="sticky top-0 z-20 border-b border-inkt/10 bg-vlak-surface px-2 py-2 text-xs font-bold uppercase tracking-[0.1em] text-inkt-muted">Uren</div>
             {dagen.map(dag => (
-              <div key={iso(dag)} className={clsx('sticky top-0 z-20 border-b border-l border-inkt/10 bg-vlak-surface px-2 py-2 text-xs font-bold uppercase tracking-[0.1em]',
-                iso(dag) === vandaag ? 'text-bronze-600' : 'text-inkt-muted')}>
-                {new Intl.DateTimeFormat('nl-BE', { weekday: dagen.length === 1 ? 'long' : 'short', day: '2-digit' }).format(dag)}
+              <div key={iso(dag)} className={clsx('sticky top-0 z-20 border-b border-l border-inkt/10 px-2 py-2 text-xs font-bold uppercase tracking-[0.1em]',
+                iso(dag) === vandaag ? 'bg-[#F6EEE2] text-bronze-600' : 'bg-vlak-surface text-inkt-muted')}>
+                {dagLabel(dag, { weekday: dagen.length === 1 ? 'long' : 'short', day: '2-digit' })}
                 <AfwBand dag={dag} />
               </div>
             ))}
@@ -327,6 +340,13 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
                   if (k) zetOp(k, dag, minUitY(e, e.currentTarget))
                   zetSleep(null); zetSchaduw(null)
                 }}>
+                {/* Today: a light bronze tint over the column and a line at the current time (TS-08 L12). */}
+                {iso(dag) === vandaag && <div className="pointer-events-none absolute inset-0 bg-bronze-500/[.05]" />}
+                {iso(dag) === vandaag && nuMin >= BEGIN && nuMin <= EINDE && (
+                  <div className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-corten-500" style={{ top: (nuMin - BEGIN) * PX_PER_MIN }}>
+                    <span className="absolute -left-1 -top-[5px] h-2 w-2 rounded-full bg-corten-500" />
+                  </div>
+                )}
                 {/* Vroeg en laat (voor 07:00, na 18:00) licht getint: kan, maar valt buiten de gewone werkdag. */}
                 <div className="pointer-events-none absolute inset-x-0 top-0 bg-inkt/[.035]" style={{ height: (ZICHT_BEGIN - BEGIN) * PX_PER_MIN }} />
                 <div className="pointer-events-none absolute inset-x-0 bg-inkt/[.035]" style={{ top: (ZICHT_EINDE - BEGIN) * PX_PER_MIN, bottom: 0 }} />
