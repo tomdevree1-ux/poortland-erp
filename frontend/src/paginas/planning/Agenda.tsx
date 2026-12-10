@@ -521,7 +521,14 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
                 <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-inkt-muted">Techniekers en plaatsers</span>
                 <Knop type="button" variant="ghost" className="h-7 px-2 text-xs" onClick={() => { const k = open; zetOpen(null); openMensen(k) }}><UserPlus size={13} className="mr-1 inline" />Toevoegen</Knop>
               </div>
-              <div className="text-inkt-body">{open.mensen?.length ? open.mensen.map(m => m.naam).join(', ') : <span className="text-inkt-muted">Nog niemand toegevoegd</span>}</div>
+              {/* Each person with the person icon, like on the cards (Tom 10 dec, TS-08 L13). */}
+              {open.mensen?.length ? (
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-inkt-body">
+                  {open.mensen.map(m => (
+                    <span key={m.id} className="inline-flex items-center gap-1.5"><User size={14} strokeWidth={2} className="text-bronze-600" aria-hidden="true" />{m.naam}</span>
+                  ))}
+                </div>
+              ) : <div className="text-inkt-muted">Nog niemand toegevoegd</div>}
             </div>
             {afwezigInPloeg(open).length > 0 && (
               <Melding soort="fout">Afwezig: {afwezigInPloeg(open).map(afwTekst).join(', ')}</Melding>
