@@ -150,16 +150,20 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
   // Absence blocks for the people on a card (Tom 10 dec, TS-08 L17): a full day blocks the whole
   // column, a half day only its hours. Only the dragged card's people count; other jobs that day
   // are not affected.
-  type Blok = { s: number; e: number; a: Afwezig }
+  // An official public holiday blocks every job, with or without people (Tom 10 dec, TS-08 L20).
+  type Blok = { s: number; e: number; naam: string; soort: string; aangevraagd?: boolean }
   const blokkenVoor = (k: AgendaKaart | undefined, dag: Date): Blok[] => {
-    if (!k?.mensen?.length) return []
-    const ids = k.mensen.map(m => m.id)
-    return (tijd?.afwezig ?? []).filter(a => a.datum === iso(dag) && ids.includes(a.medewerkerId))
-      .map(a => ({ s: hhmm(a.vanUur) ?? BEGIN, e: hhmm(a.totUur) ?? EINDE, a }))
+    if (!k) return []
+    const f = feestOp(dag)
+    const feest: Blok[] = f && f.soort === 'feestdag' ? [{ s: BEGIN, e: EINDE, naam: f.naam, soort: 'feestdag' }] : []
+    const ids = (k.mensen ?? []).map(m => m.id)
+    return [...feest, ...(tijd?.afwezig ?? []).filter(a => a.datum === iso(dag) && ids.includes(a.medewerkerId))
+      .map(a => ({ s: hhmm(a.vanUur) ?? BEGIN, e: hhmm(a.totUur) ?? EINDE, naam: a.naam, soort: AFW[a.type] ?? a.type, aangevraagd: a.aangevraagd }))]
   }
   const botsing = (k: AgendaKaart, dag: Date, start: number, duur: number) =>
     blokkenVoor(k, dag).filter(b => start < b.e && start + duur > b.s)
-  const blokTekst = (b: Blok) => `${b.a.naam} · ${AFW[b.a.type] ?? b.a.type}${b.s <= BEGIN && b.e >= EINDE ? ' · hele dag' : ` · ${uur(b.s)} tot ${uur(b.e)}`}`
+  const blokTekst = (b: Blok) => b.soort === 'feestdag' ? `${b.naam} · feestdag`
+    : `${b.naam} · ${b.soort}${b.s <= BEGIN && b.e >= EINDE ? ' · hele dag' : ` · ${uur(b.s)} tot ${uur(b.e)}`}`
   // Pop-up when someone still drops a job on a blocked moment.
   const [geblokkeerd, zetGeblokkeerd] = useState<{ k: AgendaKaart; dag: Date; blokken: Blok[] } | null>(null)
   const probeerOp = (k: AgendaKaart, dag: Date, min: number) => {
@@ -456,14 +460,16 @@ export default function Agenda({ dagen, maand, ploegen }: { dagen: Date[]; maand
             <ul className="space-y-1.5">
               {geblokkeerd.blokken.map((b, i) => (
                 <li key={i} className="flex items-center gap-2 rounded-control bg-corten-500/[.07] px-3 py-2 font-medium text-corten-600">
-                  <Ban size={14} strokeWidth={2} className="flex-none" />{blokTekst(b)}{b.a.aangevraagd ? ' (aangevraagd)' : ''}
+                  <Ban size={14} strokeWidth={2} className="flex-none" />{blokTekst(b)}{b.aangevraagd ? ' (aangevraagd)' : ''}
                 </li>
               ))}
             </ul>
-            <p className="text-inkt-muted">Kies een ander moment, of pas aan wie op deze bon staat.</p>
+            <p className="text-inkt-muted">{geblokkeerd.blokken.some(b => b.soort !== 'feestdag') ? 'Kies een ander moment, of pas aan wie op deze bon staat.' : 'Kies een andere dag.'}</p>
             <div className="flex justify-end gap-2">
               <Knop type="button" variant="ghost" onClick={() => zetGeblokkeerd(null)}>Sluiten</Knop>
-              <Knop type="button" variant="primair" onClick={() => { const k = geblokkeerd.k; zetGeblokkeerd(null); openMensen(k) }}>Ploeg aanpassen</Knop>
+              {geblokkeerd.blokken.some(b => b.soort !== 'feestdag') && (
+                <Knop type="button" variant="primair" onClick={() => { const k = geblokkeerd.k; zetGeblokkeerd(null); openMensen(k) }}>Ploeg aanpassen</Knop>
+              )}
             </div>
           </div>
         )}

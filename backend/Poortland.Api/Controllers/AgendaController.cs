@@ -60,7 +60,11 @@ public class AgendaController(PoortlandDbContext db, ClaimsContext claims) : Con
     public async Task<IActionResult> Lijst([FromQuery] DateTimeOffset van, [FromQuery] DateTimeOffset tot)
     {
         if (tot <= van || tot - van > TimeSpan.FromDays(62)) return BadRequest(new { fout = "Kies een periode van hoogstens twee maanden." });
-        var bonnen = await Basis().Where(w => w.GeplandStart != null && w.GeplandStart < tot && w.GeplandEind > van).ToListAsync();
+        // Placement and automation only once the project is at Plaatsing plannen or later (TS-08 L20).
+        var bonnen = await Basis().Where(w => w.GeplandStart != null && w.GeplandStart < tot && w.GeplandEind > van
+            && ((w.Type != WerkbonType.Plaatsing && w.Type != WerkbonType.Automatisatie)
+                || w.Project!.Status == OrderStatus.PlaatsingPlannen || w.Project.Status == OrderStatus.PlaatsingGepland
+                || w.Project.Status == OrderStatus.Geplaatst || w.Project.Status == OrderStatus.Afgesloten)).ToListAsync();
         return Ok(await Kaarten(bonnen));
     }
 

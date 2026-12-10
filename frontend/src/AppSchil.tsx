@@ -123,7 +123,8 @@ export default function AppSchil() {
               const Icoon = item.icoon
               return (
                 <Fragment key={item.naar}>
-                <Link to={item.naar}
+                {/* A click in the menu always reloads the data of that screen, also when you are already on it (Tom 10 dec, TS-08 L19). */}
+                <Link to={item.naar} onClick={() => qc.invalidateQueries()}
                   className={clsx('flex items-center gap-3 rounded-control px-3 py-2 text-sm transition',
                     actief
                       ? 'border-l-2 border-bronze-500 bg-vlak-canvas font-semibold text-forest-900 shadow-sm'

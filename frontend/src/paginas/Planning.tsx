@@ -192,7 +192,12 @@ export default function Planning() {
           <div className="flex gap-1 rounded-control border border-inkt/10 p-1">
             {/* No more crews (Tom 10 dec, TS-08 L15): people are added per job, so this view is the Agenda. */}
             {([['projecten', 'Projecten'], ['ploegen', 'Agenda']] as [Weergave, string][]).map(([w, t]) => (
-              <button key={w} type="button" onClick={() => zetWeergave(w)}
+              <button key={w} type="button" onClick={() => {
+                // Switching to Projecten or Agenda always reloads that view (Tom 10 dec, TS-08 L19).
+                zetWeergave(w)
+                qc.invalidateQueries({ queryKey: ['agenda'] }); qc.invalidateQueries({ queryKey: ['te-plannen'] })
+                qc.invalidateQueries({ queryKey: ['tijd-planning'] }); qc.invalidateQueries({ queryKey: ['projecten-kanban'] }); qc.invalidateQueries({ queryKey: ['planning'] })
+              }}
                 className={clsx('focusring rounded-[6px] px-3 py-1.5 text-sm font-semibold transition',
                   weergave === w ? 'bg-bronze-500 text-forest-950' : 'text-inkt-muted hover:text-inkt')}>
                 {t}

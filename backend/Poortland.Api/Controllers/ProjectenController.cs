@@ -212,7 +212,30 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
         if (project.Status == OrderStatus.Concept && invoer.Status == OrderStatus.Aangemaakt)
             return BadRequest(new { fout = "Maak eerst de plaatsingsbonnen aan met Aanmaken bij de opdracht." });
         project.Status = invoer.Status;
+        // Placement and automation jobs only exist in the planning from Plaatsing plannen on
+        // (Tom 10 dec, TS-08 L20). Moving the project back before that takes their date and
+        // hours off again, so they show up in Te plannen once it is back at Plaatsing plannen.
         await db.SaveChangesAsync();
+        if (invoer.Status is not (OrderStatus.PlaatsingPlannen or OrderStatus.PlaatsingGepland or OrderStatus.Geplaatst or OrderStatus.Afgesloten))
+        {
+            // As system: not every role that may move a project may change jobs (0071).
+            var medewerker = claims.MedewerkerId;
+            var eigenRollen = claims.Rollen.ToList();
+            claims.VulAlsSysteem();
+            DbClaims.Wissel(db, claims);
+            try
+            {
+                var bonnen = await db.Werkbonnen.Where(w => w.ProjectId == id && w.VerwijderdOp == null && w.Status == WerkbonStatus.Open
+                    && (w.Type == WerkbonType.Plaatsing || w.Type == WerkbonType.Automatisatie) && w.GeplandStart != null).ToListAsync();
+                foreach (var b in bonnen) { b.GeplandStart = null; b.GeplandEind = null; b.Uitvoeringsdatum = null; }
+                await db.SaveChangesAsync();
+            }
+            finally
+            {
+                if (medewerker is { } m) claims.VulMedewerkerAan(m, eigenRollen);
+                DbClaims.Wissel(db, claims);
+            }
+        }
         return Ok(new { project.Id, project.Status });
     }
 
@@ -380,6 +403,17 @@ public class ProjectenController(PoortlandDbContext db, ClaimsContext claims) : 
         await db.SaveChangesAsync();
         var nieuweLijnen = 0;
         foreach (var bon in bonnen) nieuweLijnen += await Domein.SamenstellingService.ZetOverNaarBon(db, bon, medewerker);
+        await db.SaveChangesAsync();
+        // A placement number without any ticked line (or automation without lines) gets no job:
+        // an open job that is no longer needed disappears, also when it was planned (Tom 10 dec, TS-08 L20).
+        var nodigLijst = nodig.ToList();
+        foreach (var bon in bonnen.Where(b => b.Status == WerkbonStatus.Open && b.SubprojectId == null
+            && !nodigLijst.Contains((b.Type, b.Type == WerkbonType.Plaatsing ? b.PlaatsingNummer : null))).ToList())
+        {
+            if (await db.Werkbonregels.AnyAsync(w => w.WerkbonId == bon.Id && w.VerwijderdOp == null)) continue;
+            bon.VerwijderdOp = nu;
+            bonnen.Remove(bon);
+        }
         await db.SaveChangesAsync();
         await Domein.ProjectStatusService.Volg(db, id);
         await db.SaveChangesAsync();
