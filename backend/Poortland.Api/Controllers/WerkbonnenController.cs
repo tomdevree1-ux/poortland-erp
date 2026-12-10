@@ -490,7 +490,7 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
         var ploeg = await db.Medewerkers.AsNoTracking().Where(m => mensIds.Contains(m.Id)).Select(m => (m.Voornaam + " " + m.Naam).Trim()).ToListAsync();
         var plaatser = ploeg.Count > 0 ? string.Join(", ", ploeg) : namen.GetValueOrDefault(bon.PlaatserId, "—");
         var bytes = pdfService.Genereer(bon, plaatser, bedrijf, handtekening, fotos, contact: contact,
-            bonOpmerking: bon.OpmerkingKlant, handtekeningPlaatser: handtekeningPlaatser);
+            bonOpmerking: string.IsNullOrWhiteSpace(bon.Opmerkingen) ? bon.OpmerkingKlant : bon.Opmerkingen, handtekeningPlaatser: handtekeningPlaatser);
         var naam = $"LSB_{WerkbonPdfService.TypeTekst(bon).Replace(' ', '_')}_dossier_{bon.Project?.Nummer.ToString() ?? "onbekend"}.pdf";
         return (bytes, naam);
     }

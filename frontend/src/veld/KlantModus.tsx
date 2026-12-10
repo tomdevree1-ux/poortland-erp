@@ -72,9 +72,9 @@ export default function KlantModus({ bon, titel, gepland, bezig, fout, bijSluit,
                   </ul>
                 </>
               )}
-              {bon.opmerkingKlant && (
+              {bon.opmerkingen && (
                 <div className="mt-5 rounded-control bg-vlak-sunken px-3 py-2 text-sm text-inkt-body">
-                  <span className="font-semibold">Opmerking van de plaatser:</span> {bon.opmerkingKlant}
+                  <span className="font-semibold">Opmerking van de plaatser:</span> {bon.opmerkingen}
                 </div>
               )}
             </section>

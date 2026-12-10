@@ -416,18 +416,16 @@ export default function Veld() {
             {bewerkbaar && slot.uren && (
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
                 <div><dt className="text-inkt-muted">Uren</dt><dd className="font-semibold text-inkt-body">{urenVorm.begin || urenVorm.einde ? `${urenVorm.begin || '…'} tot ${urenVorm.einde || '…'}` : '—'}</dd></div>
-                <div className="col-span-2"><dt className="text-inkt-muted">Interne opmerkingen</dt><dd className="text-inkt-body">{urenVorm.opmerkingen || '—'}</dd></div>
-                <div className="col-span-2"><dt className="text-inkt-muted">Opmerking voor de klant</dt><dd className="text-inkt-body">{urenVorm.opmerkingKlant || '—'}</dd></div>
+                <div className="col-span-2"><dt className="text-inkt-muted">Opmerkingen</dt><dd className="text-inkt-body">{urenVorm.opmerkingen || '—'}</dd></div>
               </dl>
             )}
             {open('uren') && (
               <form className="grid grid-cols-2 items-end gap-4" onSubmit={e => e.preventDefault()}>
                 <Invoer label="Uren begin" optioneel type="time" value={urenVorm.begin} onChange={e => zetUrenVorm({ ...urenVorm, begin: e.target.value })} />
                 <Invoer label="Uren einde" optioneel type="time" value={urenVorm.einde} onChange={e => zetUrenVorm({ ...urenVorm, einde: e.target.value })} />
-                <Invoer label="Interne opmerkingen" optioneel className="col-span-2" value={urenVorm.opmerkingen}
+                {/* One remarks field; it also goes on the job sheet and to the customer (Tom 10 dec, TS-09 L18). */}
+                <Invoer label="Opmerkingen · komen op de bon" optioneel className="col-span-2" value={urenVorm.opmerkingen}
                   onChange={e => zetUrenVorm({ ...urenVorm, opmerkingen: e.target.value })} />
-                <Invoer label="Opmerking voor de klant · komt op de bon" optioneel className="col-span-2" value={urenVorm.opmerkingKlant}
-                  onChange={e => zetUrenVorm({ ...urenVorm, opmerkingKlant: e.target.value })} />
               </form>
             )}
             {!bewerkbaar && bon.opmerkingen && <p className="mt-3 text-sm text-inkt-body">{bon.opmerkingen}</p>}
