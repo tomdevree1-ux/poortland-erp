@@ -76,6 +76,15 @@ export default function OffertesPaneel({ soort, maakPad, offertes, magMaken, onF
               <li key={laatste.nummer}>
                 <div className="flex items-center gap-1">
                   {lijn(laatste)}
+                  {/* Versions toggle sits before the actions so the icons line up on the right edge (Tom 10 dec, TS-05 L44). */}
+                  {ouder.length > 0 ? (
+                    <button type="button" onClick={() => zetUitgeklapt(isOpen ? null : laatste.nummer)}
+                      aria-expanded={isOpen} title={isOpen ? 'Vorige versies verbergen' : `Vorige versies tonen (${ouder.length})`}
+                      aria-label={isOpen ? 'Vorige versies verbergen' : 'Vorige versies tonen'}
+                      className="focusring flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-inkt-muted hover:bg-bronze-500/10 hover:text-bronze-600">
+                      <ChevronDown size={16} strokeWidth={1.8} className={clsx('transition', isOpen && 'rotate-180')} />
+                    </button>
+                  ) : <span className="w-8 shrink-0" />}
                   {/* Omzetten als icoon voor het potlood (Tom 10 dec, TS-05 L35); grijs zodra omgezet. */}
                   {raming && magMaken && (
                     <button type="button" aria-disabled={!!offerte || undefined} onClick={() => { if (!offerte) zetOmzetten(laatste) }}
@@ -86,18 +95,10 @@ export default function OffertesPaneel({ soort, maakPad, offertes, magMaken, onF
                     </button>
                   )}
                   <OfferteRijActies offerte={laatste} magBewerken={magMaken} raming={raming} onGewijzigd={onGewijzigd} />
-                  {ouder.length > 0 ? (
-                    <button type="button" onClick={() => zetUitgeklapt(isOpen ? null : laatste.nummer)}
-                      aria-expanded={isOpen} title={isOpen ? 'Vorige versies verbergen' : `Vorige versies tonen (${ouder.length})`}
-                      aria-label={isOpen ? 'Vorige versies verbergen' : 'Vorige versies tonen'}
-                      className="focusring flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-inkt-muted hover:bg-bronze-500/10 hover:text-bronze-600">
-                      <ChevronDown size={16} strokeWidth={1.8} className={clsx('transition', isOpen && 'rotate-180')} />
-                    </button>
-                  ) : <span className="w-8 shrink-0" />}
                 </div>
                 {/* Omzetten kan één keer per raming; daarna enkel nog Bekijk offerte (Tom 9 en 10 dec). */}
                 {raming && offerte && (
-                  <div className="-mt-1 mb-2 flex justify-end pr-9">
+                  <div className="-mt-1 mb-2 flex justify-end">
                     <button type="button" onClick={() => naar(offerte.id)}
                       className="focusring rounded-control px-2 py-1 text-xs font-semibold text-bronze-600 hover:bg-bronze-500/10">
                       Bekijk offerte {offerte.nummer} ↗</button>
@@ -105,7 +106,7 @@ export default function OffertesPaneel({ soort, maakPad, offertes, magMaken, onF
                 )}
                 {isOpen && (
                   <ul className="mb-2 ml-1 border-l-2 border-bronze-500/30">
-                    {ouder.map(o => <li key={o.id} className="flex items-center gap-1 pr-9">{lijn(o, true)}<OfferteRijActies offerte={o} magBewerken={magMaken} raming={raming} onGewijzigd={onGewijzigd} /></li>)}
+                    {ouder.map(o => <li key={o.id} className="flex items-center gap-1 pr-0">{lijn(o, true)}<OfferteRijActies offerte={o} magBewerken={magMaken} raming={raming} onGewijzigd={onGewijzigd} /></li>)}
                   </ul>
                 )}
               </li>
