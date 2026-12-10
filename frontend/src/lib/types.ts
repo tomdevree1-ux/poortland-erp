@@ -31,6 +31,7 @@ export interface Lead {
   typeAanvraag?: string; klantType?: string; bedrijfsnaam?: string; btwNummer?: string
   straat?: string; postcode?: string; gemeente?: string; gewensteTiming?: string
   privacyAkkoord?: boolean; privacyAkkoordOp?: string; wizardGegevens?: string
+  communicatietaal?: 'nl' | 'fr' | 'en'
   gearchiveerdOp?: string
   offertes?: LeadOfferte[]
   fotos?: LeadFoto[]

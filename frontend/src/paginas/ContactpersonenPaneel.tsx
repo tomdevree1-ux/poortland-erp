@@ -23,8 +23,9 @@ export interface ContactpersoonRij {
 
 export const functiePresets = ['Tuinman', 'Architect', 'Elektricien', 'Concierge', 'Aannemer', 'Werfleider']
 
-export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout }: {
+export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout, kop }: {
   basisPad: string; personen: ContactpersoonRij[]; onVervers: () => void; onFout: (m: string) => void
+  kop?: boolean
 }) {
   const [open, zetOpen] = useState(false)
   const qc = useQueryClient()
@@ -85,60 +86,8 @@ export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout }:
     onSuccess: klaar, onError: f => onFout((f as Error).message)
   })
 
-  return (
-    <Paneel titel="Contactpersonen" actie={
-      <Knop variant="secundair" className="h-8 px-3 text-xs" onClick={openNieuw}>Toevoegen</Knop>}>
-      {personen.length === 0 ? (
-        <p className="text-sm text-inkt-muted">
-          Nog geen contactpersonen.
-        </p>
-      ) : (
-        /* Alle personen onder elkaar in één oogopslag (Tom 10 dec, TS-04 L20): naam, functie,
-           telefoon, e-mail en wie de offerte ontvangt. Het vinkje werkt als een keuzerondje. */
-        <div className="overflow-x-auto">
-          <table className="w-full border-separate border-spacing-0">
-            <thead><tr><Th>Naam</Th><Th>Functie</Th><Th>Telefoon</Th><Th>E-mail</Th><Th midden>Ontvangt offerte</Th><Th /></tr></thead>
-            <tbody>
-              {personen.map(p => (
-                <tr key={p.id}>
-                  <Td>
-                    <span className="font-semibold text-inkt">{volledigeNaam(p.voornaam, p.naam)}</span>
-                    {p.type === 'bedrijf' && <span className="ml-2 rounded-chip bg-inkt/[.08] px-1.5 py-0.5 text-xs font-semibold text-inkt-muted">{p.bedrijfsnaam || 'Bedrijf'}</span>}
-                    {p.opmerking && <div className="text-xs text-inkt-faint">{p.opmerking}</div>}
-                  </Td>
-                  <Td>{p.functie ? <span className="rounded-chip bg-bronze-500/15 px-1.5 py-0.5 text-xs font-semibold text-bronze-600">{p.functie}</span> : <span className="text-inkt-faint">—</span>}</Td>
-                  <Td>{p.telefoon ? <a className="hover:text-bronze-600 hover:underline" href={`tel:${p.telefoon.replace(/\s/g, '')}`}>{p.telefoon}</a> : <span className="text-inkt-faint">—</span>}</Td>
-                  <Td>{p.email ? <a className="hover:text-bronze-600 hover:underline" href={`mailto:${p.email}`}>{p.email}</a> : <span className="text-inkt-faint">—</span>}</Td>
-                  <Td className="text-center">
-                    <span className="inline-flex justify-center">
-                      <Selectievak checked={!!p.ontvangtOfferte} onChange={aan => zetOntvanger.mutate(aan ? p.id : null)}>
-                        <span className="sr-only">{volledigeNaam(p.voornaam, p.naam)} ontvangt de offerte</span>
-                      </Selectievak>
-                    </span>
-                  </Td>
-                  <Td className="whitespace-nowrap text-right">
-                    <span className="inline-flex items-center gap-2">
-                      {p.eigenKlantId ? (
-                        <button type="button" className="focusring text-xs font-semibold text-bronze-600 hover:underline"
-                          onClick={() => navigeer({ to: '/klanten/$klantId', params: { klantId: p.eigenKlantId! } })}>Klantfiche ↗</button>
-                      ) : (
-                        <Knop variant="secundair" className="h-7 px-2.5 text-xs" disabled={maakKlant.isPending}
-                          onClick={() => maakKlant.mutate(p.id)}>Maak klant</Knop>
-                      )}
-                      <PotloodKnop label="Bewerken" onClick={() => openBewerk(p)} />
-                      <VuilbakKnop onClick={() => verwijder.mutate(p.id)} />
-                    </span>
-                  </Td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {!personen.some(p => p.ontvangtOfferte) && (
-            <p className="mt-2 text-xs text-inkt-muted">Niemand aangevinkt: de offerte gaat naar de hoofdcontact.</p>
-          )}
-        </div>
-      )}
-
+  const venster = (
+    <>
       <Modaal open={open} titel={bewerkId ? 'Contactpersoon bewerken' : 'Contactpersoon toevoegen'}
         onSluit={() => zetOpen(false)}>
         <form className="space-y-4" onSubmit={e => { e.preventDefault(); bewaar.mutate() }}>
@@ -197,6 +146,71 @@ export function ContactpersonenPaneel({ basisPad, personen, onVervers, onFout }:
           </div>
         </form>
       </Modaal>
+    </>
+  )
+  // In de groene kop (TS-06 L82): enkel de knop + Contactpersoon en het venster.
+  if (kop) return (
+    <>
+      <button type="button" onClick={openNieuw}
+        className="mt-2 rounded-control border border-dashed border-white/40 px-3 py-1 text-xs font-semibold text-[#E4D6B6] transition hover:border-white/70 hover:text-white">+ Contactpersoon</button>
+      {venster}
+    </>
+  )
+  return (
+    <Paneel titel="Contactpersonen" actie={
+      <Knop variant="secundair" className="h-8 px-3 text-xs" onClick={openNieuw}>Toevoegen</Knop>}>
+      {personen.length === 0 ? (
+        <p className="text-sm text-inkt-muted">
+          Nog geen contactpersonen.
+        </p>
+      ) : (
+        /* Alle personen onder elkaar in één oogopslag (Tom 10 dec, TS-04 L20): naam, functie,
+           telefoon, e-mail en wie de offerte ontvangt. Het vinkje werkt als een keuzerondje. */
+        <div className="overflow-x-auto">
+          <table className="w-full border-separate border-spacing-0">
+            <thead><tr><Th>Naam</Th><Th>Functie</Th><Th>Telefoon</Th><Th>E-mail</Th><Th midden>Ontvangt offerte</Th><Th /></tr></thead>
+            <tbody>
+              {personen.map(p => (
+                <tr key={p.id}>
+                  <Td>
+                    <span className="font-semibold text-inkt">{volledigeNaam(p.voornaam, p.naam)}</span>
+                    {p.type === 'bedrijf' && <span className="ml-2 rounded-chip bg-inkt/[.08] px-1.5 py-0.5 text-xs font-semibold text-inkt-muted">{p.bedrijfsnaam || 'Bedrijf'}</span>}
+                    {p.opmerking && <div className="text-xs text-inkt-faint">{p.opmerking}</div>}
+                  </Td>
+                  <Td>{p.functie ? <span className="rounded-chip bg-bronze-500/15 px-1.5 py-0.5 text-xs font-semibold text-bronze-600">{p.functie}</span> : <span className="text-inkt-faint">—</span>}</Td>
+                  <Td>{p.telefoon ? <a className="hover:text-bronze-600 hover:underline" href={`tel:${p.telefoon.replace(/\s/g, '')}`}>{p.telefoon}</a> : <span className="text-inkt-faint">—</span>}</Td>
+                  <Td>{p.email ? <a className="hover:text-bronze-600 hover:underline" href={`mailto:${p.email}`}>{p.email}</a> : <span className="text-inkt-faint">—</span>}</Td>
+                  <Td className="text-center">
+                    <span className="inline-flex justify-center">
+                      <Selectievak checked={!!p.ontvangtOfferte} onChange={aan => zetOntvanger.mutate(aan ? p.id : null)}>
+                        <span className="sr-only">{volledigeNaam(p.voornaam, p.naam)} ontvangt de offerte</span>
+                      </Selectievak>
+                    </span>
+                  </Td>
+                  <Td className="whitespace-nowrap text-right">
+                    <span className="inline-flex items-center gap-2">
+                      {p.eigenKlantId ? (
+                        <button type="button" className="focusring text-xs font-semibold text-bronze-600 hover:underline"
+                          onClick={() => navigeer({ to: '/klanten/$klantId', params: { klantId: p.eigenKlantId! } })}>Klantfiche ↗</button>
+                      ) : (
+                        <Knop variant="secundair" className="h-7 px-2.5 text-xs" disabled={maakKlant.isPending}
+                          onClick={() => maakKlant.mutate(p.id)}>Maak klant</Knop>
+                      )}
+                      <PotloodKnop label="Bewerken" onClick={() => openBewerk(p)} />
+                      <VuilbakKnop onClick={() => verwijder.mutate(p.id)} />
+                    </span>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!personen.some(p => p.ontvangtOfferte) && (
+            <p className="mt-2 text-xs text-inkt-muted">Niemand aangevinkt: de offerte gaat naar de hoofdcontact.</p>
+          )}
+        </div>
+      )}
+
+      {venster}
     </Paneel>
   )
 }

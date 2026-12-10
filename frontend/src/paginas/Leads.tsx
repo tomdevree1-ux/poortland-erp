@@ -75,7 +75,7 @@ export default function Leads() {
     placeholderData: keepPreviousData
   })
   const leegVorm = { kanaal: 'telefoon', naam: '', voornaam: '', email: '', telefoon: '', eersteVraag: '', typeAanvraag: '',
-    klantType: 'particulier', bedrijfsnaam: '', btwNummer: '', straat: '', postcode: '', gemeente: '', gewensteTiming: '' }
+    klantType: 'particulier', bedrijfsnaam: '', btwNummer: '', straat: '', postcode: '', gemeente: '', gewensteTiming: '', taal: 'nl' }
   const [vorm, zetVorm] = useState(leegVorm)
   // Extra contactpersonen die meteen bij het aanmaken meegaan (feedback 2026-08-06).
   // Zelfde velden als het contactpersonenpaneel op de fiche.
@@ -89,7 +89,7 @@ export default function Leads() {
   const maak = useMutation({
     mutationFn: () => api.post<Lead>('/leads', {
       ...vorm,
-      typeAanvraag: vorm.typeAanvraag || undefined, gewensteTiming: vorm.gewensteTiming || undefined,
+      typeAanvraag: vorm.typeAanvraag || undefined, gewensteTiming: vorm.gewensteTiming || undefined, communicatietaal: vorm.taal,
       bedrijfsnaam: vorm.klantType === 'bedrijf' ? (vorm.bedrijfsnaam || undefined) : undefined,
       btwNummer: vorm.klantType === 'bedrijf' ? (vorm.btwNummer || undefined) : undefined,
       straat: vorm.straat || undefined, postcode: vorm.postcode || undefined,
@@ -297,13 +297,19 @@ export default function Leads() {
       )}
       <Modaal open={nieuwOpen} titel="Nieuwe lead" onSluit={() => zetNieuwOpen(false)}>
         <form className="space-y-4" onSubmit={e => { e.preventDefault(); maak.mutate() }}>
-          <Selecteer label="Kanaal" value={vorm.kanaal} onChange={e => zetVorm({ ...vorm, kanaal: e.target.value })}>
-            <option value="telefoon">Telefoon</option>
-            <option value="email">Email</option>
-            <option value="socialeMedia">Sociale media</option>
-            <option value="contactWebsite">Contact (website)</option>
-            <option value="offerteaanvraagWebsite">Offerteaanvraag (website)</option>
-          </Selecteer>
+          <div className="grid grid-cols-2 gap-4">
+            <Selecteer label="Kanaal" value={vorm.kanaal} onChange={e => zetVorm({ ...vorm, kanaal: e.target.value })}>
+              <option value="telefoon">Telefoon</option>
+              <option value="email">Email</option>
+              <option value="socialeMedia">Sociale media</option>
+              <option value="contactWebsite">Contact (website)</option>
+              <option value="offerteaanvraagWebsite">Offerteaanvraag (website)</option>
+            </Selecteer>
+            {/* Taal van de hoofdcontact voor offertes en mails (TS-04 L23). */}
+            <Selecteer label="Taal" value={vorm.taal} onChange={e => zetVorm({ ...vorm, taal: e.target.value })}>
+              <option value="nl">Nederlands</option><option value="fr">Frans</option><option value="en">Engels</option>
+            </Selecteer>
+          </div>
           <div className="grid grid-cols-2 gap-4">
             <Selecteer label="Type klant" value={vorm.klantType} onChange={e => zetVorm({ ...vorm, klantType: e.target.value })}>
               <option value="particulier">Particulier</option>

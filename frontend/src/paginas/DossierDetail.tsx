@@ -642,33 +642,18 @@ function ContactpersonenInKop({ projectId, klantId, personen, opdrachtgeverId, f
   factuurAan: 'eindklant' | 'opdrachtgever'; vast?: boolean
 }) {
   const qc = useQueryClient()
-  const navigeer = useNavigate()
   const [fout, zetFout] = useState<string>()
   const zet = useMutation({
     mutationFn: (contactpersoonId: string | null) => api.put(`/projecten/${projectId}/factuur-ontvanger`, { contactpersoonId }),
     onSuccess: () => { zetFout(undefined); qc.invalidateQueries({ queryKey: ['dossier', projectId] }) },
     onError: f => zetFout((f as Error).message)
   })
-  const naarKlant = () => navigeer({ to: '/klanten/$klantId', params: { klantId } })
   const huidig = factuurAan === 'opdrachtgever'
     ? personen.find(p => p.eigenKlantId && p.eigenKlantId === opdrachtgeverId)?.id ?? '' : ''
   const label = 'text-[11px] font-semibold uppercase tracking-[0.12em] text-[#F1E6CF]'
   return (
     <div className="flex flex-wrap items-start gap-x-8 gap-y-3">
-      <div className="min-w-0">
-        <div className={label}>Contactpersonen</div>
-        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-          {personen.map(p => (
-            <button key={p.id} type="button" onClick={naarKlant} title="Beheer op de klantfiche"
-              className="rounded-chip bg-white/15 px-2.5 py-0.5 text-xs font-semibold text-[#FBF8F1] hover:bg-white/25">
-              {[p.voornaam, p.naam].filter(Boolean).join(' ')}{p.functie ? <span className="font-normal text-[#F1E6CF]"> · {p.functie}</span> : null}
-            </button>
-          ))}
-          <button type="button" onClick={naarKlant}
-            className="rounded-control border border-dashed border-white/50 px-3 py-0.5 text-xs font-semibold text-white hover:border-white">
-            + Contactpersoon</button>
-        </div>
-      </div>
+      {/* De contactpersonen zelf staan in de uitklapbare groene kop (Tom 10 dec, TS-06 L82); hier blijft enkel Factuur aan. */}
       {personen.length > 0 && (
         <div>
           <div className={label}>Factuur aan</div>

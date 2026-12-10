@@ -214,7 +214,7 @@ export default function LeadDetail() {
         await api.patch(`/leads/${leadId}`, {
           voornaam: g.voornaam, naam: g.naam, telefoon: g.telefoon, email: g.email,
           straat: g.straat, postcode: g.postcode, gemeente: g.gemeente,
-          bedrijfsnaam: g.bedrijf ? g.bedrijfsnaam : '', btwNummer: g.bedrijf ? g.btwNummer : ''
+          bedrijfsnaam: g.bedrijf ? g.bedrijfsnaam : '', btwNummer: g.bedrijf ? g.btwNummer : '', communicatietaal: g.taal
         })
       }
       zetFout(undefined)

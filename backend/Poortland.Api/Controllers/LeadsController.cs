@@ -12,13 +12,13 @@ public record LeadInvoer(LeadKanaal Kanaal, string? Naam, string? Voornaam, stri
     string? EersteVraag, Guid? EigenaarId, DateOnly? Opvolgdatum,
     string? TypeAanvraag, string? Gemeente, string? GewensteTiming,
     string? KlantType, string? Bedrijfsnaam, string? BtwNummer, string? Straat, string? Postcode,
-    List<ContactpersoonInvoer>? Contactpersonen = null, Guid? OpdrachtgeverKlantId = null);
+    List<ContactpersoonInvoer>? Contactpersonen = null, Guid? OpdrachtgeverKlantId = null, Taal? Communicatietaal = null);
 public record LeadOpdrachtgeverInvoer(Guid? KlantId);
 public record LeadOfferteAanInvoer(string OfferteAan);
 public record LeadWijziging(string? Naam, string? Voornaam, string? Email, string? Telefoon, string? EersteVraag,
     string? TypeAanvraag, string? KlantType, string? Bedrijfsnaam, string? BtwNummer,
     string? Straat, string? Postcode, string? Gemeente, string? GewensteTiming, DateOnly? Opvolgdatum,
-    string? WizardGegevens);
+    string? WizardGegevens, Taal? Communicatietaal = null);
 public record VerliesInvoer(string Reden);
 public record KolomInvoer(LeadStatus Status);
 
@@ -122,7 +122,7 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
             lead.Naam, lead.Voornaam, lead.Email, lead.Telefoon, lead.EersteVraag,
             lead.VerliesReden, lead.OmgezetProjectId, lead.TypeAanvraag,
             lead.KlantType, lead.Bedrijfsnaam, lead.BtwNummer, lead.Straat, lead.Postcode, lead.Gemeente,
-            lead.GewensteTiming, lead.PrivacyAkkoord, lead.PrivacyAkkoordOp, lead.WizardGegevens,
+            lead.GewensteTiming, lead.Communicatietaal, lead.PrivacyAkkoord, lead.PrivacyAkkoordOp, lead.WizardGegevens,
             lead.GearchiveerdOp, lead.AangemaaktOp, fotos, contactpersonen,
             offertes = offertes.Select(o => new { o.Id, o.Nummer, o.Soort, o.Status, o.VersieOfferte, o.TotaalInclBtw, o.ProjectId, o.AangemaaktOp, o.UitRamingId, signature = signatures.GetValueOrDefault(o.Id) }),
             opdrachtgever, lead.OfferteAan,
@@ -260,6 +260,7 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
             Bedrijfsnaam = invoer.KlantType == "bedrijf" ? invoer.Bedrijfsnaam : null,
             BtwNummer = invoer.KlantType == "bedrijf" ? invoer.BtwNummer : null,
             Straat = invoer.Straat, Postcode = invoer.Postcode,
+            Communicatietaal = invoer.Communicatietaal ?? Taal.Nl,
             OpdrachtgeverKlantId = invoer.OpdrachtgeverKlantId,
             EigenaarId = invoer.EigenaarId ?? claims.MedewerkerId!.Value,
             AangemaaktDoor = claims.MedewerkerId
@@ -315,11 +316,13 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
         if (invoer.GewensteTiming is not null) lead.GewensteTiming = invoer.GewensteTiming;
         if (invoer.Opvolgdatum is { } datum) lead.Opvolgdatum = datum;
         if (invoer.WizardGegevens is not null) lead.WizardGegevens = invoer.WizardGegevens;
+        if (invoer.Communicatietaal is { } taal) lead.Communicatietaal = taal;
         await service.HerberekenKolom(lead);
         // SSOT: heeft de lead al een klant, dan gaan gewijzigde contactgegevens ook naar
         // de klant (en via de klant naar de andere leads van die klant).
         if (lead.KlantId is { } klantId && (invoer.Naam ?? invoer.Voornaam ?? invoer.Email ?? invoer.Telefoon
-            ?? invoer.Straat ?? invoer.Postcode ?? invoer.Gemeente ?? invoer.Bedrijfsnaam ?? invoer.BtwNummer) is not null)
+            ?? invoer.Straat ?? invoer.Postcode ?? invoer.Gemeente ?? invoer.Bedrijfsnaam ?? invoer.BtwNummer) is not null
+            | invoer.Communicatietaal is not null)
         {
             var klant = await db.Klanten.FirstOrDefaultAsync(k => k.Id == klantId && k.VerwijderdOp == null);
             if (klant is not null)
@@ -333,6 +336,7 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
                 if (invoer.Gemeente is not null) klant.Gemeente = invoer.Gemeente;
                 if (invoer.Bedrijfsnaam is not null) klant.Bedrijfsnaam = invoer.Bedrijfsnaam;
                 if (invoer.BtwNummer is not null) klant.BtwNummer = invoer.BtwNummer;
+                if (invoer.Communicatietaal is { } kt) klant.Communicatietaal = kt;
                 var andere = await db.Leads.Where(l => l.KlantId == klantId && l.Id != lead.Id && l.VerwijderdOp == null).ToListAsync();
                 foreach (var l in andere)
                 {
@@ -392,6 +396,8 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
             KlantType = invoer.KlantType, Bedrijfsnaam = invoer.Bedrijfsnaam, BtwNummer = invoer.BtwNummer,
             EersteVraag = vraag.Length > 0 ? vraag : null,
             TypeAanvraag = invoer.TypeAanvraag, GewensteTiming = invoer.GewensteTiming,
+            // Voorkeurstaal uit het webformulier (TS-04 L23); onbekend of leeg = Nederlands.
+            Communicatietaal = (invoer.Taal ?? "").Trim().ToLowerInvariant() switch { "fr" => Taal.Fr, "en" => Taal.En, _ => Taal.Nl },
             PrivacyAkkoord = true, PrivacyAkkoordOp = DateTimeOffset.UtcNow,
             WizardGegevens = string.IsNullOrWhiteSpace(invoer.WizardGegevens) ? null : invoer.WizardGegevens,
             EigenaarId = eigenaar,
@@ -416,7 +422,7 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
     public record WebformulierInvoer(string? Soort, string Naam, string? Voornaam, string Email, string? Telefoon,
         string? Straat, string? Postcode, string? Gemeente, string? TypeAanvraag, string? GewensteTiming,
         string? KlantType, string? Bedrijfsnaam, string? BtwNummer, string? Vraag,
-        bool PrivacyAkkoord, string? WizardGegevens, string? TurnstileToken, IFormFileCollection? Fotos);
+        bool PrivacyAkkoord, string? WizardGegevens, string? TurnstileToken, IFormFileCollection? Fotos, string? Taal = null);
 
     async Task<bool> BewaarFoto(Guid leadId, IFormFile foto)
     {

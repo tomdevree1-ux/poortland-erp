@@ -95,6 +95,7 @@ function ContactNL({
   const [bezig, setBezig] = React.useState(false);
   const [fout, setFout] = React.useState('');
   const [klantType, setKlantType] = React.useState('particulier');
+  const [taal, setTaal] = React.useState(() => window.plStandaardTaal ? window.plStandaardTaal() : 'nl');
   // Gemeente uit de postcode (BE en NL) en btw via VIES (Tom 10 dec 2026, TS-04 L19).
   // De velden zijn ongecontroleerd: we volgen ze via het formulier en vullen ze via het DOM aan.
   const formRef = React.useRef(null);
@@ -326,6 +327,7 @@ function ContactNL({
         soort: 'contact',
         velden: {
           klantType: klantType,
+          taal: taal,
           bedrijfsnaam: klantType === 'bedrijf' ? fd.get('bedrijfsnaam') || '' : '',
           btwNummer: klantType === 'bedrijf' ? fd.get('btwNummer') || '' : '',
           naam: fd.get('naam') || '',
@@ -547,7 +549,7 @@ function ContactNL({
     autoComplete: "address-level2",
     dark: true,
     placeholder: ''
-  })), window.plGemeenteKeuze(plPc, velden.gemeente, false), /*#__PURE__*/React.createElement(CoInput, {
+  })), window.plGemeenteKeuze(plPc, velden.gemeente, false), window.plTaalKeuze(taal, setTaal), /*#__PURE__*/React.createElement(CoInput, {
     label: t('Omschrijving van uw project'),
     name: "vraag",
     dark: true,

@@ -4,6 +4,7 @@ import { clsx } from 'clsx'
 import { Knop, useEscAnnuleer } from './ui'
 import { api } from './lib/api'
 import { useBtwControle, usePostcodeGemeente, vulAan } from './Opzoeken'
+import { ContactpersonenPaneel } from './paginas/ContactpersonenPaneel'
 import type { Klant } from './lib/types'
 
 /* De donkere kop met de contactgegevens, dezelfde op de lead, het dossier en de
@@ -18,13 +19,15 @@ export interface ContactGegevens {
   bedrijfsnaam: string; btwNummer: string
   // Enkel bij een klant (migratie 0064): algemeen mobiel, facturatie-e-mail, btw-plichtig.
   uitgebreid: boolean; mobiel: string; facturatieEmail: string; btwPlichtig: boolean
+  // Taal van de hoofdcontact voor offertes en mails (TS-04 L23): nl, fr of en.
+  taal: string
 }
 
 export function contactUit(b: {
   klantType?: string; type?: string; voornaam?: string | null; naam?: string | null; telefoon?: string | null
   email?: string | null; straat?: string | null; postcode?: string | null; gemeente?: string | null
   bedrijfsnaam?: string | null; btwNummer?: string | null
-  mobiel?: string | null; facturatieEmail?: string | null; btwPlichtig?: boolean
+  mobiel?: string | null; facturatieEmail?: string | null; btwPlichtig?: boolean; communicatietaal?: string | null
 }): ContactGegevens {
   return {
     bedrijf: (b.klantType ?? b.type) === 'bedrijf',
@@ -32,7 +35,7 @@ export function contactUit(b: {
     straat: b.straat ?? '', postcode: b.postcode ?? '', gemeente: b.gemeente ?? '',
     bedrijfsnaam: b.bedrijfsnaam ?? '', btwNummer: b.btwNummer ?? '',
     uitgebreid: 'btwPlichtig' in b, mobiel: b.mobiel ?? '', facturatieEmail: b.facturatieEmail ?? '',
-    btwPlichtig: !!b.btwPlichtig
+    btwPlichtig: !!b.btwPlichtig, taal: b.communicatietaal || 'nl'
   }
 }
 
@@ -43,7 +46,7 @@ export function klantBody(g: ContactGegevens, communicatietaal: string) {
     bedrijfsnaam: g.bedrijf ? (g.bedrijfsnaam || null) : null, btwNummer: g.btwNummer || null,
     straat: g.straat || null, postcode: g.postcode || null, gemeente: g.gemeente || null,
     email: g.email || null, telefoon: g.telefoon || null,
-    communicatietaal, communicatievoorkeur: null,
+    communicatietaal: g.taal || communicatietaal, communicatievoorkeur: null,
     ...(g.uitgebreid ? { mobiel: g.mobiel, facturatieEmail: g.facturatieEmail, btwPlichtig: g.btwPlichtig } : {})
   }
 }
@@ -54,10 +57,12 @@ export async function bewaarNaarBron(bron: { klant?: Klant; leadId?: string }, g
   if (bron.leadId) return api.patch(`/leads/${bron.leadId}`, {
     voornaam: g.voornaam, naam: g.naam, telefoon: g.telefoon, email: g.email,
     straat: g.straat, postcode: g.postcode, gemeente: g.gemeente,
-    bedrijfsnaam: g.bedrijf ? g.bedrijfsnaam : '', btwNummer: g.bedrijf ? g.btwNummer : ''
+    bedrijfsnaam: g.bedrijf ? g.bedrijfsnaam : '', btwNummer: g.bedrijf ? g.btwNummer : '', communicatietaal: g.taal
   })
   throw new Error('Geen klant of lead om te bewaren.')
 }
+
+const TALEN: [string, string][] = [['nl', 'Nederlands'], ['fr', 'Frans'], ['en', 'Engels']]
 
 // Statuschip die leesbaar blijft op de donkere kop.
 export function KopChip({ children }: { children: ReactNode }) {
@@ -140,6 +145,21 @@ export default function ContactHeader({ gegevens, links, bewerkbaar, onBewaar, o
         {veld('Straat en nummer', 'straat')}
         {veld('Postcode', 'postcode', pcKeuze)}
         {veld('Gemeente', 'gemeente')}
+        {/* Taal van de hoofdcontact (TS-04 L23): bepaalt de taal van offertes en mails. */}
+        <div key="taal">
+          <div className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#A99E7E]">Taal</div>
+          {open ? (
+            <div role="group" aria-label="Taal" className="flex h-[38px] gap-1 rounded-lg border border-bronze-300 bg-white p-1">
+              {TALEN.map(([k, t]) => (
+                <button key={k} type="button" aria-pressed={vorm.taal === k} onClick={() => zetVorm({ ...vorm, taal: k })}
+                  className={clsx('flex-1 rounded-md text-xs font-semibold transition',
+                    vorm.taal === k ? 'bg-bronze-500 text-stone2-50' : 'text-inkt-muted hover:text-inkt')}>{t}</button>
+              ))}
+            </div>
+          ) : (
+            <div className={invoerCls}>{TALEN.find(([k]) => k === vorm.taal)?.[1] ?? 'Nederlands'}</div>
+          )}
+        </div>
         {gegevens.bedrijf && veld('Bedrijfsnaam', 'bedrijfsnaam')}
         {gegevens.uitgebreid && veld('Mobiel', 'mobiel')}
         {/* Facturatie email enkel tonen als ze ingevuld is of tijdens het bewerken (Tom 8 dec). */}
@@ -192,6 +212,8 @@ type KopInfo = {
 type Partij = { soort: 'eindklant' | 'opdrachtgever'; id: string; naam: string; email?: string | null; btwNummer?: string | null }
 export function KopDetails({ klantId }: { klantId: string }) {
   const { data } = useQuery({ queryKey: ['klant-kop', klantId], queryFn: () => api.get<KopInfo>(`/klanten/${klantId}/kop`) })
+  const qc = useQueryClient()
+  const [fout, zetFout] = useState<string>()
   if (!data) return <p className="text-sm text-[#A99E7E]">Laden…</p>
   const kop = 'mb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#A99E7E]'
   const link = 'hover:text-[#E4D6B6] hover:underline'
@@ -223,6 +245,9 @@ export function KopDetails({ klantId }: { klantId: string }) {
             ))}
           </ul>}
         {!data.contactpersonen.some(c => c.ontvangtOfferte) && <p className="mt-2 text-xs text-[#A99E7E]">De offerte gaat naar de hoofdcontact.</p>}
+        <ContactpersonenPaneel kop basisPad={`/klanten/${klantId}`} personen={[]} onFout={zetFout}
+          onVervers={() => { zetFout(undefined); void qc.invalidateQueries() }} />
+        {fout && <p className="mt-1 text-xs text-[#E8A48A]">{fout}</p>}
       </div>
       <div>
         <div className={kop}>Factuur aan</div>

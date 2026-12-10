@@ -65,7 +65,7 @@ public class OfferteService(
             LeadId = leadId,
             Nummer = nummer,
             VersieOfferte = versie,
-            Taal = taal ?? project?.Klant?.Communicatietaal ?? Taal.Nl,
+            Taal = taal ?? project?.Klant?.Communicatietaal ?? lead?.Communicatietaal ?? Taal.Nl,
             OfferteDatum = DateOnly.FromDateTime(DateTime.Today),
             GeldigTot = DateOnly.FromDateTime(DateTime.Today.AddDays(dagen)),
             Soort = soort,

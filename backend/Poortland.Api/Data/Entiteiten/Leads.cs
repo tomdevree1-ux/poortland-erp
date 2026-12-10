@@ -30,6 +30,8 @@ public class Lead : BasisEntiteit
     public string? Straat { get; set; }
     public string? Postcode { get; set; }
     public string? Gemeente { get; set; }
+    // Taal van de hoofdcontact voor offertes en mails (0112, TS-04 L23).
+    public Taal Communicatietaal { get; set; } = Taal.Nl;
     public string? GewensteTiming { get; set; }
     public bool PrivacyAkkoord { get; set; }
     public DateTimeOffset? PrivacyAkkoordOp { get; set; }

@@ -181,6 +181,25 @@ window.plBtwStatus = function (b, donker) {
   return React.createElement('div', { role: b.res && b.res.status !== 'geldig' ? 'alert' : undefined,
     style: { fontFamily: 'var(--font-sans)', fontSize: 13, lineHeight: 1.5, color: kleur, marginTop: donker ? -14 : -8, marginBottom: donker ? 0 : 16 } }, tekst);
 };
+/* Voorkeurstaal van de klant (Tom 10 dec 2026, TS-04 L23): gaat mee naar het ERP en bepaalt de taal
+   van de offerte en de mails. Standaard de taal waarin de bezoeker de site bekijkt. */
+window.plStandaardTaal = function () {
+  return ({ NL: 'nl', FR: 'fr', EN: 'en' })[String(window.PL_TAAL || 'NL').toUpperCase()] || 'nl';
+};
+window.plTaalKeuze = function (waarde, zet) {
+  var opties = [['nl', 'Nederlands'], ['fr', 'Français'], ['en', 'English']];
+  return React.createElement('div', { 'data-veld': 'taal', style: { marginBottom: 20 } },
+    React.createElement('div', { style: { fontFamily: 'var(--font-label)', fontSize: 10, fontWeight: 600, letterSpacing: '0.2em',
+      textTransform: 'uppercase', color: 'var(--accent-label, var(--accent))', marginBottom: 12 } }, t('Voorkeurstaal')),
+    React.createElement('div', { role: 'group', 'aria-label': t('Voorkeurstaal'),
+      style: { display: 'flex', gap: 6, padding: 4, borderRadius: 'var(--radius-md)', border: '1px solid var(--line-on-light)', background: '#fff' } },
+      opties.map(function (o) {
+        var aan = waarde === o[0];
+        return React.createElement('button', { type: 'button', key: o[0], 'aria-pressed': aan, onClick: function () { zet(o[0]); },
+          style: { flex: 1, padding: '10px 12px', borderRadius: 'var(--radius-sm)', border: 0, cursor: 'pointer', fontFamily: 'var(--font-sans)',
+            fontSize: 15, fontWeight: 600, background: aan ? 'var(--accent)' : 'transparent', color: aan ? '#fff' : 'var(--text-body)' } }, o[1]);
+      })));
+};
 window.plGemeenteKeuze = function (pc, gekozen, donker) {
   if (!pc.opties || pc.opties.length < 2) return null;
   return React.createElement('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginTop: donker ? -14 : -8, marginBottom: donker ? 0 : 16 } },
@@ -3458,6 +3477,7 @@ function OfferteModal({
     };
     const velden = {
       klantType: data.klantType || 'particulier',
+      taal: data.taal || window.plStandaardTaal(),
       bedrijfsnaam: data.klantType === 'bedrijf' ? data.bedrijfsnaam || '' : '',
       btwNummer: data.klantType === 'bedrijf' ? data.btwNummer || '' : '',
       naam: data.naam || '',
@@ -4000,7 +4020,7 @@ function OfferteModal({
     name: 'stad',
     required: true,
     placeholder: ''
-  })), window.plGemeenteKeuze(plPc, data.stad, false), /*#__PURE__*/React.createElement("div", {
+  })), window.plGemeenteKeuze(plPc, data.stad, false), window.plTaalKeuze(data.taal || window.plStandaardTaal(), v => set('taal', v)), /*#__PURE__*/React.createElement("div", {
     style: {
       marginBottom: 4
     }

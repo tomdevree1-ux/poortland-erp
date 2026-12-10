@@ -7,7 +7,7 @@ namespace Poortland.Api.Domein;
 public record OmzettenVerzoek(Guid? KlantId, NieuweKlant? NieuweKlant, string Werfadres, string? Omschrijving,
     Guid? OpdrachtgeverKlantId = null);
 public record NieuweKlant(KlantType Type, string Naam, string? Voornaam, string? Bedrijfsnaam, string? BtwNummer, string? Straat, string? Postcode,
-    string? Gemeente, string? Email, string? Telefoon, Taal Communicatietaal = Taal.Nl);
+    string? Gemeente, string? Email, string? Telefoon, Taal? Communicatietaal = null);
 
 public class LeadService(PoortlandDbContext db, ClaimsContext claims)
 {
@@ -180,7 +180,8 @@ public class LeadService(PoortlandDbContext db, ClaimsContext claims)
                 Bedrijfsnaam = n.Bedrijfsnaam ?? lead.Bedrijfsnaam, BtwNummer = n.BtwNummer ?? lead.BtwNummer,
                 Straat = n.Straat ?? lead.Straat, Postcode = n.Postcode ?? lead.Postcode, Gemeente = n.Gemeente ?? lead.Gemeente,
                 Email = n.Email ?? lead.Email, Telefoon = n.Telefoon ?? lead.Telefoon,
-                Communicatietaal = n.Communicatietaal,
+                // Taal van de lead tenzij het omzetvenster een andere koos (TS-04 L23).
+                Communicatietaal = n.Communicatietaal ?? lead.Communicatietaal,
                 AangemaaktDoor = claims.MedewerkerId
             };
             db.Klanten.Add(klant);
