@@ -320,7 +320,7 @@ public class TijdController(PoortlandDbContext db, ClaimsContext claims) : Contr
     // Via medewerker_lijst(): de tabel medewerker zelf toont de planning enkel zichzelf (RLS, TS-18 L05).
     public record MwRij(Guid Id, string? Voornaam, string Naam, bool IsActief, string? Functie);
     async Task<List<MwRij>> Alle() => await db.Database
-        .SqlQuery<MwRij>($@"select id as ""Id"", voornaam as ""Voornaam"", naam as ""Naam"", is_actief as ""IsActief"", functie as ""Functie"" from medewerker_lijst()")
+        .SqlQuery<MwRij>($"select id, voornaam, naam, is_actief, functie from medewerker_lijst()")
         .ToListAsync();
     async Task<List<MwRij>> Medewerkers() => (await Alle()).Where(m => m.IsActief).OrderBy(m => m.Voornaam).ThenBy(m => m.Naam).ToList();
 

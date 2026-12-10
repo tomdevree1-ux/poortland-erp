@@ -23,7 +23,7 @@ public class AgendaController(PoortlandDbContext db, ClaimsContext claims) : Con
 
     // Alle medewerkers via medewerker_lijst(): de tabel medewerker zelf is voor de planning afgeschermd.
     async Task<List<MensRij>> Lijst() => await db.Database
-        .SqlQuery<MensRij>($@"select id as ""Id"", voornaam as ""Voornaam"", naam as ""Naam"", is_actief as ""IsActief"", functie as ""Functie"" from medewerker_lijst()")
+        .SqlQuery<MensRij>($"select id, voornaam, naam, is_actief, functie from medewerker_lijst()")
         .ToListAsync();
     static string Volledig(MensRij m) => $"{m.Voornaam} {m.Naam}".Trim();
 

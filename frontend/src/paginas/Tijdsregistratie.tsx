@@ -486,7 +486,6 @@ function Team({ beheerder }: { beheerder: boolean }) {
             ))}</tbody>
           </table>
         </div>
-        <p className="mt-2 text-xs text-inkt-muted">! onvolledig · ✎ gecorrigeerd · vet: meer dan 10 uur gewerkt. Klik op een dag voor het detail.</p>
       </Paneel>
       {open && <DagVenster datum={open.datum} medewerkerId={open.id} naam={open.naam} magCorrigeren={beheerder} onSluit={() => zetOpen(null)} />}
     </div>
