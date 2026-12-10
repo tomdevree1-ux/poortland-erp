@@ -564,32 +564,6 @@ export default function Agenda({ dagen, maand, ploegen, perScherm = 5, doel, onZ
           )}
       </section>
 
-      {/* Dropped on a blocked moment anyway: explain who is away and offer to change the people (TS-08 L17). */}
-      <Modaal open={!!geblokkeerd} titel="Niet beschikbaar" onSluit={() => zetGeblokkeerd(null)}>
-        {geblokkeerd && (
-          <div className="space-y-4 text-sm">
-            <p className="text-inkt-body">
-              {geblokkeerd.k.titel}{geblokkeerd.k.project.dossierNummer ? ` · ${geblokkeerd.k.project.dossierNummer}` : ''} kan niet op{' '}
-              {new Intl.DateTimeFormat('nl-BE', { weekday: 'long', day: 'numeric', month: 'long' }).format(geblokkeerd.dag)} op dat uur:
-            </p>
-            <ul className="space-y-1.5">
-              {geblokkeerd.blokken.map((b, i) => (
-                <li key={i} className="flex items-center gap-2 rounded-control bg-corten-500/[.07] px-3 py-2 font-medium text-corten-600">
-                  <Ban size={14} strokeWidth={2} className="flex-none" />{blokTekst(b)}{b.aangevraagd ? ' (aangevraagd)' : ''}
-                </li>
-              ))}
-            </ul>
-            <p className="text-inkt-muted">{geblokkeerd.blokken.some(b => b.soort !== 'feestdag') ? 'Kies een ander moment, of pas aan wie op deze bon staat.' : 'Kies een andere dag.'}</p>
-            <div className="flex justify-end gap-2">
-              <Knop type="button" variant="ghost" onClick={() => zetGeblokkeerd(null)}>Sluiten</Knop>
-              {geblokkeerd.blokken.some(b => b.soort !== 'feestdag') && (
-                <Knop type="button" variant="primair" onClick={() => { const k = geblokkeerd.k; zetGeblokkeerd(null); openMensen(k) }}>Ploeg aanpassen</Knop>
-              )}
-            </div>
-          </div>
-        )}
-      </Modaal>
-
       <Modaal open={!!mensKaart} titel="Stel ploeg samen" onSluit={() => zetMensKaart(null)}>
         {mensKaart && (
           <div className="space-y-4 text-sm">
@@ -677,6 +651,32 @@ export default function Agenda({ dagen, maand, ploegen, perScherm = 5, doel, onZ
           </div>
         )}
       </Modaal>
+      {/* Last in the tree so it opens on top of the card window (TS-08 L17). Dropped on a blocked moment anyway: explain who is away and offer to change the people (TS-08 L17). */}
+      <Modaal open={!!geblokkeerd} titel="Niet beschikbaar" onSluit={() => zetGeblokkeerd(null)}>
+        {geblokkeerd && (
+          <div className="space-y-4 text-sm">
+            <p className="text-inkt-body">
+              {geblokkeerd.k.titel}{geblokkeerd.k.project.dossierNummer ? ` · ${geblokkeerd.k.project.dossierNummer}` : ''} kan niet op{' '}
+              {new Intl.DateTimeFormat('nl-BE', { weekday: 'long', day: 'numeric', month: 'long' }).format(geblokkeerd.dag)} op dat uur:
+            </p>
+            <ul className="space-y-1.5">
+              {geblokkeerd.blokken.map((b, i) => (
+                <li key={i} className="flex items-center gap-2 rounded-control bg-corten-500/[.07] px-3 py-2 font-medium text-corten-600">
+                  <Ban size={14} strokeWidth={2} className="flex-none" />{blokTekst(b)}{b.aangevraagd ? ' (aangevraagd)' : ''}
+                </li>
+              ))}
+            </ul>
+            <p className="text-inkt-muted">{geblokkeerd.blokken.some(b => b.soort !== 'feestdag') ? 'Kies een ander moment, of pas aan wie op deze bon staat.' : 'Kies een andere dag.'}</p>
+            <div className="flex justify-end gap-2">
+              <Knop type="button" variant="ghost" onClick={() => zetGeblokkeerd(null)}>Sluiten</Knop>
+              {geblokkeerd.blokken.some(b => b.soort !== 'feestdag') && (
+                <Knop type="button" variant="primair" onClick={() => { const k = geblokkeerd.k; zetGeblokkeerd(null); zetOpen(null); openMensen(k) }}>Ploeg aanpassen</Knop>
+              )}
+            </div>
+          </div>
+        )}
+      </Modaal>
+
     </div>
   )
 }
