@@ -34,7 +34,9 @@ export function vulAan<T extends { bedrijfsnaam?: string; straat?: string; postc
 const sleutelBtw = (v: string) => v.toUpperCase().replace(/[^0-9A-Z]/g, '')
 
 /** VIES controle op de achtergrond; roept onGeldig bij een gekend nummer. */
-export function useBtwControle(tekst: string, onGeldig?: (r: BtwResultaat) => void, actief = true) {
+/** bewaard: het nummer zoals het al opgeslagen is. Dat wordt niet opnieuw in VIES gecontroleerd
+    bij het openen van een formulier, enkel als je het wijzigt (Tom 10 dec, TS-04 L29). */
+export function useBtwControle(tekst: string, onGeldig?: (r: BtwResultaat) => void, actief = true, bewaard?: string | null) {
   const [r, zetR] = useState<BtwResultaat | null>(null)
   const [bezig, zetBezig] = useState(false)
   const laatst = useRef('')
@@ -45,6 +47,7 @@ export function useBtwControle(tekst: string, onGeldig?: (r: BtwResultaat) => vo
     const s = sleutelBtw(tekst)
     const cijfers = s.replace(/^[A-Z]{2}/, '')
     if (cijfers.length < 9) { zetR(null); laatst.current = ''; return }
+    if (bewaard && s === sleutelBtw(bewaard)) { zetR(null); laatst.current = s; return }
     if (s === laatst.current) return
     const t = setTimeout(async () => {
       laatst.current = s
@@ -58,7 +61,7 @@ export function useBtwControle(tekst: string, onGeldig?: (r: BtwResultaat) => vo
       finally { zetBezig(false) }
     }, 450)
     return () => clearTimeout(t)
-  }, [tekst, actief])
+  }, [tekst, actief, bewaard])
   return { r, bezig }
 }
 
@@ -66,7 +69,9 @@ export function BtwInvoer({ value, onGevonden, label = 'Btw nummer', ...rest }:
   InputHTMLAttributes<HTMLInputElement> & { label?: string; optioneel?: boolean
     onGevonden?: (r: BtwResultaat, overschrijf: boolean) => void }) {
   const tekst = typeof value === 'string' ? value : ''
-  const { r, bezig } = useBtwControle(tekst, res => onGevonden?.(res, false))
+  // Het nummer waarmee het formulier opent is al bewaard: niet opnieuw controleren (TS-04 L29).
+  const bijOpenen = useRef(tekst)
+  const { r, bezig } = useBtwControle(tekst, res => onGevonden?.(res, false), true, bijOpenen.current)
 
   const fout = r?.status === 'ongeldig' ? 'Dit btw nummer is niet gekend in VIES. Kijk het nummer na.'
     : r?.status === 'ongeldig_formaat' ? 'Dit is geen geldig btw nummer, bijvoorbeeld BE 0123.456.789.' : undefined

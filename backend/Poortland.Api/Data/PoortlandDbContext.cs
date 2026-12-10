@@ -30,6 +30,7 @@ public class PoortlandDbContext(DbContextOptions<PoortlandDbContext> opties) : D
     public DbSet<SigningCode> SigningCodes => Set<SigningCode>();
     public DbSet<SigningEvent> SigningEvents => Set<SigningEvent>();
     public DbSet<SigningInvalidAttempt> SigningInvalidAttempts => Set<SigningInvalidAttempt>();
+    public DbSet<BtwControle> BtwControles => Set<BtwControle>();
     public DbSet<Artikel> Artikelen => Set<Artikel>();
     public DbSet<Offerte> Offertes => Set<Offerte>();
     public DbSet<Offerteregel> Offerteregels => Set<Offerteregel>();
@@ -212,6 +213,7 @@ public class PoortlandDbContext(DbContextOptions<PoortlandDbContext> opties) : D
         model.Entity<SigningCode>().ToTable("signing_codes");
         model.Entity<SigningEvent>().ToTable("signing_events");
         model.Entity<SigningInvalidAttempt>().ToTable("signing_invalid_attempts");
+        model.Entity<BtwControle>().ToTable("btw_controle").HasKey(b => b.Nummer);
         // Relaties expliciet, zodat EF bij een save eerst het subproject en dan
         // zijn onderdelen en regels invoegt (anders breekt de foreign key).
         model.Entity<Subproject>().HasOne<Project>().WithMany().HasForeignKey(s => s.ProjectId);

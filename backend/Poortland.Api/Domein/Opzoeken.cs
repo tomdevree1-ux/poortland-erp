@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using Poortland.Api.Data;
 
 namespace Poortland.Api.Domein;
 
@@ -17,7 +19,7 @@ public record PostcodeResultaat(string Land, string Postcode, List<string> Gemee
 public record BtwResultaat(string Status, string? Land, string? Nummer, string? Weergave, string? Naam,
     string? Straat, string? Postcode, string? Gemeente);
 
-public partial class OpzoekDienst(HttpClient http, ILogger<OpzoekDienst> log)
+public partial class OpzoekDienst(HttpClient http, ILogger<OpzoekDienst> log, PoortlandDbContext db)
 {
     static readonly Lazy<Dictionary<string, List<string>>> Belgie = new(() =>
     {
@@ -101,33 +103,48 @@ public partial class OpzoekDienst(HttpClient http, ILogger<OpzoekDienst> log)
         var sleutel = $"btw:{land}{nummer}";
         var bewaard = UitCache<BtwResultaat>(sleutel);
         if (bewaard is not null) return bewaard;
+        // Laatst gekend antwoord uit de database (0115): jonger dan 30 dagen geldt het zonder VIES te vragen.
+        BtwControle? gekend = null;
+        try { gekend = await db.BtwControles.AsNoTracking().FirstOrDefaultAsync(b => b.Nummer == land + nummer, ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "btw_controle niet leesbaar"); }
+        BtwResultaat UitGekend(BtwControle g) => new(g.Status, land, nummer, Weergave(land, nummer), g.Naam, g.Straat, g.Postcode, g.Gemeente);
+        if (gekend is not null && gekend.GecontroleerdOp > DateTimeOffset.UtcNow.AddDays(-30))
+        {
+            var r0 = UitGekend(gekend); InCache(sleutel, r0, TimeSpan.FromHours(12)); return r0;
+        }
         try
         {
-            // VIES antwoordt geregeld met "te druk" (MS_MAX_CONCURRENT_REQ) of een tijdelijke storing van het
-            // land (MS_UNAVAILABLE). Dan tot drie keer opnieuw proberen met een korte pauze (Tom 10 dec, TS-04 L21).
+            /* VIES antwoordt geregeld "te druk" (MS_MAX_CONCURRENT_REQ, Europees gedeeld) of "land even weg"
+               (MS_UNAVAILABLE), vaak enkele seconden na elkaar, en een antwoord kan tot 6 s duren. Daarom tot
+               vijf pogingen met oplopende pauzes (1, 2, 3, 4 s), samen hoogstens 25 s (Tom 10 dec, TS-04 L29). */
+            using var tijd = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            tijd.CancelAfter(TimeSpan.FromSeconds(25));
             JsonDocument? doc = null; string? fout = null; var geldig = false;
-            for (var poging = 1; poging <= 3; poging++)
+            for (var poging = 1; poging <= 5; poging++)
             {
                 try
                 {
-                    doc?.Dispose();
+                    doc?.Dispose(); doc = null;
                     doc = JsonDocument.Parse(await http.GetStringAsync(
-                        $"https://ec.europa.eu/taxation_customs/vies/rest-api/ms/{land}/vat/{nummer}", ct));
+                        $"https://ec.europa.eu/taxation_customs/vies/rest-api/ms/{land}/vat/{nummer}", tijd.Token));
                     var e = doc.RootElement;
                     fout = e.TryGetProperty("userError", out var u) ? u.GetString() : null;
                     geldig = e.TryGetProperty("isValid", out var v) && v.GetBoolean();
                     if (geldig || fout == "INVALID") break;
                 }
-                catch (HttpRequestException) when (poging < 3) { }
-                catch (TaskCanceledException) when (poging < 3 && !ct.IsCancellationRequested) { }
-                if (poging < 3) await Task.Delay(poging * 600, ct);
+                catch (HttpRequestException) { }
+                catch (TaskCanceledException) when (!ct.IsCancellationRequested) { }
+                catch (JsonException) { }
+                if (tijd.IsCancellationRequested || poging == 5) break;
+                try { await Task.Delay(poging * 1000, tijd.Token); } catch (TaskCanceledException) when (!ct.IsCancellationRequested) { break; }
             }
             using var _ = doc;
-            // Enkel VALID of INVALID is een antwoord; al de rest (MS_UNAVAILABLE, MS_MAX_CONCURRENT_REQ ...) is een storing.
+            // Enkel VALID of INVALID is een antwoord; al de rest is een storing: dan het laatst gekende antwoord.
             if (doc is null || (!geldig && fout != "INVALID"))
             {
                 log.LogInformation("VIES gaf geen antwoord voor {Land}{Nummer}: {Fout}", land, nummer, fout);
-                return new BtwResultaat("niet_bereikbaar", land, nummer, Weergave(land, nummer), null, null, null, null);
+                return gekend is not null ? UitGekend(gekend)
+                    : new BtwResultaat("niet_bereikbaar", land, nummer, Weergave(land, nummer), null, null, null, null);
             }
             var r = doc.RootElement;
             BtwResultaat res;
@@ -143,13 +160,28 @@ public partial class OpzoekDienst(HttpClient http, ILogger<OpzoekDienst> log)
                 res = new BtwResultaat("geldig", land, nummer, Weergave(land, nummer), naam is null ? null : Netjes(naam), straat, postcode, gemeente);
             }
             InCache(sleutel, res, TimeSpan.FromHours(12));
+            await Bewaar(land + nummer, res, ct);
             return res;
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             log.LogWarning(e, "VIES opzoeking mislukt voor {Land}{Nummer}", land, nummer);
-            return new BtwResultaat("niet_bereikbaar", land, nummer, Weergave(land, nummer), null, null, null, null);
+            return gekend is not null ? UitGekend(gekend)
+                : new BtwResultaat("niet_bereikbaar", land, nummer, Weergave(land, nummer), null, null, null, null);
         }
+    }
+
+    async Task Bewaar(string sleutel, BtwResultaat r, CancellationToken ct)
+    {
+        try
+        {
+            var rij = await db.BtwControles.FirstOrDefaultAsync(b => b.Nummer == sleutel, ct);
+            if (rij is null) db.BtwControles.Add(rij = new BtwControle { Nummer = sleutel });
+            rij.Status = r.Status; rij.Naam = r.Naam; rij.Straat = r.Straat; rij.Postcode = r.Postcode; rij.Gemeente = r.Gemeente;
+            rij.GecontroleerdOp = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "btw_controle niet bewaard voor {Nummer}", sleutel); }
     }
 
     static string Weergave(string land, string nummer) =>

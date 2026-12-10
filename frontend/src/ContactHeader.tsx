@@ -86,7 +86,7 @@ export default function ContactHeader({ gegevens, links, bewerkbaar, onBewaar, o
   // Gemeente uit de postcode en btw via VIES, enkel tijdens het bewerken (TS-04 L19).
   const pc = usePostcodeGemeente(vorm.postcode, { gemeente: vorm.gemeente, onGemeente: g => zetVorm(v => ({ ...v, gemeente: g })),
     straat: vorm.straat, onStraat: st => zetVorm(v => ({ ...v, straat: st })), actief: open })
-  const btw = useBtwControle(vorm.btwNummer, r => zetVorm(v => vulAan(v, r)), open && !!gegevens.bedrijf)
+  const btw = useBtwControle(vorm.btwNummer, r => zetVorm(v => vulAan(v, r)), open && !!gegevens.bedrijf, gegevens.btwNummer)
   const sleutel = JSON.stringify(gegevens)
   // Enkel herladen als je niet aan het bewerken bent, zodat een herladen bij
   // terugkeren naar het venster je wijzigingen niet wist.
@@ -96,6 +96,8 @@ export default function ContactHeader({ gegevens, links, bewerkbaar, onBewaar, o
   const [telFout, zetTelFout] = useState<string>()
   const bewaar = () => {
     // Telefoon en mobiel controleren voor het bewaren (TS-04 L25).
+    // E-mail is altijd verplicht bij de hoofdcontact (Tom 10 dec, TS-04 L27).
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(vorm.email.trim())) { zetTelFout(vorm.email.trim() ? 'Dit is geen geldig e-mailadres.' : 'Vul een e-mailadres in.'); return }
     if (!geldigTelefoon(vorm.telefoon) || !geldigTelefoon(vorm.mobiel)) { zetTelFout(TELEFOON_FOUT); return }
     zetTelFout(undefined)
     zetBezig(true)

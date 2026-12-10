@@ -81,7 +81,7 @@ builder.Services.AddHttpClient<SupabaseOpslag>();
 builder.Services.AddHttpClient<SupabaseAdmin>();
 builder.Services.AddHttpClient<TurnstileValidator>();
 // Opzoekdienst btw (VIES) en postcode (PDOK), TS-04 L19. Korte time-out: een formulier wacht nooit lang.
-builder.Services.AddHttpClient<Poortland.Api.Domein.OpzoekDienst>(c => { c.Timeout = TimeSpan.FromSeconds(8); c.DefaultRequestHeaders.UserAgent.ParseAdd("Poortland-ERP/1.0"); });
+builder.Services.AddHttpClient<Poortland.Api.Domein.OpzoekDienst>(c => { c.Timeout = TimeSpan.FromSeconds(10); c.DefaultRequestHeaders.UserAgent.ParseAdd("Poortland-ERP/1.0"); });
 builder.Services.AddSingleton<IEmailVerzender>(sp =>
 {
     var modus = config["Email:Modus"] ?? "console";

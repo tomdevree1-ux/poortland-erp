@@ -252,6 +252,7 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
     [VereistRol("verkoop")]
     public async Task<IActionResult> Maak(LeadInvoer invoer)
     {
+        if (ContactpersoonControle.MailFout(invoer.Email) is { } mf) return BadRequest(mf);
         foreach (var cp in (invoer.Contactpersonen ?? []).Where(p => !string.IsNullOrWhiteSpace(p.Naam)))
             if (ContactpersoonControle.Fout(cp) is { } cf) return BadRequest(cf);
         var lead = new Lead
@@ -303,6 +304,7 @@ public class LeadsController(PoortlandDbContext db, ClaimsContext claims, LeadSe
     [VereistRol("verkoop")]
     public async Task<IActionResult> Wijzig(Guid id, LeadWijziging invoer)
     {
+        if (invoer.Email is not null && ContactpersoonControle.MailFout(invoer.Email) is { } mf) return BadRequest(mf);
         var lead = await db.Leads.FirstOrDefaultAsync(l => l.Id == id && l.VerwijderdOp == null);
         if (lead is null) return NotFound();
         if (invoer.Naam is not null) lead.Naam = invoer.Naam;

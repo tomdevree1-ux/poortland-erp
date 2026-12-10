@@ -55,3 +55,16 @@ public class Contactmoment : BasisEntiteit
     public DateTimeOffset Datum { get; set; }
     public string? Notitie { get; set; }
 }
+
+// Laatste VIES antwoord per btw nummer (0115, Tom 10 dec, TS-04 L29): VIES is vaak even te druk;
+// dan geldt het laatst gekende antwoord, en een recent antwoord hoeft niet opnieuw opgevraagd te worden.
+public class BtwControle
+{
+    public string Nummer { get; set; } = "";
+    public string Status { get; set; } = "";
+    public string? Naam { get; set; }
+    public string? Straat { get; set; }
+    public string? Postcode { get; set; }
+    public string? Gemeente { get; set; }
+    public DateTimeOffset GecontroleerdOp { get; set; }
+}

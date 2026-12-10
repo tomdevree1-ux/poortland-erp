@@ -384,7 +384,7 @@ export default function Leads() {
                   <Invoer label="Naam" value={p.naam} onChange={e => wijzigPersoon(i, { naam: e.target.value })} required />
                 </div>
                 <div className="grid grid-cols-2 gap-4">
-                  <Invoer label="Email" type="email" optioneel value={p.email} onChange={e => wijzigPersoon(i, { email: e.target.value })} />
+                  <Invoer label="Email" type="email" value={p.email} onChange={e => wijzigPersoon(i, { email: e.target.value })} required />
                   <Invoer label="Telefoon" optioneel value={p.telefoon} onChange={e => wijzigPersoon(i, { telefoon: e.target.value })} />
                 </div>
                 <Selectievak checked={p.ontvangtOfferte} onChange={v => wijzigPersoon(i, { ontvangtOfferte: v })}>

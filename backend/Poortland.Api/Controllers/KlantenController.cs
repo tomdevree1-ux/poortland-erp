@@ -21,9 +21,11 @@ public record ContactpersoonInvoer(string Naam, string? Voornaam, string? Functi
 public static class ContactpersoonControle
 {
     static readonly System.Text.RegularExpressions.Regex Mail = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$");
-    public static object? Fout(ContactpersoonInvoer i) =>
-        string.IsNullOrWhiteSpace(i.Email) ? new { fout = "Vul een e-mailadres in voor deze contactpersoon.", veld = "email" }
-        : !Mail.IsMatch(i.Email.Trim()) ? new { fout = "Dit is geen geldig e-mailadres.", veld = "email" }
+    public static object? Fout(ContactpersoonInvoer i) => MailFout(i.Email, "Vul een e-mailadres in voor deze contactpersoon.");
+    // Ook de hoofdcontact van een lead of klant heeft altijd een e-mailadres (Tom 10 dec, TS-04 L27).
+    public static object? MailFout(string? email, string leeg = "Vul een e-mailadres in.") =>
+        string.IsNullOrWhiteSpace(email) ? new { fout = leeg, veld = "email" }
+        : !Mail.IsMatch(email.Trim()) ? new { fout = "Dit is geen geldig e-mailadres.", veld = "email" }
         : null;
 }
 
@@ -125,6 +127,7 @@ public class KlantenController(PoortlandDbContext db, ClaimsContext claims, Supa
     [VereistRol("verkoop")]
     public async Task<IActionResult> Maak(KlantInvoer invoer)
     {
+        if (ContactpersoonControle.MailFout(invoer.Email) is { } mf) return BadRequest(mf);
         var klant = new Klant
         {
             Type = invoer.Type, Naam = invoer.Naam, Voornaam = invoer.Voornaam,
@@ -145,6 +148,7 @@ public class KlantenController(PoortlandDbContext db, ClaimsContext claims, Supa
     [VereistRol("verkoop", "planning", "boekhouding")]
     public async Task<IActionResult> Wijzig(Guid id, KlantInvoer invoer)
     {
+        if (ContactpersoonControle.MailFout(invoer.Email) is { } mf) return BadRequest(mf);
         var klant = await db.Klanten.FirstOrDefaultAsync(k => k.Id == id && k.VerwijderdOp == null);
         if (klant is null) return NotFound();
         klant.Type = invoer.Type; klant.Naam = invoer.Naam; klant.Voornaam = invoer.Voornaam;
