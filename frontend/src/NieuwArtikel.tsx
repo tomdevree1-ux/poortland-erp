@@ -137,7 +137,6 @@ export default function NieuwArtikel({ open, naam: beginNaam, omschrijving: begi
         <div className="grid gap-3 sm:grid-cols-2">
           {tekst('leverancier', 'Leverancier')}{tekst('leverancierNummer', 'Artikelnummer leverancier')}
         </div>
-        <p className="text-xs text-inkt-muted">Het artikel komt in de artikellijst en is meteen bruikbaar. Maakt iemand anders dan de beheerder het aan, of kies je Code later, dan staat het in Artikelen bij Na te kijken.</p>
         <div className="flex flex-wrap justify-end gap-2">
           <Knop type="button" variant="ghost" onClick={onSluit}>Annuleren</Knop>
           <Knop type="button" variant="secundair" disabled={bewaar.isPending} onClick={() => bewaarMet(true)}>Code later</Knop>

@@ -330,7 +330,9 @@ export function Invoer({ label, optioneel, fout, className, id, onInvalid, onInp
       <input
         id={veldId} aria-invalid={!!tekst || undefined} aria-describedby={tekst ? `${veldId}-fout` : undefined}
         className={clsx('focusring h-10 w-full rounded-control border bg-vlak-surface px-3 text-[15px] text-inkt placeholder:text-inkt-faint',
-          tekst ? 'border-corten-500 bg-corten-500/[.04]' : 'border-inkt/15')}
+          tekst ? 'border-corten-500 bg-corten-500/[.04]' : 'border-inkt/15',
+          // Alleen lezen (bv. omschrijving van een gekozen artikel, TS-06 L84): grijs vlak, geen schrijfcursor.
+          rest.readOnly && 'cursor-default !bg-[#F1ECE1] text-inkt-body')}
         {...rest} {...controle.props}
       />
       {tekst && <p id={`${veldId}-fout`} className="mt-1 flex items-center gap-1 text-xs font-semibold text-corten-600"><span aria-hidden="true">●</span>{tekst}</p>}

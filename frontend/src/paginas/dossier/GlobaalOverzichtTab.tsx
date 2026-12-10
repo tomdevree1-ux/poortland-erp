@@ -8,7 +8,7 @@ import { datum } from '../../lib/formaat'
 import ArtikelKiezer, { type ArtikelKeuze } from '../../ArtikelKiezer'
 import NieuwArtikel, { useMagArtikelMaken } from '../../NieuwArtikel'
 import { ToeleverancierKeuze, ToeleveranciersBeheer } from '../planning/Toeleveranciers'
-import { NotitieJournaal } from './Notities'
+import { NotitieJournaal, type NotitieHandle } from './Notities'
 import { TyperingVelden, afgeleideKleur, algemeneInfoTekst, doorzichtTekst, glansTekst, materiaalTekst, matenTekst, typeringBody, type Typering } from './Typering'
 import { type Kolom, type LsbType, kiesKolom, lsbKolommen, opKolom } from './lsb'
 import { RalKiezer } from './RalKiezer'
@@ -547,7 +547,7 @@ export default function GlobaalOverzichtTab({ projectId, projectNaam, onHernoem,
                                 className="focusring h-8 w-16 rounded-control border border-inkt/15 bg-vlak-surface px-2 text-center text-sm" />
                             : r.aantal}</Td>
                           </>}
-                          <Td className="min-w-56">{b
+                          <Td className="min-w-56">{b && !r.artikelId
                             ? <input value={b.omschrijving} onChange={e => zetBewerk({ ...b, omschrijving: e.target.value })}
                                 className="focusring h-8 w-full rounded-control border border-inkt/15 bg-vlak-surface px-2 text-sm" />
                             : r.omschrijving}</Td>
@@ -905,17 +905,19 @@ function NieuweRegel({ waarde, zet, opdracht, werksoort, bezig, onBewaar, onAnnu
   }
   return (
     <>
-    <form className="grid grid-cols-1 gap-3 py-1 md:grid-cols-6" onSubmit={e => { e.preventDefault(); if (kanBewaren) onBewaar() }}>
-      <div className="md:col-span-2">
+    <form className="grid grid-cols-1 gap-3 py-1 md:grid-cols-12" onSubmit={e => { e.preventDefault(); if (kanBewaren) onBewaar() }}>
+      <div className="md:col-span-5">
+        {/* Gekozen artikel: de omschrijving is de naam uit de artikellijst en ligt vast (Tom 10 dec, TS-06 L84). */}
         <ArtikelKiezer label="Artikel" waarde={waarde.artikel}
-          onKies={a => zet({ ...waarde, artikel: a, omschrijving: a && !waarde.omschrijving ? a.naam : waarde.omschrijving })}
+          onKies={a => zet({ ...waarde, artikel: a, omschrijving: a ? a.naam : '' })}
           onVrij={t => zet({ ...waarde, artikel: null, omschrijving: t })}
           onNieuw={magNieuw ? t => zetNieuwArtikel(t) : undefined} />
         {!waarde.artikel && waarde.omschrijving.trim() && <p className="mt-1 text-xs text-inkt-muted">Vrije lijn: komt niet in de artikellijst.</p>}
       </div>
-      <Invoer label="Omschrijving" className="md:col-span-2" value={waarde.omschrijving}
-        onChange={e => zet({ ...waarde, omschrijving: e.target.value })} />
-      <Invoer label="Aantal" className={opdracht ? undefined : 'md:col-span-2'} inputMode="decimal" value={waarde.aantal} onChange={e => zet({ ...waarde, aantal: e.target.value })} />
+      <Invoer label="Omschrijving" className="md:col-span-5" value={waarde.omschrijving} readOnly={!!waarde.artikel}
+        title={waarde.artikel ? 'Komt uit de artikellijst; kies een ander artikel om ze te wijzigen.' : undefined}
+        onChange={e => { if (!waarde.artikel) zet({ ...waarde, omschrijving: e.target.value }) }} />
+      <Invoer label="Aantal" className="md:col-span-2" inputMode="decimal" value={waarde.aantal} onChange={e => zet({ ...waarde, aantal: e.target.value })} />
       {/* Geen Hoort bij: een nieuwe regel komt bij het subproject dat bovenaan gekozen is (Tom 6 dec). */}
       {opdracht && <Fragment>
         <Selecteer label="Soort" value={waarde.opdrachtSoort} onChange={e => zet({ ...waarde, opdrachtSoort: e.target.value })}>
@@ -924,13 +926,13 @@ function NieuweRegel({ waarde, zet, opdracht, werksoort, bezig, onBewaar, onAnnu
         </Selecteer>
         <Invoer label="Gepland" optioneel type="date" value={waarde.geplandeDatum} onChange={e => zet({ ...waarde, geplandeDatum: e.target.value })} />
       </Fragment>}
-      <div className="flex justify-end gap-2 md:col-span-6">
+      <div className="flex justify-end gap-2 md:col-span-12">
         <Knop type="button" variant="ghost" onClick={onAnnuleer}>Annuleren</Knop>
         <Knop type="submit" variant="primair" disabled={bezig || !kanBewaren}>Toevoegen</Knop>
       </div>
     </form>
     <NieuwArtikel open={nieuwArtikel !== null} naam={nieuwArtikel ?? ''} rubriek={waarde.rubriek} onSluit={() => zetNieuwArtikel(null)}
-      onKlaar={a => { zet({ ...waarde, artikel: a, omschrijving: waarde.omschrijving || a.naam }); zetNieuwArtikel(null) }} />
+      onKlaar={a => { zet({ ...waarde, artikel: a, omschrijving: a.naam }); zetNieuwArtikel(null) }} />
     </>
   )
 }
@@ -1106,6 +1108,7 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen, onKoppel }: { regel: Pr
   const [alsArtikel, zetAlsArtikel] = useState(false)
   const magNieuw = useMagArtikelMaken()
   const [open, zetOpen] = useState(false)
+  const notitie = useRef<NotitieHandle>(null)
   const leeg = (v?: string | number | null) => v == null ? '' : String(v)
   const uit = (r: Projectregel) => ({
     model: leeg(r.model), materiaal: leeg(r.materiaal), breedte: leeg(r.breedteMm), hoogte: leeg(r.hoogteMm), diepte: leeg(r.diepteMm),
@@ -1155,6 +1158,8 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen, onKoppel }: { regel: Pr
         onSluit={() => zetOpen(false)}>
         <form onSubmit={e => {
           e.preventDefault()
+          // Getypt commentaar gaat mee met Opslaan (TS-06 L85).
+          void notitie.current?.bewaarOpen().catch(() => undefined)
           const n = (v: string) => v.trim() || null
           onBewaar({
             // Geen vinkje Standaard meer (Tom 7 dec): enkel de maten.
@@ -1194,8 +1199,8 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen, onKoppel }: { regel: Pr
                 ))}
                 {blok('Lakken', PaintBucket, (
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="col-span-2">{veld('RAL-code', <RalKiezer waarde={vorm.ralCode} onKies={c => zetVorm({ ...vorm, ralCode: c })} />)}</div>
-                    {veld('Lakklasse', keuze('lakklasse', LAKKLASSEN))}
+                    {/* Geen lakklasse per artikellijn (Tom 10 dec, TS-06 L87): die hoort bij de poort en volgt later uit het model. */}
+                    {veld('RAL-code', <RalKiezer waarde={vorm.ralCode} onKies={c => zetVorm({ ...vorm, ralCode: c })} />)}
                     {veld('Lakkerij', <ToeleverancierKeuze soort="lakkerij" waarde={vorm.toeLak} onKies={v => zetVorm({ ...vorm, toeLak: v })} onBeheer={() => zetBeheer('lakkerij')} />)}
                   </div>
                 ))}
@@ -1207,7 +1212,7 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen, onKoppel }: { regel: Pr
               met tijdstip en auteur, ook toe te voegen als de fiche alleen te lezen is. */}
           <div className="px-6 pb-5">
             <div className="mb-1.5 text-sm font-semibold text-inkt">Commentaar</div>
-            <NotitieJournaal regelId={regel.id} compact />
+            <NotitieJournaal ref={notitie} regelId={regel.id} compact zonderKnop={!alleenLezen} />
           </div>
           <div className="sticky bottom-0 flex justify-end gap-2 border-t border-inkt/10 bg-[#F7F2E8] px-6 py-3">
             {!regel.artikelId && onKoppel && magNieuw && !alleenLezen && (

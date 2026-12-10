@@ -39,7 +39,7 @@ public class Project : BasisEntiteit
     public int? DiepteMm { get; set; }
     // Vrij tekstveld naast de maten (0100, Tom 8 dec).
     public string? Aanvulling { get; set; }
-    // MAT, GLANS, STR of FSTR (0102).
+    // MAT, GLANS, GST of FST (0102; codes van Jef, Tom 10 dec, TS-06 L86).
     public string? Glansgraad { get; set; }
     public string? Doorzichtigheid { get; set; }
     // Hoofdproject zoals een subproject (0083): locatie, soort en type.

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MessageSquare, Send } from 'lucide-react'
@@ -49,9 +49,12 @@ function NotitieVenster({ regelId, titel, onSluit }: { regelId: string; titel: s
 
 /* Het journaal zelf (Tom 7 dec): hetzelfde in het ballonnetje van de planning en als
    Commentaar in de productfiche, zodat er per lijn maar een commentaar bestaat. */
-export function NotitieJournaal({ regelId, onSluit, autoFocus, compact }: {
-  regelId: string; onSluit?: () => void; autoFocus?: boolean; compact?: boolean
-}) {
+/* Met zonderKnop bewaart het venster eromheen het getypte commentaar bij Opslaan (Tom 10 dec, TS-06 L85):
+   geen aparte knop Toevoegen meer in de productfiche. */
+export type NotitieHandle = { bewaarOpen: () => Promise<void> }
+export const NotitieJournaal = forwardRef<NotitieHandle, {
+  regelId: string; onSluit?: () => void; autoFocus?: boolean; compact?: boolean; zonderKnop?: boolean
+}>(function NotitieJournaal({ regelId, onSluit, autoFocus, compact, zonderKnop }, ref) {
   const qc = useQueryClient()
   const [tekst, zetTekst] = useState('')
   const [fout, zetFout] = useState<string>()
@@ -72,6 +75,9 @@ export function NotitieJournaal({ regelId, onSluit, autoFocus, compact }: {
     onError: f => zetFout((f as Error).message)
   })
   const verstuur = () => { if (tekst.trim() && !bewaar.isPending) bewaar.mutate() }
+  useImperativeHandle(ref, () => ({
+    bewaarOpen: async () => { if (tekst.trim() && !bewaar.isPending) await bewaar.mutateAsync() }
+  }), [tekst, bewaar])
 
   return (
     <div className="flex flex-col gap-3">
@@ -95,15 +101,17 @@ export function NotitieJournaal({ regelId, onSluit, autoFocus, compact }: {
           aria-label="Nieuw commentaar"
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); verstuur() } }}
           className="focusring w-full resize-y rounded-control border border-inkt/15 bg-white px-3 py-2 text-sm" />
-        <p className="mt-1 text-xs text-inkt-muted">Enter voegt toe, Shift+Enter voor een nieuwe regel.</p>
+        <p className="mt-1 text-xs text-inkt-muted">{zonderKnop ? 'Enter of Opslaan voegt toe, Shift+Enter voor een nieuwe regel.' : 'Enter voegt toe, Shift+Enter voor een nieuwe regel.'}</p>
         {fout && <div className="mt-2"><Melding soort="fout">{fout}</Melding></div>}
+        {!zonderKnop && (
         <div className="mt-3 flex justify-end gap-2">
           {onSluit && <Knop type="button" variant="ghost" onClick={onSluit}>Sluiten</Knop>}
           <Knop type="button" variant="primair" disabled={!tekst.trim() || bewaar.isPending} onClick={verstuur}>
             <span className="flex items-center gap-1.5"><Send size={14} /> {bewaar.isPending ? 'Bezig…' : 'Toevoegen'}</span>
           </Knop>
         </div>
+        )}
       </div>
     </div>
   )
-}
+})

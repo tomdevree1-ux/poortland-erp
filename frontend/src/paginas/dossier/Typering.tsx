@@ -57,7 +57,7 @@ export function typeringBody(t: Typering) {
 }
 
 // Glansgraad (Tom 8 dec, 0102).
-export const GLANSGRADEN = [{ waarde: 'MAT', tekst: 'Mat' }, { waarde: 'GLANS', tekst: 'Glans' }, { waarde: 'STR', tekst: 'Structuur' }, { waarde: 'FSTR', tekst: 'Fijne structuur' }]
+export const GLANSGRADEN = [{ waarde: 'MAT', tekst: 'Mat' }, { waarde: 'GLANS', tekst: 'Glans' }, { waarde: 'GST', tekst: 'Normale structuur' }, { waarde: 'FST', tekst: 'Fijne structuur' }]
 export const glansTekst = (w?: string | null) => GLANSGRADEN.find(o => o.waarde === w)?.tekst ?? w ?? null
 export const materiaalTekst = (w?: string | null) => MATERIALEN.find(o => o.waarde === w)?.tekst ?? w ?? null
 export const lakklasseTekst = (w?: string | null) => LAKKLASSEN.find(o => o.waarde === w)?.tekst ?? w ?? null

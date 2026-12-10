@@ -21,7 +21,7 @@ public record VoorstelItem(bool Hoofd, string? Naam, string? Model = null, strin
 public static class TyperingRegels
 {
     // Glansgraad van het lakwerk (0102, Tom 8 dec).
-    public static readonly string[] Glansgraden = ["MAT", "GLANS", "STR", "FSTR"];
+    public static readonly string[] Glansgraden = ["MAT", "GLANS", "GST", "FST"];
     public static string? GlansFout(string? g) => Leeg(g) is { } w && !Glansgraden.Contains(w) ? "Onbekende glansgraad." : null;
     public static readonly string[] Producten = ["poort", "overkapping", "afspanning", "balustrade", "trapleuning", "raambeveiliging", "vrij"];
     public static readonly string[] PoortTypes = ["EV", "DV", "VH", "SR", "DSR", "SV", "DSV"];
