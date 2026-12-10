@@ -29,6 +29,8 @@ export default function OfferteRijActies({ offerte, magBewerken = true, onGewijz
   const [fout, zetFout] = useState<string>()
   const [verwijderOpen, zetVerwijderOpen] = useState(false)
   const [manueelOpen, zetManueelOpen] = useState(false)
+  // Approval without a file (manual approval with no proof): show the details instead (TS-05 L45).
+  const [akkoordInfo, zetAkkoordInfo] = useState<AkkoordGegevens | null>(null)
   const klaar = () => { zetFout(undefined); qc.invalidateQueries(); onGewijzigd?.() }
   const naarEditor = (id: string, bewerk?: boolean) =>
     navigeer({ to: '/offertes/$offerteId', params: { offerteId: id }, search: bewerk ? { bewerk: true } : {} })
@@ -78,11 +80,25 @@ export default function OfferteRijActies({ offerte, magBewerken = true, onGewijz
           onClick={() => naarEditor(offerte.id, true)}><Pencil size={15} strokeWidth={1.8} /></button>}
       {offerte.signature &&
         <button type="button" className={knopCls} title="Getekend document openen" aria-label="Getekend document openen"
-          onClick={() => openGetekend(offerte.id)}><FileCheck size={15} strokeWidth={1.8} /></button>}
+          onClick={() => openGetekend(offerte.id, zetAkkoordInfo)}><FileCheck size={15} strokeWidth={1.8} /></button>}
       {magBewerken && s === 'nieuw' &&
         <button type="button" className={knopCls.replace('hover:text-bronze-600', 'hover:text-corten-600')} title={`${doc} verwijderen`} aria-label={`${doc} verwijderen`}
           onClick={() => zetVerwijderOpen(true)}><Trash2 size={15} strokeWidth={1.8} /></button>}
 
+      <Modaal open={!!akkoordInfo} titel={`Akkoord ${offerte.nummer} v${offerte.versieOfferte}`} onSluit={() => zetAkkoordInfo(null)}>
+        {akkoordInfo && (
+          <div className="space-y-3 text-sm text-inkt-body">
+            <p>
+              {akkoordInfo.provider === 'manual' ? `Akkoord van de klant${akkoordInfo.manualChannel ? ` via ${kanaalTekst(akkoordInfo.manualChannel)}` : ''}` : 'Online getekend'}
+              {akkoordInfo.signedAt && <> op {new Date(akkoordInfo.signedAt).toLocaleDateString('nl-BE', { day: '2-digit', month: 'short', year: 'numeric' })}</>}
+              {akkoordInfo.signerName && <> door {akkoordInfo.signerName}</>}.
+            </p>
+            {akkoordInfo.manualNote && <p className="whitespace-pre-wrap rounded-control bg-vlak-sunken px-3 py-2">{akkoordInfo.manualNote}</p>}
+            <p className="text-inkt-muted">Er werd geen bewijs opgeladen bij dit akkoord.</p>
+            <div className="flex justify-end"><Knop type="button" variant="ghost" onClick={() => zetAkkoordInfo(null)}>Sluiten</Knop></div>
+          </div>
+        )}
+      </Modaal>
       {manueelOpen && <ManueelVenster offerte={offerte} onSluit={() => zetManueelOpen(false)} onKlaar={() => { zetManueelOpen(false); klaar() }} />}
       <VerzendWizard offerteId={offerte.id} raming={raming} open={verzendOpen} onSluit={() => { zetVerzendOpen(false); onGewijzigd?.() }} />
       <Modaal open={weigerOpen} titel={`${offerte.nummer} v${offerte.versieOfferte} geweigerd`} onSluit={() => zetWeigerOpen(false)}>
@@ -137,12 +153,20 @@ export function SignatureLabel({ signature, quoteId }: { signature?: Signature |
   )
 }
 
-export async function openGetekend(quoteId: string) {
+export type AkkoordGegevens = {
+  url?: string | null; provider?: string | null; manualChannel?: string | null; manualNote?: string | null
+  signedAt?: string | null; signerName?: string | null
+}
+
+// Opens the signed file or proof. A manual approval without proof has no file: then the
+// details go to toonInfo instead of a tab that closed again without a word (Tom 10 dec, TS-05 L45).
+export async function openGetekend(quoteId: string, toonInfo?: (g: AkkoordGegevens) => void) {
   const venster = window.open('', '_blank')
   try {
-    const s = await api.get<{ url?: string | null } | null>(`/offertes/${quoteId}/signature`)
-    if (s?.url && venster) venster.location.href = s.url
-    else venster?.close()
+    const s = await api.get<AkkoordGegevens | null>(`/offertes/${quoteId}/signature`)
+    if (s?.url && venster) { venster.location.href = s.url; return }
+    venster?.close()
+    if (s && toonInfo) toonInfo(s)
   } catch { venster?.close() }
 }
 

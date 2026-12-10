@@ -305,7 +305,9 @@ export default function LeadDetail() {
               magMaken={!lead.gearchiveerdOp && lead.status !== 'verloren'} onFout={zetFout} />
             <OffertesPaneel soort="offerte" maakPad={`/leads/${leadId}/offertes`} offertes={lead.offertes ?? []}
               magMaken={!lead.gearchiveerdOp && lead.status !== 'verloren'} onFout={zetFout} />
-            <FotoPaneel leadId={leadId} lead={lead} bewerkbaar={bewerkbaar} onVervers={ververs} onFout={zetFout} />
+            {/* Photos stay possible on a won lead (the site still has to be measured); only a lost
+                or archived lead is closed for them (Tom 10 dec, TS-04 L34). */}
+            <FotoPaneel leadId={leadId} lead={lead} bewerkbaar={!!lead && lead.status !== 'verloren' && !lead.gearchiveerdOp} onVervers={ververs} onFout={zetFout} />
             {/* Every mail the portal sent about this lead (Tom 10 dec, TS-04 L33). */}
             <Paneel titel="Communicatie">
               <CommunicatieLijst items={lead.communicatie ?? []} leeg="Nog geen communicatie verstuurd." />

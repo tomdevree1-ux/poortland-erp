@@ -5,7 +5,7 @@ import { ArrowRightLeft, ChevronDown } from 'lucide-react'
 import { clsx } from 'clsx'
 import { api } from '../../lib/api'
 import { groepeerVersies } from '../../lib/offertes'
-import OfferteRijActies, { SignatureLabel } from '../offerte/OfferteRijActies'
+import OfferteRijActies from '../offerte/OfferteRijActies'
 import { datum, euro } from '../../lib/formaat'
 import type { LeadOfferte, Offerte } from '../../lib/types'
 import { Badge, Knop, Modaal, Paneel } from '../../ui'
@@ -54,7 +54,6 @@ export default function OffertesPaneel({ soort, maakPad, offertes, magMaken, onF
       </span>
       <span className="flex items-center gap-3">
         <span className={clsx('cijfers text-sm', oud ? 'text-inkt-muted' : 'text-inkt-body')}>{euro(o.totaalInclBtw)}</span>
-        {!raming && <SignatureLabel signature={o.signature} />}
         <Badge status={o.status} />
       </span>
     </button>
@@ -87,23 +86,17 @@ export default function OffertesPaneel({ soort, maakPad, offertes, magMaken, onF
                   ) : <span className="w-8 shrink-0" />}
                   {/* Omzetten als icoon voor het potlood (Tom 10 dec, TS-05 L35); grijs zodra omgezet. */}
                   {raming && magMaken && (
-                    <button type="button" aria-disabled={!!offerte || undefined} onClick={() => { if (!offerte) zetOmzetten(laatste) }}
-                      title={offerte ? `Reeds omgezet naar prijsofferte ${offerte.nummer}` : 'Omzetten naar offerte'}
-                      aria-label={offerte ? `Reeds omgezet naar prijsofferte ${offerte.nummer}` : 'Omzetten naar offerte'}
-                      className="focusring flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-inkt-muted hover:bg-bronze-500/10 hover:text-bronze-600 aria-disabled:cursor-not-allowed aria-disabled:text-inkt-faint aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-inkt-faint">
+                    // Once converted the grey icon opens that quote; the separate Bekijk offerte link is gone (Tom 10 dec, TS-05 L46).
+                    <button type="button" onClick={() => offerte ? naar(offerte.id) : zetOmzetten(laatste)}
+                      title={offerte ? `Omgezet naar prijsofferte ${offerte.nummer} · openen` : 'Omzetten naar offerte'}
+                      aria-label={offerte ? `Omgezet naar prijsofferte ${offerte.nummer}, openen` : 'Omzetten naar offerte'}
+                      className={clsx('focusring flex h-8 w-8 shrink-0 items-center justify-center rounded-control hover:bg-bronze-500/10 hover:text-bronze-600',
+                        offerte ? 'text-inkt-faint opacity-60' : 'text-inkt-muted')}>
                       <ArrowRightLeft size={15} strokeWidth={1.8} />
                     </button>
                   )}
                   <OfferteRijActies offerte={laatste} magBewerken={magMaken} raming={raming} onGewijzigd={onGewijzigd} />
                 </div>
-                {/* Omzetten kan één keer per raming; daarna enkel nog Bekijk offerte (Tom 9 en 10 dec). */}
-                {raming && offerte && (
-                  <div className="-mt-1 mb-2 flex justify-end">
-                    <button type="button" onClick={() => naar(offerte.id)}
-                      className="focusring rounded-control px-2 py-1 text-xs font-semibold text-bronze-600 hover:bg-bronze-500/10">
-                      Bekijk offerte {offerte.nummer} ↗</button>
-                  </div>
-                )}
                 {isOpen && (
                   <ul className="mb-2 ml-1 border-l-2 border-bronze-500/30">
                     {ouder.map(o => <li key={o.id} className="flex items-center gap-1 pr-0">{lijn(o, true)}<OfferteRijActies offerte={o} magBewerken={magMaken} raming={raming} onGewijzigd={onGewijzigd} /></li>)}
