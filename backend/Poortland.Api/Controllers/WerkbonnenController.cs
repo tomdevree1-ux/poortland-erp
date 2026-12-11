@@ -106,7 +106,7 @@ public class WerkbonnenController(PoortlandDbContext db, ClaimsContext claims, S
             {
                 r.Id, r.Rubriek, r.ArtikelCode, r.Omschrijving, r.Aantal,
                 groep = r.SubprojectId is { } sid && subNamen.TryGetValue(sid, out var sn) ? sn.Naam : hoofdNaam,
-                r.Model, r.Materiaal, r.BreedteMm, r.HoogteMm, r.DiepteMm, r.RalCode, r.Lakklasse, r.Voorbehandeling, r.Commentaar
+                r.Model, r.Materiaal, r.BreedteMm, r.HoogteMm, r.DiepteMm, r.TweedeBreedteMm, r.TweedeHoogteMm, r.TweedeDiepteMm, r.RalCode, r.Lakklasse, r.Voorbehandeling, r.Commentaar
             }).ToList();
         string? handtekeningUrl = null;
         if (w.KlanthandtekeningPad is not null)

@@ -26,6 +26,8 @@ export type AgendaKaart = {
     klant?: { naam: string; voornaam?: string; bedrijfsnaam?: string } | null }
 }
 
+const TYPE_VOLGORDE = ['plaatsing', 'automatisatie', 'herstelling', 'onderhoud']
+const volgnr = (titel: string) => Number(titel.match(/(\d+)\s*$/)?.[1] ?? 0)
 // Plannen kan van 05:00 tot 21:00; in beeld staat standaard 07:00 tot 18:00, de rest is scrollen (Tom 10 dec, TS-08 L11).
 const BEGIN = 5 * 60          // 05:00
 const EINDE = 21 * 60         // 21:00
@@ -561,7 +563,12 @@ export default function Agenda({ dagen, maand, ploegen, perScherm = 5, doel, onZ
                   {overTp ? 'Loslaten om terug te zetten' : 'Sleep hierheen om terug te zetten'}
                 </div>
               )}
-              {tePlannen.map(k => (
+              {/* Per dossier together and in order: Plaatsing 1, 2, 3, then automation, repair, maintenance (Tom 11 dec, TS-08 L25). */}
+              {[...tePlannen].sort((a, b) =>
+                (a.project.dossierNummer ?? 1e9) - (b.project.dossierNummer ?? 1e9)
+                || a.project.volgnummer - b.project.volgnummer
+                || TYPE_VOLGORDE.indexOf(a.type) - TYPE_VOLGORDE.indexOf(b.type)
+                || volgnr(a.titel) - volgnr(b.titel)).map(k => (
                 <div key={k.id} draggable onDragStart={e => sleepStart(e, k)} onDragEnd={() => { zetSleep(null); zetSchaduw(null) }}
                   onClick={() => openKaart(k)}
                   className={clsx('cursor-grab rounded-control border border-l-[3px] bg-white px-3 py-2 text-xs shadow-sm hover:border-bronze-500 active:cursor-grabbing',
@@ -578,7 +585,7 @@ export default function Agenda({ dagen, maand, ploegen, perScherm = 5, doel, onZ
           <div className="space-y-4 text-sm">
             {wachtOp && (
               <p className="rounded-control bg-bronze-500/10 px-3 py-2 text-inkt-body">
-                Deze bon heeft nog niemand. Kies wie hem uitvoert; daarna komt hij in de agenda op
+                Deze bon heeft nog geen uitvoerder. Kies wie de werken zal uitvoeren, daarna komt hij in de agenda op
                 {' '}{new Intl.DateTimeFormat('nl-BE', { weekday: 'short', day: '2-digit', month: 'short' }).format(wachtOp.dag)} om {uur(Math.max(BEGIN, Math.min(rond(wachtOp.min), EINDE - STAP)))}.
               </p>
             )}

@@ -53,7 +53,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         string? Model = null, string? Materiaal = null, int? BreedteMm = null, int? HoogteMm = null, int? DiepteMm = null,
         bool MaatStandaard = false, string? Doorzichtigheid = null, string? Gewicht = null,
         string? ToeleverancierVoorbehandeling = null, string? ToeleverancierLakwerk = null, string? Leverancier = null,
-        string? Commentaar = null);
+        string? Commentaar = null, int? TweedeBreedteMm = null, int? TweedeHoogteMm = null, int? TweedeDiepteMm = null);
     // Inschatting (mensen, werktijd, transport) bij de opdracht, automatisering, herstelling en onderhoud (0099, Tom 8 dec).
     static readonly string[] KenmerkRubrieken = ["afsluitingen", "hekwerk", "opdracht", "automatisering", "herstelling", "onderhoud"];
     static readonly string[] InschattingRubrieken = ["opdracht", "automatisering", "herstelling", "onderhoud"];
@@ -125,7 +125,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
                 aantalNotities = notities.GetValueOrDefault(r.Id),
                 notities = notitieTeksten.GetValueOrDefault(r.Id) ?? [],
                 r.Voorbehandeling, r.RalCode, r.Lakklasse, r.Werksoort,
-                r.Model, r.Materiaal, r.BreedteMm, r.HoogteMm, r.DiepteMm, r.MaatStandaard, r.Doorzichtigheid, r.Gewicht,
+                r.Model, r.Materiaal, r.BreedteMm, r.HoogteMm, r.DiepteMm, r.TweedeBreedteMm, r.TweedeHoogteMm, r.TweedeDiepteMm, r.MaatStandaard, r.Doorzichtigheid, r.Gewicht,
                 r.ToeleverancierVoorbehandeling, r.ToeleverancierLakwerk, r.Leverancier, r.Commentaar
             }),
             werkbonnen = bonnen,
@@ -221,7 +221,7 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         if (Leeg(invoer.Materiaal) is { } m && !Materialen.Contains(m)) return Fout("Onbekend materiaal.");
         if (Leeg(invoer.Doorzichtigheid) is { } dz && !Doorzichtigheden.Contains(dz)) return Fout("Onbekende doorzichtigheid.");
         if (Leeg(invoer.Gewicht) is { } g && !Gewichten.Contains(g)) return Fout("Onbekende gewichtsklasse.");
-        foreach (var maat in new[] { invoer.BreedteMm, invoer.HoogteMm, invoer.DiepteMm })
+        foreach (var maat in new[] { invoer.BreedteMm, invoer.HoogteMm, invoer.DiepteMm, invoer.TweedeBreedteMm, invoer.TweedeHoogteMm, invoer.TweedeDiepteMm })
             if (maat is < 1 or > 100000) return Fout("Een maat ligt tussen 1 en 100000 mm.");
         regel.Model = Leeg(invoer.Model);
         regel.Materiaal = Leeg(invoer.Materiaal);
@@ -229,6 +229,9 @@ public class SamenstellingController(PoortlandDbContext db, ClaimsContext claims
         regel.BreedteMm = invoer.MaatStandaard ? null : invoer.BreedteMm;
         regel.HoogteMm = invoer.MaatStandaard ? null : invoer.HoogteMm;
         regel.DiepteMm = invoer.MaatStandaard ? null : invoer.DiepteMm;
+        regel.TweedeBreedteMm = invoer.TweedeBreedteMm;
+        regel.TweedeHoogteMm = invoer.TweedeHoogteMm;
+        regel.TweedeDiepteMm = invoer.TweedeDiepteMm;
         regel.Doorzichtigheid = Leeg(invoer.Doorzichtigheid);
         regel.Gewicht = Leeg(invoer.Gewicht);
         regel.ToeleverancierVoorbehandeling = Leeg(invoer.ToeleverancierVoorbehandeling);

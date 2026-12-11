@@ -39,12 +39,24 @@ export type Projectregel = {
   voorbehandeling?: string | null; ralCode?: string | null; lakklasse?: string | null
   // Productfiche per lijn (migratie 0065).
   model?: string | null; materiaal?: string | null; breedteMm?: number | null; hoogteMm?: number | null; diepteMm?: number | null
+  // Second wing of a double wing (DV) line (0118, TS-06 L93).
+  tweedeBreedteMm?: number | null; tweedeHoogteMm?: number | null; tweedeDiepteMm?: number | null
   maatStandaard?: boolean; doorzichtigheid?: string | null; gewicht?: string | null
   toeleverancierVoorbehandeling?: string | null; toeleverancierLakwerk?: string | null; leverancier?: string | null; commentaar?: string | null
 }
 type Productfiche = Pick<Projectregel, 'voorbehandeling' | 'ralCode' | 'lakklasse' | 'model' | 'materiaal' | 'breedteMm' | 'hoogteMm'
   | 'diepteMm' | 'maatStandaard' | 'doorzichtigheid' | 'gewicht' | 'toeleverancierVoorbehandeling' | 'toeleverancierLakwerk'
-  | 'leverancier' | 'commentaar'>
+  | 'leverancier' | 'commentaar' | 'tweedeBreedteMm' | 'tweedeHoogteMm' | 'tweedeDiepteMm'>
+// A double wing (DV): the article name starts with DV (Tom 11 dec, TS-06 L93).
+export const isDubbeleVleugel = (omschrijving?: string | null) => /^\s*dv\b/i.test(omschrijving ?? '')
+// Sizes as text, with both wings for a DV line: "V1 1800 x 1900 x 60 · V2 1750 x 1900 x 60 mm".
+export function maatTekst(r: { breedteMm?: number | null; hoogteMm?: number | null; diepteMm?: number | null
+  tweedeBreedteMm?: number | null; tweedeHoogteMm?: number | null; tweedeDiepteMm?: number | null }) {
+  const een = [r.breedteMm, r.hoogteMm, r.diepteMm], twee = [r.tweedeBreedteMm, r.tweedeHoogteMm, r.tweedeDiepteMm]
+  const t = (m: (number | null | undefined)[]) => m.filter(Boolean).length ? m.map(x => x ?? '?').join(' x ') : null
+  if (t(twee)) return `V1 ${t(een) ?? '?'} · V2 ${t(twee)} mm`
+  return t(een) ? `${t(een)} mm` : null
+}
 type Samenstelling = {
   lsbPlaatsingen: number; subprojecten: Sub[]; regels: Projectregel[]; typering?: Hoofdproject
   werkbonnen: { id: string; type: LsbType; plaatsingNummer?: number | null; status: string; subprojectId?: string | null; uitvoeringsdatum?: string | null }[]
@@ -796,7 +808,13 @@ function OpdrachtRijen({ werksoort, kolommen, eerste, onBewaar, onAnnuleer }: {
       onKeyDown={e => { if (e.key === 'Escape') { klaar.current = true; onAnnuleer() } }}>
       {lijnen.map((l, i) => (
         <tr key={i}>
-          <td className={cel} />
+          {/* The status a new line gets (Te plannen) shows at once, not only after saving (Tom 11 dec, TS-06 L92). */}
+          <td className={cel}>
+            <span title={OPDRACHT_STATUSSEN[0].label}
+              className={clsx('inline-flex h-7 min-w-[48px] items-center justify-center rounded-control border px-2 text-xs font-bold transition-opacity', !l.tekst.trim() && 'opacity-40')}
+              style={{ background: OPDRACHT_STATUSSEN[0].bg, color: OPDRACHT_STATUSSEN[0].text, borderColor: OPDRACHT_STATUSSEN[0].text + '33' }}>
+              {OPDRACHT_STATUSSEN[0].code}</span>
+          </td>
           <td className={cel}>
             <input ref={el => { vakken.current[i] = el }} value={l.tekst} placeholder={voorbeeld[i] ?? (werksoort === 'plaatsing' ? '' : voorbeeld[0])}
               onChange={e => zetLijnen(lijnen.map((x, j) => j === i ? { ...x, tekst: e.target.value } : x))}
@@ -893,6 +911,13 @@ function NieuweRegel({ waarde, zet, opdracht, werksoort, bezig, onBewaar, onAnnu
   // Focus the article picker of every new line so you can type straight on (Tom 10 dec, TS-06 L88).
   const vorm = useRef<HTMLFormElement>(null)
   useEffect(() => { if (!opdracht) vorm.current?.querySelector('input')?.focus() }, [opdracht])
+  // Enter flow (Tom 11 dec, TS-06 L94): choosing an article jumps to Aantal, Enter there adds the line, and the
+  // emptied line gets the focus back in the article picker, so the next line is ready right away.
+  const naarAantal = () => window.setTimeout(() => {
+    const v = vorm.current?.querySelector<HTMLInputElement>('input[data-veld="aantal"]'); v?.focus(); v?.select()
+  }, 0)
+  const leegNu = !waarde.artikel && !waarde.omschrijving
+  useEffect(() => { if (!opdracht && leegNu) window.setTimeout(() => vorm.current?.querySelector('input')?.focus(), 0) }, [leegNu]) // eslint-disable-line react-hooks/exhaustive-deps
   useEscAnnuleer(!opdracht && nieuwArtikel === null, onAnnuleer)
   // Opdracht: enkel vrije tekst, elke lijn een eigen regel (Tom 6 dec).
   if (opdracht) {
@@ -927,7 +952,7 @@ function NieuweRegel({ waarde, zet, opdracht, werksoort, bezig, onBewaar, onAnnu
       <div className="md:col-span-4">
         {/* Gekozen artikel: de omschrijving is de naam uit de artikellijst en ligt vast (Tom 10 dec, TS-06 L84). */}
         <ArtikelKiezer label="Artikel" waarde={waarde.artikel}
-          onKies={a => zet({ ...waarde, artikel: a, omschrijving: a ? a.naam : '' })}
+          onKies={a => { zet({ ...waarde, artikel: a, omschrijving: a ? a.naam : '' }); if (a) naarAantal() }}
           onVrij={t => zet({ ...waarde, artikel: null, omschrijving: t })}
           onNieuw={magNieuw ? t => zetNieuwArtikel(t) : undefined} />
         {!waarde.artikel && waarde.omschrijving.trim() && <p className="mt-1 text-xs text-inkt-muted">Vrije lijn: komt niet in de artikellijst.</p>}
@@ -936,7 +961,8 @@ function NieuweRegel({ waarde, zet, opdracht, werksoort, bezig, onBewaar, onAnnu
         title={waarde.artikel ? 'Komt uit de artikellijst; kies een ander artikel om ze te wijzigen.' : undefined}
         onChange={e => { if (!waarde.artikel) zet({ ...waarde, omschrijving: e.target.value }) }} />
       <Invoer label="Aantal" className="md:col-span-2" inputMode="decimal" value={waarde.aantal} onChange={e => zet({ ...waarde, aantal: e.target.value })}
-        onKeyDown={e => { if (e.key === 'Tab' && !e.shiftKey && kanBewaren && !bezig) { e.preventDefault(); onBewaar() } }} />
+        data-veld="aantal"
+        onKeyDown={e => { if ((e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) && kanBewaren && !bezig) { e.preventDefault(); onBewaar() } }} />
       <div className="flex items-end md:col-span-1">
         <button type="button" disabled={!kanBewaren || bezig} onClick={() => onFiche?.()}
           title="Lijn toevoegen en de productfiche openen" aria-label="Lijn toevoegen en de productfiche openen"
@@ -1097,7 +1123,7 @@ function KenmerkBand({ kenmerk, onWijzig, vast }: { kenmerk: Kenmerk; onWijzig: 
 export function ficheTekst(r: Projectregel) {
   const kies = (lijst: { waarde: string; tekst: string }[], w?: string | null) => w ? lijst.find(o => o.waarde === w)?.tekst ?? w : null
   const maat = r.maatStandaard ? 'Standaardmaat'
-    : [r.breedteMm, r.hoogteMm, r.diepteMm].some(Boolean) ? [r.breedteMm, r.hoogteMm, r.diepteMm].map(x => x ?? '?').join(' x ') + ' mm' : null
+    : maatTekst(r)
   const met = (t: string | null, toe?: string | null) => t && toe ? `${t} (${toe})` : t
   return [
     r.model, kies(MATERIALEN, r.materiaal), maat, kies(DOORZICHTIGHEDEN, r.doorzichtigheid), kies(GEWICHTEN, r.gewicht),
@@ -1117,7 +1143,7 @@ export function toeleverancierTekst(r: Projectregel) {
 
 export function behandelingTekst(r: Projectregel) {
   const maat = r.maatStandaard ? 'Standaardmaat'
-    : [r.breedteMm, r.hoogteMm, r.diepteMm].some(Boolean) ? [r.breedteMm, r.hoogteMm, r.diepteMm].map(x => x ?? '?').join(' x ') + ' mm' : null
+    : maatTekst(r)
   return [
     r.model, MATERIALEN.find(o => o.waarde === r.materiaal)?.tekst, maat,
     VOORBEHANDELINGEN.find(o => o.waarde === r.voorbehandeling)?.tekst,
@@ -1139,6 +1165,7 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen, onKoppel, autoOpen, onG
   const leeg = (v?: string | number | null) => v == null ? '' : String(v)
   const uit = (r: Projectregel) => ({
     model: leeg(r.model), materiaal: leeg(r.materiaal), breedte: leeg(r.breedteMm), hoogte: leeg(r.hoogteMm), diepte: leeg(r.diepteMm),
+    breedte2: leeg(r.tweedeBreedteMm), hoogte2: leeg(r.tweedeHoogteMm), diepte2: leeg(r.tweedeDiepteMm),
     standaard: !!r.maatStandaard, doorzichtigheid: leeg(r.doorzichtigheid), gewicht: leeg(r.gewicht),
     voorbehandeling: leeg(r.voorbehandeling), toeVoor: leeg(r.toeleverancierVoorbehandeling),
     ralCode: leeg(r.ralCode), lakklasse: leeg(r.lakklasse), toeLak: leeg(r.toeleverancierLakwerk),
@@ -1150,6 +1177,7 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen, onKoppel, autoOpen, onG
   // Toeleveranciers kiezen uit een lijst die Jef beheert (Tom 8 dec, 0103).
   const [beheer, zetBeheer] = useState<'verzinkerij' | 'lakkerij' | null>(null)
   const samenvatting = behandelingTekst(regel)
+  const dv = isDubbeleVleugel(regel.omschrijving)
   const getal = (v: string) => v.trim() ? Number(v.replace(/\D/g, '')) || null : null
   // Label boven het veld en blokken in een crème vlak (layout A, Tom 7 dec).
   const veld = (label: string, inhoud: ReactNode) => (
@@ -1193,7 +1221,12 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen, onKoppel, autoOpen, onG
           onBewaar({
             // Geen vinkje Standaard meer (Tom 7 dec): enkel de maten.
             model: n(vorm.model), materiaal: n(vorm.materiaal), maatStandaard: false,
-            breedteMm: getal(vorm.breedte), hoogteMm: getal(vorm.hoogte), diepteMm: getal(vorm.diepte), doorzichtigheid: n(vorm.doorzichtigheid), gewicht: n(vorm.gewicht),
+            breedteMm: getal(vorm.breedte), hoogteMm: getal(vorm.hoogte), diepteMm: getal(vorm.diepte),
+            // Wing 2 takes the sizes of wing 1 unless changed (TS-06 L93).
+            tweedeBreedteMm: dv ? getal(vorm.breedte2) ?? getal(vorm.breedte) : null,
+            tweedeHoogteMm: dv ? getal(vorm.hoogte2) ?? getal(vorm.hoogte) : null,
+            tweedeDiepteMm: dv ? getal(vorm.diepte2) ?? getal(vorm.diepte) : null,
+            doorzichtigheid: n(vorm.doorzichtigheid), gewicht: n(vorm.gewicht),
             voorbehandeling: n(vorm.voorbehandeling), toeleverancierVoorbehandeling: n(vorm.toeVoor),
             ralCode: n(vorm.ralCode), lakklasse: n(vorm.lakklasse), toeleverancierLakwerk: n(vorm.toeLak),
             leverancier: n(vorm.leverancier), commentaar: n(vorm.commentaar)
@@ -1208,11 +1241,21 @@ function BehandelingKnop({ regel, onBewaar, alleenLezen, onKoppel, autoOpen, onG
                   {/* Geen model, doorzichtigheid of gewicht op artikelniveau (Tom 8 dec): die horen bij het (sub)project. */}
                   <div className="col-span-2">{veld('Materiaal', keuze('materiaal', MATERIALEN))}</div>
                   <div className="col-span-2">{veld('B x H x D (mm)', (
-                    <div className="flex items-center gap-2">
-                      {(['breedte', 'hoogte', 'diepte'] as const).map(k => (
-                        <input key={k} inputMode="numeric" value={vorm[k]} placeholder={k[0].toUpperCase()}
-                          aria-label={k} onChange={e => zetVorm({ ...vorm, [k]: e.target.value.replace(/\D/g, '') })}
-                          className="focusring h-10 w-24 min-w-0 rounded-control border border-inkt/15 bg-white px-2 text-center text-sm disabled:opacity-40" />
+                    <div className="space-y-2">
+                      {/* A double wing (DV) gets a row per wing (Tom 11 dec, TS-06 L93). */}
+                      {(dv ? [['breedte', 'hoogte', 'diepte'], ['breedte2', 'hoogte2', 'diepte2']] as const : [['breedte', 'hoogte', 'diepte']] as const).map((rij, ri) => (
+                        <div key={ri} className="flex items-center gap-2">
+                          {dv && <span className="w-16 flex-none text-xs font-semibold text-inkt-muted">Vleugel {ri + 1}</span>}
+                          {rij.map((k, ki) => {
+                            const eerste = (['breedte', 'hoogte', 'diepte'] as const)[ki]
+                            return (
+                              <input key={k} inputMode="numeric" value={vorm[k]}
+                                placeholder={ri === 1 && vorm[eerste] ? vorm[eerste] : eerste[0].toUpperCase()}
+                                aria-label={dv ? `${eerste} vleugel ${ri + 1}` : eerste} onChange={e => zetVorm({ ...vorm, [k]: e.target.value.replace(/\D/g, '') })}
+                                className="focusring h-10 w-24 min-w-0 rounded-control border border-inkt/15 bg-white px-2 text-center text-sm disabled:opacity-40" />
+                            )
+                          })}
+                        </div>
                       ))}
                     </div>
                   ))}</div>

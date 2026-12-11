@@ -124,6 +124,7 @@ export interface WerkbonRegelRij {
 export interface WerkbonMateriaal {
   id: string; rubriek: string; artikelCode?: string | null; omschrijving: string; aantal: number; groep: string
   model?: string | null; materiaal?: string | null; breedteMm?: number | null; hoogteMm?: number | null; diepteMm?: number | null
+  tweedeBreedteMm?: number | null; tweedeHoogteMm?: number | null; tweedeDiepteMm?: number | null
   ralCode?: string | null; lakklasse?: string | null; voorbehandeling?: string | null; commentaar?: string | null
 }
 export interface WerkbonFotoRij {

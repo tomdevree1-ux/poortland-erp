@@ -63,6 +63,10 @@ public class Projectregel : BasisEntiteit
     public int? BreedteMm { get; set; }
     public int? HoogteMm { get; set; }
     public int? DiepteMm { get; set; }
+    // Second wing of a double wing (DV) line (0118, TS-06 L93).
+    public int? TweedeBreedteMm { get; set; }
+    public int? TweedeHoogteMm { get; set; }
+    public int? TweedeDiepteMm { get; set; }
     public bool MaatStandaard { get; set; }
     public string? Doorzichtigheid { get; set; }
     public string? Gewicht { get; set; }

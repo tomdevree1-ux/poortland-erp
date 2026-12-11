@@ -28,7 +28,9 @@ export const geplandTekst = (b: { geplandStart?: string | null; geplandEind?: st
     : b.uitvoeringsdatum ? datum(b.uitvoeringsdatum) : 'Nog niet ingepland'
 const rubriekTekst: Record<string, string> = { hekwerk: 'Hekwerk', accessoires: 'Accessoires', afsluitingen: 'Afsluitingen', automatisering: 'Automatisering' }
 const ficheTekst = (m: WerkbonMateriaal) => [m.model, m.materiaal,
-  m.breedteMm || m.hoogteMm ? [m.breedteMm, m.hoogteMm, m.diepteMm].filter(Boolean).join(' × ') + ' mm' : null,
+  m.breedteMm || m.hoogteMm ? (m.tweedeBreedteMm || m.tweedeHoogteMm
+    ? `V1 ${[m.breedteMm, m.hoogteMm, m.diepteMm].filter(Boolean).join(' × ')} · V2 ${[m.tweedeBreedteMm, m.tweedeHoogteMm, m.tweedeDiepteMm].filter(Boolean).join(' × ')} mm`
+    : [m.breedteMm, m.hoogteMm, m.diepteMm].filter(Boolean).join(' × ') + ' mm') : null,
   m.ralCode ? `RAL ${m.ralCode}` : null, m.lakklasse, m.voorbehandeling].filter(Boolean).join(' · ')
 // Day of a job relative to today: -1 yesterday, 0 today, 1 tomorrow ... (TS-09 L02).
 const dagIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`

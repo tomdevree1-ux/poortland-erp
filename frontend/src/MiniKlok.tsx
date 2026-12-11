@@ -76,7 +76,11 @@ export default function MiniKlok() {
       className="focusring cursor-pointer border-t border-inkt/10 px-5 py-3 transition hover:bg-bronze-500/[.06]">
       <Gewerkt stand={data} opgehaald={dataUpdatedAt} />
       <div className="mb-2 flex items-center gap-2 text-xs">
-        <span className={clsx('h-2 w-2 flex-none rounded-full', data.ingeklokt ? 'bg-olive-500' : data.inPauze ? 'bg-bronze-500' : 'bg-inkt/25')} />
+        {/* Status lamp: green while at work, amber on a break, red when clocked out (Tom 11 dec, TS-18 L14). */}
+        <span className={clsx('h-2.5 w-2.5 flex-none rounded-full ring-2',
+          data.ingeklokt ? 'bg-[#3E9B4F] ring-[#3E9B4F]/25 shadow-[0_0_6px_rgba(62,155,79,.7)]'
+            : data.inPauze ? 'bg-bronze-500 ring-bronze-500/25 shadow-[0_0_6px_rgba(166,124,63,.6)]'
+            : 'bg-[#C8432F] ring-[#C8432F]/25 shadow-[0_0_6px_rgba(200,67,47,.6)]')} />
         <span className="truncate text-inkt-muted">{status}</span>
       </div>
       <div className="flex gap-1.5">
