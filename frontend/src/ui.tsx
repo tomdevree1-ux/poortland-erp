@@ -1,6 +1,6 @@
 import { Children, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CalendarDays, ChevronLeft, ChevronRight, Clock, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, Clock, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { clsx } from 'clsx'
 import { buzz } from './lib/veldfout'
 export { buzz, meldVeldFout } from './lib/veldfout'
@@ -754,6 +754,19 @@ export function PlusKnop({ onClick, label = 'Toevoegen' }: { onClick: () => void
       <Plus size={16} strokeWidth={1.8} />
     </button>
   )
+}
+
+/* Button text while something is being made: a spinner, and after 2 seconds a note that it can take a moment
+   (Tom 14 dec, TS-05 L48): you always see that something is happening. */
+export function BezigTekst({ bezig, children, traag = 'Even geduld…' }: { bezig: boolean; children: ReactNode; traag?: string }) {
+  const [lang, zetLang] = useState(false)
+  useEffect(() => {
+    if (!bezig) { zetLang(false); return }
+    const t = window.setTimeout(() => zetLang(true), 2000)
+    return () => window.clearTimeout(t)
+  }, [bezig])
+  if (!bezig) return <>{children}</>
+  return <span className="inline-flex items-center gap-1.5"><Loader2 size={14} className="animate-spin" aria-hidden="true" />{lang ? traag : 'Bezig…'}</span>
 }
 
 export function VuilbakKnop({ onClick, label = 'Verwijderen' }: { onClick: () => void; label?: string }) {

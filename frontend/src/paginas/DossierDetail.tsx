@@ -14,7 +14,7 @@ import { groepeerVersies } from '../lib/offertes'
 import OfferteRijActies, { SignatureLabel } from './offerte/OfferteRijActies'
 import { ArrowRightLeft, ChevronDown, Pencil } from 'lucide-react'
 import { werkbonTitel } from './Veld'
-import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PlusKnop, PotloodKnop, Selecteer, Selectievak, Th, Td, VuilbakKnop, rijKlik, statusTekst } from '../ui'
+import { Badge, Invoer, Knop, Melding, Modaal, PaginaKop, Paneel, PlusKnop, PotloodKnop, Selecteer, Selectievak, Th, Td, VuilbakKnop, rijKlik, statusTekst, BezigTekst } from '../ui'
 import ProductieTab from './dossier/ProductieTab'
 import GlobaalOverzichtTab from './dossier/GlobaalOverzichtTab'
 import type { LsbType } from './dossier/lsb'
@@ -413,7 +413,8 @@ export default function DossierDetail() {
                 <div className="mb-3 flex items-center justify-between gap-3">
                   <h2 className="text-base font-semibold text-inkt">{raming ? 'Prijsramingen' : 'Offertes'} <span className="font-normal text-inkt-muted">({groepen.length})</span></h2>
                   <Knop variant="secundair" disabled={maakOfferte.isPending} onClick={() => maakOfferte.mutate(soort)}>
-                    {raming ? 'Prijsraming maken ↗' : 'Prijsofferte maken ↗'}</Knop>
+                    <BezigTekst bezig={maakOfferte.isPending && maakOfferte.variables === soort} traag={raming ? 'Prijsraming aanmaken…' : 'Offerte aanmaken…'}>
+                      {raming ? 'Prijsraming maken ↗' : 'Prijsofferte maken ↗'}</BezigTekst></Knop>
                 </div>
                 <table className="w-full border-separate border-spacing-0">
                   <thead><tr><Th>Nummer</Th><Th>Project</Th><Th>Datum</Th><Th>Status</Th><Th>{raming ? 'Offerte' : 'Order'}</Th><Th rechts>Totaal excl.</Th><Th /></tr></thead>

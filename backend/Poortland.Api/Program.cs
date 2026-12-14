@@ -94,6 +94,7 @@ builder.Services.AddSingleton<IEmailVerzender>(sp =>
 });
 builder.Services.AddHttpClient();
 builder.Services.AddHostedService<DagelijkseTaken>();
+builder.Services.AddHostedService<Poortland.Api.Achtergrond.Opwarmen>();
 
 builder.Services.AddControllers(o => o.Filters.Add<Poortland.Api.FoutFilter>())
     .AddJsonOptions(o =>

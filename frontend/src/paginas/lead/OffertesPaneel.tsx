@@ -8,7 +8,7 @@ import { groepeerVersies } from '../../lib/offertes'
 import OfferteRijActies from '../offerte/OfferteRijActies'
 import { datum, euro } from '../../lib/formaat'
 import type { LeadOfferte, Offerte } from '../../lib/types'
-import { Badge, Knop, Modaal, Paneel } from '../../ui'
+import { Badge, Knop, Modaal, Paneel, BezigTekst } from '../../ui'
 
 /* Prijsramingen en offertes als twee aparte blokken (Tom 9 dec, TS-05 L28, TS-04 L18), op de
    lead en in het dossier. Een prijsraming is een volwaardig document met eigen nummers (PR-...)
@@ -61,7 +61,8 @@ export default function OffertesPaneel({ soort, maakPad, offertes, magMaken, onF
   return (
     <Paneel titel={raming ? 'Prijsramingen' : 'Offertes'} actie={magMaken && (
       <Knop variant="secundair" onClick={() => maak.mutate()} disabled={maak.isPending}>
-        {maak.isPending ? 'Bezig…' : raming ? 'Prijsraming maken ↗' : 'Prijsofferte maken ↗'}
+        <BezigTekst bezig={maak.isPending} traag={raming ? 'Prijsraming aanmaken…' : 'Offerte aanmaken…'}>
+          {raming ? 'Prijsraming maken ↗' : 'Prijsofferte maken ↗'}</BezigTekst>
       </Knop>
     )}>
       {groepen.length === 0 ? (

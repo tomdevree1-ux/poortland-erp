@@ -52,6 +52,8 @@ const hhmm = (t?: string | null) => { if (!t) return null; const [h, m] = t.spli
 const AFW: Record<string, string> = { vakantie: 'vakantie', recuperatie: 'recup', ziekte: 'ziek', onbetaald: 'onbetaald' }
 // Diagonal corten hatching for blocked time (TS-08 L17).
 const ARCERING = 'repeating-linear-gradient(135deg, rgba(166,84,50,.13) 0 6px, rgba(166,84,50,.04) 6px 12px)'
+// Always visible, lighter: someone is absent or it is a public holiday (Tom 13 dec, TS-08 L27).
+const ARCERING_ZACHT = 'repeating-linear-gradient(135deg, rgba(166,84,50,.07) 0 6px, rgba(166,84,50,.02) 6px 12px)'
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const uur = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
 const minVan = (d: Date) => d.getHours() * 60 + d.getMinutes()
@@ -501,6 +503,24 @@ export default function Agenda({ dagen, maand, ploegen, perScherm = 5, doel, onZ
                     <div className="absolute inset-x-0 border-t border-dashed border-inkt/[.04]" style={{ top: (u + 30 - BEGIN) * PX_PER_MIN }} />
                   </div>
                 ))}
+                {/* Always: absences and a public holiday of this day lightly hatched with their names, so you see at a
+                    glance who is away (Tom 13 dec, TS-08 L27). While dragging, the dragged job's own blocks turn stronger below. */}
+                {(() => {
+                  const sterk = sleep ? blokkenVoor(vind(sleep.id), dag) : []
+                  const f = feestOp(dag)
+                  const alle: Blok[] = [
+                    ...(f && f.soort === 'feestdag' ? [{ s: BEGIN, e: EINDE, naam: f.naam, soort: 'feestdag' }] : []),
+                    ...afwezigOp(dag).map(a => ({ s: hhmm(a.vanUur) ?? BEGIN, e: hhmm(a.totUur) ?? EINDE, naam: a.naam, soort: AFW[a.type] ?? a.type, aangevraagd: a.aangevraagd }))
+                  ].filter(b => !sterk.some(x => x.naam === b.naam && x.s === b.s && x.e === b.e))
+                  return alle.map((b, i) => (
+                    <div key={`z${i}`} className="pointer-events-none absolute inset-x-0 z-[1] border-y border-corten-500/15"
+                      style={{ top: (Math.max(b.s, BEGIN) - BEGIN) * PX_PER_MIN, height: (Math.min(b.e, EINDE) - Math.max(b.s, BEGIN)) * PX_PER_MIN, backgroundImage: ARCERING_ZACHT }}>
+                      <span className="sticky top-12 m-1.5 inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-corten-600/80 ring-1 ring-corten-500/15"
+                        style={{ marginTop: 6 + i * 22 }}>
+                        <Ban size={11} strokeWidth={2.2} />{blokTekst(b)}</span>
+                    </div>
+                  ))
+                })()}
                 {/* While dragging: the absence of the people on this job, hatched and fading in (TS-08 L17). */}
                 {sleep && blokkenVoor(vind(sleep.id), dag).map((b, i) => (
                   <div key={i} className="pointer-events-none absolute inset-x-0 z-[5] animate-[afwezigIn_.25s_ease-out] border-y border-corten-500/30"
@@ -523,7 +543,7 @@ export default function Agenda({ dagen, maand, ploegen, perScherm = 5, doel, onZ
                 {blokkenVan(dag).map(({ k, s, e, c, n }) => (
                   <div key={k.id} draggable onDragStart={ev => sleepStart(ev, k)} onDragEnd={() => { zetSleep(null); zetSchaduw(null) }}
                     onClick={() => openKaart(k)}
-                    className={clsx('absolute cursor-grab overflow-hidden rounded-[6px] border-l-[3px] px-1.5 py-1 text-[11px] leading-tight shadow-sm active:cursor-grabbing',
+                    className={clsx('absolute z-[2] cursor-grab overflow-hidden rounded-[6px] border-l-[3px] px-1.5 py-1 text-[11px] leading-tight shadow-sm active:cursor-grabbing',
                       kleurVan(k.ploegId), sleep?.id === k.id && 'opacity-40')}
                     style={{ top: (Math.max(s, BEGIN) - BEGIN) * PX_PER_MIN, height: Math.max(STAP, Math.min(e, EINDE) - Math.max(s, BEGIN)) * PX_PER_MIN - 1,
                       left: `calc(${(c / n) * 100}% + 2px)`, width: `calc(${100 / n}% - 4px)` }}>

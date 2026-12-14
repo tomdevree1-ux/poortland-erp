@@ -86,6 +86,11 @@ ssh "$DOEL" "cd /opt/poortland/infra && set -a && source .env.build && set +a &&
 echo "4/4 Gezondheidscheck"
 sleep 8
 if curl -skm 10 "https://$DOMEIN/gezond" | grep -q gezond; then
+  # The API warms itself up right after start (EF model, queries, database pool; TS-15 L01). Give it a moment
+  # so the first real click after the deploy is fast as well.
+  echo "   opwarmen van de API (enkele seconden)"
+  sleep 5
+  curl -skm 10 -o /dev/null "https://$DOMEIN/gezond" || true
   echo ""
   echo "LIVE beheerapp: https://$DOMEIN"
   echo "LIVE testsite : https://www.$DOMEIN   (dit adres geef je de klant)"
